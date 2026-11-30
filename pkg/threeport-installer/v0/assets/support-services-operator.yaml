@@ -1157,6 +1157,18 @@ spec:
               openbao:
                 default: {}
                 properties:
+                  audit:
+                    default: {}
+                    properties:
+                      enabled:
+                        default: false
+                        description: |-
+                          (Default: false)
+
+                          Enables a declarative file audit device named 'stdout' that writes to the
+                          server's stdout, so the cluster's log agent collects it.
+                        type: boolean
+                    type: object
                   image:
                     default: quay.io/openbao/openbao
                     description: |-
@@ -1198,6 +1210,15 @@ spec:
                           Number of replicas to use for the OpenBao Agent Injector deployment.
                         type: integer
                     type: object
+                  nodeSelector:
+                    additionalProperties:
+                      type: string
+                    default: {}
+                    description: |-
+                      (Default: {})
+
+                      Node labels OpenBao server pods must match, merged into the pod nodeSelector.
+                    type: object
                   replicas:
                     default: 3
                     description: |-
@@ -1205,6 +1226,68 @@ spec:
 
                       Number of replicas to use for the OpenBao server statefulset.
                     type: integer
+                  seal:
+                    default: {}
+                    properties:
+                      gcpckms:
+                        default: {}
+                        properties:
+                          cryptoKey:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Name of the KMS crypto key.  Required when openbao.seal.type is gcpckms.
+                            type: string
+                          keyRing:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Name of the KMS key ring.  Required when openbao.seal.type is gcpckms.
+                            type: string
+                          project:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Google Cloud project of the KMS key.  Required when openbao.seal.type is
+                              gcpckms.
+                            type: string
+                          region:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Location of the KMS key ring.  Required when openbao.seal.type is gcpckms.
+                            type: string
+                        type: object
+                      migrateFromStatic:
+                        default: false
+                        description: |-
+                          (Default: false)
+
+                          When true with openbao.seal.type gcpckms, also keeps the static seal as a
+                          disabled seal so an existing static-sealed cluster can be migrated with 'bao
+                          operator unseal -migrate'.  Set back to false after the migration.
+                        type: boolean
+                      type:
+                        default: static
+                        description: |-
+                          (Default: "static")
+
+                          How OpenBao unseals itself.  One of 'static' or 'gcpckms'.
+
+                          static: the key comes from the unseal key Secret (see openbao.unsealKey.secret).
+
+                          gcpckms: Google Cloud KMS auto-unseal, configured with openbao.seal.gcpckms.
+                          The openbao ServiceAccount needs roles/cloudkms.cryptoKeyEncrypterDecrypter on
+                          the key through Workload Identity.
+                        enum:
+                        - static
+                        - gcpckms
+                        type: string
+                    type: object
                   storage:
                     default: {}
                     properties:
@@ -1247,6 +1330,53 @@ spec:
                             type: string
                         type: object
                     type: object
+                  tls:
+                    default: {}
+                    properties:
+                      enabled:
+                        default: false
+                        description: |-
+                          (Default: false)
+
+                          Serves the OpenBao API (8200) over TLS with a cert-manager certificate and joins
+                          raft peers over https.  Needs cert-manager (CertificatesComponent).  Clients
+                          trust the CA in Secret openbao-tls key ca.crt.
+                        type: boolean
+                      issuerRef:
+                        default: {}
+                        properties:
+                          kind:
+                            default: Issuer
+                            description: |-
+                              (Default: "Issuer")
+
+                              Kind of the issuer of the server certificate.  One of 'Issuer' or
+                              'ClusterIssuer'.
+                            enum:
+                            - Issuer
+                            - ClusterIssuer
+                            type: string
+                          name:
+                            default: openbao-ca
+                            description: |-
+                              (Default: "openbao-ca")
+
+                              Name of the issuer of the server certificate.  The default is the self-signed CA
+                              issuer this component creates.
+                            type: string
+                        type: object
+                    type: object
+                  tolerations:
+                    default: []
+                    description: |-
+                      (Default: [])
+
+                      Taints OpenBao server pods tolerate, each 'key=value:Effect' (operator Equal) or
+                      'key:Effect' (operator Exists).  Effect is NoSchedule, PreferNoSchedule or
+                      NoExecute.
+                    items:
+                      type: string
+                    type: array
                   unsealKey:
                     default: {}
                     properties:
@@ -1292,6 +1422,15 @@ spec:
 
                       Version of OpenBao to use.
                     type: string
+                  zoneSpread:
+                    default: false
+                    description: |-
+                      (Default: false)
+
+                      Places every OpenBao server replica in a different zone (required, not
+                      preferred). The nodes OpenBao can use must span at least as many zones as there
+                      are replicas, or the extra replicas stay Pending.
+                    type: boolean
                 type: object
               reloader:
                 default: {}
