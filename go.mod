@@ -40,7 +40,7 @@ require (
 	github.com/namsral/flag v1.7.4-pre
 	github.com/nats-io/nats-server/v2 v2.10.29
 	github.com/nats-io/nats.go v1.41.2
-	github.com/nukleros/support-services-operator v0.11.0
+	github.com/nukleros/support-services-operator v0.12.0
 	github.com/onsi/ginkgo/v2 v2.32.0
 	github.com/onsi/gomega v1.42.0
 	github.com/oracle/oci-go-sdk/v65 v65.101.0

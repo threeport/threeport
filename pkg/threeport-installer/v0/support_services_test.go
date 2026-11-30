@@ -1,6 +1,7 @@
 package v0
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"golang.org/x/mod/modfile"
 	kubeerr "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -108,18 +110,102 @@ func TestSupportServicesCloud(t *testing.T) {
 	require.Equal(t, SupportServicesCloudAWS, supportServicesObject(SupportServicesCloudAWS).Object["spec"].(map[string]interface{})["cloud"])
 }
 
-// TestSupportServicesOperatorManifestIncludesStorage covers the storage definition.
-func TestSupportServicesOperatorManifestIncludesStorage(t *testing.T) {
-	// the operator manifest registers the storage component
+// TestSupportServicesPlatform covers the platform each cloud installs with.
+func TestSupportServicesPlatform(t *testing.T) {
+	// the custom resource rejects google with the kind default
+	require.Equal(t, "gke", supportServicesPlatform(SupportServicesCloudGoogle))
+	require.Equal(t, "eks", supportServicesPlatform(SupportServicesCloudAWS))
+	require.Equal(t, "kind", supportServicesPlatform(SupportServicesCloudLocal))
+	require.Equal(t, "gke", supportServicesObject(SupportServicesCloudGoogle).Object["spec"].(map[string]interface{})["platform"])
+}
+
+// TestSupportServicesOperatorManifestIncludesEveryCRD covers the definitions the checks look up.
+func TestSupportServicesOperatorManifestIncludesEveryCRD(t *testing.T) {
+	// the operator manifest registers every component the checks expect, and no other
 	objects, err := supportServicesOperatorObjects(ControlPlaneNamespace)
 	require.NoError(t, err)
-	found := false
+	var names []string
 	for _, item := range objects {
-		if item.GetKind() == "CustomResourceDefinition" && item.GetName() == "storagecomponents.platform.addons.nukleros.io" {
-			found = true
+		if item.GetKind() == "CustomResourceDefinition" {
+			names = append(names, item.GetName())
 		}
 	}
+	require.ElementsMatch(t, ThreeportCRDNames(), names)
+}
+
+// TestInstallSupportServicesOperatorUpdatesCRDs covers an upgrade over older definitions.
+func TestInstallSupportServicesOperatorUpdatesCRDs(t *testing.T) {
+	// install over a definition left by an older operator
+	objects, err := supportServicesOperatorObjects(RuntimeNamespace)
+	require.NoError(t, err)
+	mapper := manifestMapper(objects)
+	old := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "apiextensions.k8s.io/v1",
+		"kind":       "CustomResourceDefinition",
+		"metadata":   map[string]interface{}{"name": "supportservices.setup.addons.nukleros.io"},
+		"spec":       map[string]interface{}{"group": "setup.addons.nukleros.io"},
+	}}
+	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), old)
+	err = InstallThreeportSupportServicesOperator(
+		kubeClient,
+		mapper,
+		SupportServicesCloudLocal,
+		RuntimeNamespace,
+		"primary",
+	)
+	require.NoError(t, err)
+
+	// the stored definition carries the manifest's versions
+	crdGVR := schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+	stored, err := kubeClient.Resource(crdGVR).Get(context.Background(), "supportservices.setup.addons.nukleros.io", metav1.GetOptions{})
+	require.NoError(t, err)
+	versions, found, err := unstructured.NestedSlice(stored.Object, "spec", "versions")
+	require.NoError(t, err)
 	require.True(t, found)
+	require.NotEmpty(t, versions)
+}
+
+// TestInstallSupportServicesOperatorSetsPlatform covers a SupportServices object from before the platform field.
+func TestInstallSupportServicesOperatorSetsPlatform(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		existing string
+		want     string
+	}{
+		{name: "kind default on gke moves to gke", existing: "kind", want: "gke"},
+		{name: "missing platform is set", existing: "", want: "gke"},
+		{name: "chosen platform stays", existing: "openshift", want: "openshift"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// install over a SupportServices object the cluster already has
+			objects, err := supportServicesOperatorObjects(RuntimeNamespace)
+			require.NoError(t, err)
+			mapper := manifestMapper(objects)
+			existing := supportServicesObject(SupportServicesCloudGoogle)
+			spec := existing.Object["spec"].(map[string]interface{})
+			delete(spec, "platform")
+			if tc.existing != "" {
+				spec["platform"] = tc.existing
+			}
+			kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), existing)
+			err = InstallThreeportSupportServicesOperator(
+				kubeClient,
+				mapper,
+				SupportServicesCloudGoogle,
+				RuntimeNamespace,
+				"primary",
+			)
+			require.NoError(t, err)
+
+			// read the platform the object now has
+			gvr := schema.GroupVersionResource{Group: "setup.addons.nukleros.io", Version: "v1alpha1", Resource: "supportservices"}
+			stored, err := kubeClient.Resource(gvr).Get(context.Background(), SupportServicesName, metav1.GetOptions{})
+			require.NoError(t, err)
+			platform, _, err := unstructured.NestedString(stored.Object, "spec", "platform")
+			require.NoError(t, err)
+			require.Equal(t, tc.want, platform)
+		})
+	}
 }
 
 // TestSupportServicesOperatorModuleMatchesImage checks go.mod against the image tag.
