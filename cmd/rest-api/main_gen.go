@@ -30,7 +30,7 @@ import (
 )
 
 // @title Threeport RESTful API
-// @version v0.7.0-rc.8
+// @version v0.7.0-rc.9
 // @description Core API server for the Threeport application orchestration control plane.
 // @contact.url https://threeport.io
 // @BasePath /
