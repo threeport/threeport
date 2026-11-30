@@ -1029,7 +1029,9 @@ definitions:
         description: |-
           The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of
           IPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's
-          AllowedCidrs.
+          AllowedCidrs when the definition is created.  An update of it is applied
+          to the clusters in place.  GKE admits up to 50 blocks, or 100 with
+          PrivateApi.
         items:
           type: string
         type: array
@@ -1138,7 +1140,13 @@ definitions:
       PrivateApi:
         description: |-
           If true, the Kubernetes API is not reachable from the public internet.
-          Set from the KubernetesRuntimeDefinition's PrivateApi.
+          Set from the KubernetesRuntimeDefinition's PrivateApi when the
+          definition is created.  An update of it is applied to the clusters in
+          place: the public IP endpoint of each is turned off or on, and its
+          Kubernetes API is briefly unavailable to clients that use the old
+          address.  Threeport reaches a private cluster through its DNS endpoint,
+          so the control plane's controllers are granted container.clusters.connect
+          first.
         type: boolean
       ProfileID:
         description: |-
@@ -1206,6 +1214,13 @@ definitions:
           still destroyed. It is rejected on create, and once set it stays set until
           changed, so tptctl sets it back to false if the delete fails.
         type: boolean
+      AllowedCidrs:
+        description: |-
+          The CIDR blocks allowed to reach the cluster's Kubernetes API, as the
+          controller last applied the definition's AllowedCidrs.
+        items:
+          type: string
+        type: array
       BootDiskKmsKey:
         description: |-
           The Cloud KMS key of the nodes' boot disks the controller last
@@ -1273,6 +1288,11 @@ definitions:
       Name:
         description: An arbitrary name the instance
         type: string
+      PrivateApi:
+        description: |-
+          Whether the cluster's Kubernetes API has no public IP endpoint, as the
+          controller last applied the definition's PrivateApi.
+        type: boolean
       Reconciled:
         description: Indicates if object is considered to be reconciled by the object's
           controller.
@@ -1552,8 +1572,9 @@ definitions:
           endpoint.  With PrivateApi true, it lists the private networks, such as
           a VPN or a peered network, that may reach the private endpoint.  Empty
           means no restriction beyond PrivateApi.  EKS admits up to 40 blocks,
-          GKE up to 50 (100 with PrivateApi) and OKE up to 120.  Cannot be
-          changed after creation.
+          GKE up to 50 (100 with PrivateApi) and OKE up to 120.  It records the
+          value asked for at creation and can't be changed afterwards: the GKE
+          definition's AllowedCidrs is changed to change a running GKE cluster's.
         items:
           type: string
         type: array
@@ -1661,7 +1682,9 @@ definitions:
           If true, the Kubernetes API is not reachable from the public internet.
           It is reachable only from the cluster's own network, from networks
           connected to it and, on GKE, through the IAM-authorized DNS endpoint.
-          Supported on GKE only.  Cannot be changed after creation.
+          Supported on GKE only.  It records the value asked for at creation and
+          can't be changed afterwards: the GKE definition's PrivateApi is changed
+          to make the clusters' Kubernetes API private or public in place.
         type: boolean
       ProfileID:
         description: |-
@@ -3698,7 +3721,7 @@ info:
   description: Core API server for the Threeport application orchestration control
     plane.
   title: Threeport RESTful API
-  version: v0.7.0-rc.7
+  version: v0.7.0-rc.8
 paths:
   /attached-object-references/versions:
     get:

@@ -139,6 +139,8 @@ leaves the cluster as Threeport creates it:
 | `BootDiskKmsKey` | The Cloud KMS key the boot disks are encrypted with | A key Google manages |
 | `SecureBoot` | Whether the nodes boot only software signed by a trusted key | Off |
 | `IntranodeVisibility` | Whether traffic between pods on one node goes through the cluster's network, where flow logs, firewall rules and Network Policies see it | Off |
+| `PrivateApi` | Whether the Kubernetes API has no public IP endpoint | What the runtime was created with |
+| `AllowedCidrs` | The IPv4 CIDR blocks allowed to reach the Kubernetes API: the public endpoint's, or with `PrivateApi` the internal endpoint's | What the runtime was created with |
 
 A key is given as its full resource name,
 `projects/PROJECT/locations/LOCATION/keyRings/RING/cryptoKeys/KEY`, in the
@@ -166,6 +168,32 @@ move to a `pd-balanced` disk while a cluster runs a boot disk key:
 | `BootDiskType` or `BootDiskSizeGb` | GKE moves the node pool's nodes onto new disks, one node at a time. |
 | `BootDiskKmsKey` or `SecureBoot` | A node pool can't change either, so a new node pool is created, and the old one is removed once it is up, its pods moving to the new one. While `DeletionProtection` is set this is refused: set it to `false`, in the same update or before it. |
 | `IntranodeVisibility` | GKE turns it on or off for the cluster, and recreates the nodes. |
+| `PrivateApi` or `AllowedCidrs` | GKE turns the public IP endpoint off or on, and updates the blocks that may reach the Kubernetes API, on the same cluster. The Kubernetes API is briefly unavailable to clients that use the old address. A private cluster is reached through its DNS endpoint, which Google authorizes with IAM, so the control plane's controllers are granted `container.clusters.connect` on the project before the endpoint is turned off. Threeport updates the runtime instance's `APIEndpoint` to the DNS endpoint, or back to the IP endpoint. |
+
+To make a running cluster's Kubernetes API private and let a VPN's network
+reach it, replace the definition with `PrivateApi` and `AllowedCidrs` set:
+
+```yaml
+GcpGkeKubernetesRuntimeDefinition:
+  Name: <definition>
+  ZoneCount: 3
+  DefaultNodeGroupInstanceType: e2-standard-4
+  DefaultNodeGroupInitialSize: 3
+  DefaultNodeGroupMinimumSize: 3
+  DefaultNodeGroupMaximumSize: 10
+  PrivateApi: true
+  AllowedCidrs:
+    - 10.8.0.0/16
+```
+
+```bash
+tptctl replace gcp-gke-kubernetes-runtime-definition --config definition.yaml --name <definition>
+```
+
+A config that leaves `PrivateApi` or `AllowedCidrs` out keeps what the
+clusters run, and `AllowedCidrs: []` removes the blocks. The kubernetes
+runtime definition records the values the runtime was created with and doesn't
+change.
 
 The controller applies the changes as it applies a version upgrade, and
 records them on the GKE runtime instance: the settings the cluster runs are

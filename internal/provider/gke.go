@@ -1087,8 +1087,9 @@ func (i *KubernetesRuntimeInfraGKE) databaseEncryption() gkecontainer.ClusterDat
 	}
 }
 
-// GkeAppliedSettings are the secrets encryption, boot disk, Secure Boot and
-// intranode visibility a cluster runs once the program has been applied.
+// GkeAppliedSettings are the secrets encryption, boot disk, Secure Boot,
+// intranode visibility and Kubernetes API access a cluster runs once the
+// program has been applied.
 type GkeAppliedSettings struct {
 	SecretsEncryptionKey string
 	BootDiskType         string
@@ -1096,15 +1097,17 @@ type GkeAppliedSettings struct {
 	BootDiskKmsKey       string
 	SecureBoot           bool
 	IntranodeVisibility  bool
+	PrivateApi           bool
+	AllowedCidrs         []string
 }
 
-// AppliedSettings returns the secrets encryption, boot disk, Secure Boot
-// and intranode visibility the cluster runs once the program has been
-// applied, for the instance to record.  Each that is unset is the one the
-// cluster has, which for one the program doesn't set is GKE's default:
-// Google-managed keys, Secure Boot and intranode visibility off.  A cluster
-// whose secrets encryption or intranode visibility was turned on outside
-// Threeport keeps it, and is recorded without it.
+// AppliedSettings returns the secrets encryption, boot disk, Secure Boot,
+// intranode visibility and Kubernetes API access the cluster runs once the
+// program has been applied, for the instance to record.  Each that is unset
+// is the one the cluster has, which for one the program doesn't set is GKE's
+// default: Google-managed keys, Secure Boot and intranode visibility off.  A
+// cluster whose secrets encryption or intranode visibility was turned on
+// outside Threeport keeps it, and is recorded without it.
 func (i *KubernetesRuntimeInfraGKE) AppliedSettings() GkeAppliedSettings {
 	disk := i.nodeDisk()
 
@@ -1115,6 +1118,8 @@ func (i *KubernetesRuntimeInfraGKE) AppliedSettings() GkeAppliedSettings {
 		BootDiskKmsKey:       util.DerefString(i.BootDiskKmsKey),
 		SecureBoot:           util.Deref(i.SecureBoot),
 		IntranodeVisibility:  util.Deref(i.IntranodeVisibility),
+		PrivateApi:           i.PrivateApi,
+		AllowedCidrs:         i.AllowedCidrs,
 	}
 }
 
