@@ -155,7 +155,16 @@ func (i *KubernetesRuntimeInfraGKE) UpgradeInfra(version string) error {
 		return err
 	}
 
-	return i.upgradeStackAllowing(stack, allowed)
+	if err := i.upgradeStackAllowing(stack, allowed); err != nil {
+		return err
+	}
+
+	// it is granted again once the cluster is private.  A revoke for another
+	// cluster in the project that listed the clusters while this one was
+	// still public may have removed the first grant; this write puts it back,
+	// or changes the policy's etag under a revoke still deciding, which then
+	// lists again and sees this cluster private.  See grantClusterConnect.
+	return i.grantControlPlaneClusterConnect()
 }
 
 // allowNodePoolReplacement returns the deletions the upgrade makes of the
