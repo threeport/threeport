@@ -139,12 +139,13 @@ func validateKubernetesApiAccess(infraProvider string, privateApi *bool, allowed
 
 // validateKubernetesApiAccessUpdate checks an update that sends PrivateApi
 // or AllowedCidrs.  The pair the row will hold once the update lands is
-// validated, then refused if it differs from the stored one: nothing applies a
-// change to a runtime that exists, so accepting one would record a restriction
-// the cluster does not have.  Values that mean the same, such as an unset list
-// and an empty one or the same blocks in another order, are not a change.
-// fields returns the pair an object of the hook's type holds, and false for
-// any other type.
+// validated, then, unless mutable, refused if it differs from the stored one:
+// nothing applies a change to a runtime that exists, so accepting one would
+// record a restriction the cluster does not have.  A GKE definition is
+// mutable, since its controller applies the change to the running cluster.
+// Values that mean the same, such as an unset list and an empty one or the
+// same blocks in another order, are not a change.  fields returns the pair an
+// object of the hook's type holds, and false for any other type.
 //
 // A PUT writes every column, so the pair it carries is the pair the row will
 // hold.  A PATCH writes only the fields it carries, over the row as it is when
@@ -156,6 +157,7 @@ func validateKubernetesApiAccess(infraProvider string, privateApi *bool, allowed
 func validateKubernetesApiAccessUpdate(
 	tx *gorm.DB,
 	infraProvider string,
+	mutable bool,
 	fields func(any) (*bool, *datatypes.JSON, bool),
 ) error {
 	incomingPrivateApi, incomingAllowedCidrs, ok := fields(lib.IncomingValues(tx))
@@ -217,7 +219,7 @@ func validateKubernetesApiAccessUpdate(
 		return err
 	}
 
-	if !sameKubernetesApiAccess(storedPrivateApi, storedAllowedCidrs, privateApi, allowedCidrs) {
+	if !mutable && !sameKubernetesApiAccess(storedPrivateApi, storedAllowedCidrs, privateApi, allowedCidrs) {
 		return util.NewBadRequestError(ErrMsgKubernetesApiAccessImmutable)
 	}
 

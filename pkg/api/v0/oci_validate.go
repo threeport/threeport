@@ -115,6 +115,7 @@ func (o *OciOkeKubernetesRuntimeDefinition) beforeUpdate(tx *gorm.DB) error {
 	return validateKubernetesApiAccessUpdate(
 		tx,
 		KubernetesRuntimeInfraProviderOKE,
+		false,
 		func(value any) (*bool, *datatypes.JSON, bool) {
 			object, ok := value.(*OciOkeKubernetesRuntimeDefinition)
 			if !ok {
