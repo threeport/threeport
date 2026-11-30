@@ -237,13 +237,16 @@ func validateRetainedBootDiskKmsKey(tx *gorm.DB, updated gkeNodeSecurity, id *ui
 }
 
 // GkePendingSettings returns the names of the secrets encryption, boot disk,
-// Secure Boot and intranode visibility settings a GKE definition asks for
-// that its instance's cluster doesn't run, as the instance records them.  A
-// setting the definition leaves unset asks for nothing.  One the instance
-// doesn't record, as on a cluster created before it was, runs GKE's default
-// where the definition asks for that, Google-managed keys and Secure Boot and
-// intranode visibility off, and is otherwise pending, so applying it records
-// it.
+// Secure Boot, intranode visibility and Kubernetes API access settings a GKE
+// definition asks for that its instance's cluster doesn't run, as the
+// instance records them.  A setting the definition leaves unset asks for
+// nothing.  One the instance doesn't record, as on a cluster created before
+// it was, runs GKE's default where the definition asks for that,
+// Google-managed keys and Secure Boot and intranode visibility off, and is
+// otherwise pending, so applying it records it.  PrivateApi and AllowedCidrs
+// are always asked for, since the definition's values are what the cluster
+// was created with: an unset PrivateApi is false and an unset AllowedCidrs is
+// none, and the blocks are the same in any order.
 func GkePendingSettings(definition *GcpGkeKubernetesRuntimeDefinition, instance *GcpGkeKubernetesRuntimeInstance) []string {
 	var pending []string
 	add := func(name string, asked bool) {
@@ -257,6 +260,8 @@ func GkePendingSettings(definition *GcpGkeKubernetesRuntimeDefinition, instance 
 	add("BootDiskKmsKey", pendingSetting(definition.BootDiskKmsKey, instance.BootDiskKmsKey))
 	add("SecureBoot", pendingSetting(definition.SecureBoot, instance.SecureBoot))
 	add("IntranodeVisibility", pendingSetting(definition.IntranodeVisibility, instance.IntranodeVisibility))
+	add("PrivateApi", util.Deref(definition.PrivateApi) != util.Deref(instance.PrivateApi))
+	add("AllowedCidrs", !sameKubernetesApiAccess(nil, definition.AllowedCidrs, nil, instance.AllowedCidrs))
 
 	return pending
 }

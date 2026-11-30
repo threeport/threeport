@@ -43,6 +43,8 @@ type GcpGkeKubernetesRuntimeDefinitionValues struct {
 	BootDiskKmsKey               *string
 	SecureBoot                   *bool
 	IntranodeVisibility          *bool
+	PrivateApi                   *bool
+	AllowedCidrs                 *[]string
 	Age                          *string
 }
 
@@ -98,6 +100,8 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Get(
 				BootDiskKmsKey:               gcpGkeKubernetesRuntimeDefinition.BootDiskKmsKey,
 				SecureBoot:                   gcpGkeKubernetesRuntimeDefinition.SecureBoot,
 				IntranodeVisibility:          gcpGkeKubernetesRuntimeDefinition.IntranodeVisibility,
+				PrivateApi:                   gcpGkeKubernetesRuntimeDefinition.PrivateApi,
+				AllowedCidrs:                 cidrsFromJSON(gcpGkeKubernetesRuntimeDefinition.AllowedCidrs),
 				Age:                          util.Ptr(util.GetAgeFormatted(gcpGkeKubernetesRuntimeDefinition.CreatedAt)),
 			},
 		}
@@ -129,6 +133,8 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Create(
 			Reconciled: util.Ptr(true),
 		},
 		InfraProvider:      &infraProvider,
+		PrivateApi:         gcpGkeKubernetesRuntimeDefinitionValues.PrivateApi,
+		AllowedCidrs:       cidrsToJSON(gcpGkeKubernetesRuntimeDefinitionValues.AllowedCidrs),
 		KubernetesVersion:  gcpGkeKubernetesRuntimeDefinitionValues.KubernetesVersion,
 		DeletionProtection: gcpGkeKubernetesRuntimeDefinitionValues.DeletionProtection,
 		AuditLog:           gcpGkeKubernetesRuntimeDefinitionValues.AuditLog,
@@ -163,6 +169,8 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Create(
 		BootDiskKmsKey:                gcpGkeKubernetesRuntimeDefinitionValues.BootDiskKmsKey,
 		SecureBoot:                    gcpGkeKubernetesRuntimeDefinitionValues.SecureBoot,
 		IntranodeVisibility:           gcpGkeKubernetesRuntimeDefinitionValues.IntranodeVisibility,
+		PrivateApi:                    gcpGkeKubernetesRuntimeDefinitionValues.PrivateApi,
+		AllowedCidrs:                  cidrsToJSON(gcpGkeKubernetesRuntimeDefinitionValues.AllowedCidrs),
 		KubernetesRuntimeDefinitionID: createdKubernetesRuntimeDefinition.ID,
 	}
 
@@ -199,6 +207,8 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Create(
 			BootDiskKmsKey:               createdGcpGkeKubernetesRuntimeDefinition.BootDiskKmsKey,
 			SecureBoot:                   createdGcpGkeKubernetesRuntimeDefinition.SecureBoot,
 			IntranodeVisibility:          createdGcpGkeKubernetesRuntimeDefinition.IntranodeVisibility,
+			PrivateApi:                   createdGcpGkeKubernetesRuntimeDefinition.PrivateApi,
+			AllowedCidrs:                 cidrsFromJSON(createdGcpGkeKubernetesRuntimeDefinition.AllowedCidrs),
 		},
 	}
 
@@ -295,6 +305,15 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Replace(
 	if gcpGkeKubernetesRuntimeDefinitionValues.IntranodeVisibility != nil {
 		updatedGcpGkeKubernetesRuntimeDefinition.IntranodeVisibility = gcpGkeKubernetesRuntimeDefinitionValues.IntranodeVisibility
 	}
+	// the Kubernetes API access a config leaves out is kept, and one it
+	// changes is applied to the clusters in place; an empty AllowedCidrs
+	// clears the blocks
+	if gcpGkeKubernetesRuntimeDefinitionValues.PrivateApi != nil {
+		updatedGcpGkeKubernetesRuntimeDefinition.PrivateApi = gcpGkeKubernetesRuntimeDefinitionValues.PrivateApi
+	}
+	if gcpGkeKubernetesRuntimeDefinitionValues.AllowedCidrs != nil {
+		updatedGcpGkeKubernetesRuntimeDefinition.AllowedCidrs = cidrsToJSON(gcpGkeKubernetesRuntimeDefinitionValues.AllowedCidrs)
+	}
 
 	// replace gcp gke kubernetes runtime definition
 	replacedGcpGkeKubernetesRuntimeDefinition, err := client_v0.ReplaceGcpGkeKubernetesRuntimeDefinition(
@@ -329,6 +348,8 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Replace(
 			BootDiskKmsKey:               replacedGcpGkeKubernetesRuntimeDefinition.BootDiskKmsKey,
 			SecureBoot:                   replacedGcpGkeKubernetesRuntimeDefinition.SecureBoot,
 			IntranodeVisibility:          replacedGcpGkeKubernetesRuntimeDefinition.IntranodeVisibility,
+			PrivateApi:                   replacedGcpGkeKubernetesRuntimeDefinition.PrivateApi,
+			AllowedCidrs:                 cidrsFromJSON(replacedGcpGkeKubernetesRuntimeDefinition.AllowedCidrs),
 		},
 	}
 
@@ -405,6 +426,8 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Delete(
 			BootDiskKmsKey:               deletedGcpGkeKubernetesRuntimeDefinition.BootDiskKmsKey,
 			SecureBoot:                   deletedGcpGkeKubernetesRuntimeDefinition.SecureBoot,
 			IntranodeVisibility:          deletedGcpGkeKubernetesRuntimeDefinition.IntranodeVisibility,
+			PrivateApi:                   deletedGcpGkeKubernetesRuntimeDefinition.PrivateApi,
+			AllowedCidrs:                 cidrsFromJSON(deletedGcpGkeKubernetesRuntimeDefinition.AllowedCidrs),
 		}
 	}
 
@@ -446,6 +469,11 @@ func (g *GcpGkeKubernetesRuntimeDefinitionConfig) Validate() error {
 	// ensure node group maximum size is set
 	if gcpGkeKubernetesRuntimeDefinitionValues.DefaultNodeGroupMaximumSize == nil {
 		multiError.AppendError(errors.New("missing required field in config: DefaultNodeGroupMaximumSize"))
+	}
+
+	// validate the CIDR blocks allowed to reach the Kubernetes API
+	if err := validateAllowedCidrs(gcpGkeKubernetesRuntimeDefinitionValues.AllowedCidrs); err != nil {
+		multiError.AppendError(err)
 	}
 
 	// validate the Kubernetes version before the API is asked

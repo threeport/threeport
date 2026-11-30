@@ -2,6 +2,7 @@ package gcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
 	encryption "github.com/threeport/threeport/pkg/encryption/v0"
+	kube "github.com/threeport/threeport/pkg/kube/v0"
 	notifications "github.com/threeport/threeport/pkg/notifications/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -34,6 +36,10 @@ type gkeLifecycle struct {
 	// createReady asks GCP whether the create ran to its last step.  It is a
 	// field so a test can stand in for GCP.
 	createReady func(latest *v0.GcpGkeKubernetesRuntimeInstance) (bool, error)
+
+	// kubeConnection reads how the cluster's Kubernetes API is reached.  It is
+	// a field so a test can stand in for GCP.
+	kubeConnection func(infra *provider.KubernetesRuntimeInfraGKE) (*kube.KubeConnectionInfo, error)
 }
 
 // newGkeLifecycleProvider constructs an InfraLifecycleProvider for GKE.
@@ -49,6 +55,7 @@ func newGkeLifecycleProvider(
 		log:        log,
 	}
 	g.createReady = g.cloudCreateReady
+	g.kubeConnection = (*provider.KubernetesRuntimeInfraGKE).GetConnection
 
 	return g
 }
@@ -212,14 +219,24 @@ func (g *gkeLifecycle) OnCreateConfirmed(infra provider.InfraProvider) error {
 }
 
 // gkeLifecycle applies its definition's secrets encryption, boot disk,
-// Secure Boot and intranode visibility to a cluster that doesn't run them.
+// Secure Boot, intranode visibility and Kubernetes API access to a cluster
+// that doesn't run them.
 var _ provider.SettingsLifecycleProvider = (*gkeLifecycle)(nil)
 
 // recordAppliedSettings records on the instance the secrets encryption,
-// boot disk, Secure Boot and intranode visibility its cluster runs once the
-// program infra was built with has been applied.
+// boot disk, Secure Boot, intranode visibility and Kubernetes API access its
+// cluster runs once the program infra was built with has been applied.
 func (g *gkeLifecycle) recordAppliedSettings(infra *provider.KubernetesRuntimeInfraGKE) error {
 	applied := infra.AppliedSettings()
+	// an empty list is recorded as one, so that clearing the blocks is
+	// written and not skipped as an unset field
+	allowedCidrs := applied.AllowedCidrs
+	if allowedCidrs == nil {
+		allowedCidrs = []string{}
+	}
+	// a slice of strings always marshals
+	allowedCidrsJSON, _ := json.Marshal(allowedCidrs)
+	allowedCidrsRaw := datatypes.JSON(allowedCidrsJSON)
 	update := v0.GcpGkeKubernetesRuntimeInstance{
 		Common:               v0.Common{ID: &g.instanceID},
 		SecretsEncryptionKey: &applied.SecretsEncryptionKey,
@@ -228,6 +245,8 @@ func (g *gkeLifecycle) recordAppliedSettings(infra *provider.KubernetesRuntimeIn
 		BootDiskKmsKey:       &applied.BootDiskKmsKey,
 		SecureBoot:           &applied.SecureBoot,
 		IntranodeVisibility:  &applied.IntranodeVisibility,
+		PrivateApi:           &applied.PrivateApi,
+		AllowedCidrs:         &allowedCidrsRaw,
 	}
 	if _, err := client.UpdateGcpGkeKubernetesRuntimeInstance(g.r.APIClient, g.r.APIServer, &update); err != nil {
 		return fmt.Errorf("failed to record the settings the cluster runs: %w", err)
@@ -237,8 +256,8 @@ func (g *gkeLifecycle) recordAppliedSettings(infra *provider.KubernetesRuntimeIn
 }
 
 // PendingSettings returns the names of the secrets encryption, boot disk,
-// Secure Boot and intranode visibility settings the instance's definition
-// asks for that its cluster doesn't run.
+// Secure Boot, intranode visibility and Kubernetes API access settings the
+// instance's definition asks for that its cluster doesn't run.
 func (g *gkeLifecycle) PendingSettings() ([]string, error) {
 	latest, err := client.GetGcpGkeKubernetesRuntimeInstanceByID(g.r.APIClient, g.r.APIServer, g.instanceID)
 	if err != nil {
@@ -539,14 +558,65 @@ func (g *gkeLifecycle) OnUpgraded(_ provider.InfraProvider) error {
 	return nil
 }
 
-// OnSettingsApplied records the settings an upgrade step applied.
+// OnSettingsApplied records the settings an upgrade step applied, and
+// refreshes the address and CA certificate the kubernetes runtime instance
+// reaches the cluster with, which a step that made its Kubernetes API private
+// or public changed.
 func (g *gkeLifecycle) OnSettingsApplied(infra provider.InfraProvider) error {
 	infraGKE, ok := infra.(*provider.KubernetesRuntimeInfraGKE)
 	if !ok {
 		return fmt.Errorf("cannot record the settings %T applied", infra)
 	}
+	// the connection is refreshed before the settings are recorded, so that
+	// a refresh that fails leaves them pending and the step runs again
+	if err := g.refreshKubeConnection(infraGKE); err != nil {
+		return err
+	}
 
 	return g.recordAppliedSettings(infraGKE)
+}
+
+// refreshKubeConnection sets the kubernetes runtime instance's APIEndpoint
+// and CACertificate to those the cluster is reached at now: the DNS endpoint,
+// with no CA, for a cluster with no public IP endpoint, and the IP endpoint
+// with the cluster's CA for one that has.  It writes only when either
+// differs.  The connection token is left alone, since GKE callers mint their
+// own with each request.
+func (g *gkeLifecycle) refreshKubeConnection(infra *provider.KubernetesRuntimeInfraGKE) error {
+	kubeConnectionInfo, err := g.kubeConnection(infra)
+	if err != nil {
+		return fmt.Errorf("failed to get Kubernetes API connection info: %w", err)
+	}
+	latest, err := client.GetGcpGkeKubernetesRuntimeInstanceByID(g.r.APIClient, g.r.APIServer, g.instanceID)
+	if err != nil {
+		return fmt.Errorf("failed to get GKE instance for connection update: %w", err)
+	}
+	kubernetesRuntimeInstance, err := client.GetKubernetesRuntimeInstanceByID(
+		g.r.APIClient,
+		g.r.APIServer,
+		*latest.KubernetesRuntimeInstanceID,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to get kubernetes runtime instance: %w", err)
+	}
+
+	// a CA recorded as unset is written as "": a reader of the connection
+	// dereferences it, and "" is how a public CA's certificate, as the DNS
+	// endpoint's is, is verified
+	if kubernetesRuntimeInstance.APIEndpoint != nil && *kubernetesRuntimeInstance.APIEndpoint == kubeConnectionInfo.APIEndpoint &&
+		kubernetesRuntimeInstance.CACertificate != nil && *kubernetesRuntimeInstance.CACertificate == kubeConnectionInfo.CACertificate {
+		return nil
+	}
+	update := v0.KubernetesRuntimeInstance{
+		Common:        v0.Common{ID: kubernetesRuntimeInstance.ID},
+		APIEndpoint:   &kubeConnectionInfo.APIEndpoint,
+		CACertificate: &kubeConnectionInfo.CACertificate,
+	}
+	if _, err := client.UpdateKubernetesRuntimeInstance(g.r.APIClient, g.r.APIServer, &update); err != nil {
+		return fmt.Errorf("failed to update kubernetes runtime instance with kube connection info: %w", err)
+	}
+
+	return nil
 }
 
 // PublishCreateNotification publishes a NATS notification for creation.

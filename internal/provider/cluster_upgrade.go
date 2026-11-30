@@ -121,11 +121,12 @@ func (i *KubernetesRuntimeInfraGKE) ClusterKubernetesVersion() (string, error) {
 // maintenance window.  The stack keeps the cluster's release channel, the
 // range its network was laid out in, its location, its node limits, and the
 // node pool's service account and boot disk, as a resumed create does.  It
-// also applies the secrets encryption, boot disk, Secure Boot and intranode
-// visibility the definition asks for, which run on the version the cluster
-// runs: a node pool whose boot disk key or Secure Boot changes is replaced
-// by a new one, unless DeletionProtection is set, when the upgrade is
-// refused.
+// also applies the secrets encryption, boot disk, Secure Boot, intranode
+// visibility and Kubernetes API access the definition asks for, which run on
+// the version the cluster runs: a node pool whose boot disk key or Secure
+// Boot changes is replaced by a new one, unless DeletionProtection is set,
+// when the upgrade is refused, and a cluster made private or public has its
+// public IP endpoint turned off or on in place.
 func (i *KubernetesRuntimeInfraGKE) UpgradeInfra(version string) error {
 	i.Version = version
 	i.stackMinMasterVersion = nil
@@ -144,6 +145,13 @@ func (i *KubernetesRuntimeInfraGKE) UpgradeInfra(version string) error {
 
 	allowed, err := i.allowNodePoolReplacement(stack, exported.Deployment)
 	if err != nil {
+		return err
+	}
+
+	// a cluster made private is reached through its DNS endpoint, which
+	// needs the grant, so it is in place when the public endpoint goes away.
+	// A cluster made public again keeps it, as a delete revokes it.
+	if err := i.grantControlPlaneClusterConnect(); err != nil {
 		return err
 	}
 

@@ -146,6 +146,7 @@ func (g *GcpGkeKubernetesRuntimeDefinition) beforeUpdate(tx *gorm.DB) error {
 	return validateKubernetesApiAccessUpdate(
 		tx,
 		KubernetesRuntimeInfraProviderGKE,
+		true,
 		func(value any) (*bool, *datatypes.JSON, bool) {
 			object, ok := value.(*GcpGkeKubernetesRuntimeDefinition)
 			if !ok {

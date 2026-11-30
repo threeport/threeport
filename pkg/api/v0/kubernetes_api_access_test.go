@@ -369,15 +369,18 @@ func TestTheProviderDefinitionsAreCheckedLikeTheirKubernetesRuntimeDefinition(t 
 		}
 	}
 
+	// a GKE definition's access can be changed, since the controller applies
+	// the change to the running clusters
 	cases := []struct {
 		name    string
 		build   func(*datatypes.JSON) any
 		limit   int
 		pkgName string
+		mutable bool
 	}{
-		{"EKS", eks, 40, "eks"},
-		{"GKE", gke, 50, "gke"},
-		{"OKE", oke, 120, "oke"},
+		{"EKS", eks, 40, "eks", false},
+		{"GKE", gke, 50, "gke", true},
+		{"OKE", oke, 120, "oke", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name+" at its limit", func(t *testing.T) {
@@ -401,6 +404,10 @@ func TestTheProviderDefinitionsAreCheckedLikeTheirKubernetesRuntimeDefinition(t 
 			created := c.build(rawJSON(`["203.0.113.0/24"]`))
 			require.NoError(t, db.Create(created).Error)
 			err := db.Model(created).Updates(c.build(rawJSON(`["198.51.100.0/24"]`))).Error
+			if c.mutable {
+				require.NoError(t, err)
+				return
+			}
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), ErrMsgKubernetesApiAccessImmutable)
 		})
@@ -414,6 +421,49 @@ func TestTheProviderDefinitionsAreCheckedLikeTheirKubernetesRuntimeDefinition(t 
 			assert.Contains(t, err.Error(), "is not an IPv4 CIDR block")
 		})
 	}
+}
+
+// TestAGkeDefinitionsAccessCanBeChangedWithinItsLimits covers an update of a
+// GKE definition's PrivateApi and AllowedCidrs, which is applied to its
+// clusters: the pair it leaves is still checked, against the limit it falls
+// under.  The EKS and OKE definitions still refuse a change, as the cases of
+// TestTheProviderDefinitionsAreCheckedLikeTheirKubernetesRuntimeDefinition
+// show.
+func TestAGkeDefinitionsAccessCanBeChangedWithinItsLimits(t *testing.T) {
+	createGke := func(t *testing.T, privateApi *bool, cidrs *datatypes.JSON) (*gorm.DB, *GcpGkeKubernetesRuntimeDefinition) {
+		db := setupKubernetesApiAccessDB(t)
+		created := &GcpGkeKubernetesRuntimeDefinition{
+			Definition: Definition{Name: util.Ptr("gke")}, ZoneCount: util.Ptr(2),
+			DefaultNodeGroupInstanceType: util.Ptr("e2-standard-4"), DefaultNodeGroupInitialSize: util.Ptr(2),
+			DefaultNodeGroupMinimumSize: util.Ptr(0), DefaultNodeGroupMaximumSize: util.Ptr(5),
+			KubernetesRuntimeDefinitionID: util.Ptr(uint(1)), PrivateApi: privateApi, AllowedCidrs: cidrs,
+		}
+		require.NoError(t, db.Create(created).Error)
+		return db, created
+	}
+
+	t.Run("a public cluster is made private", func(t *testing.T) {
+		db, created := createGke(t, util.Ptr(false), nil)
+		require.NoError(t, db.Model(created).Updates(&GcpGkeKubernetesRuntimeDefinition{PrivateApi: util.Ptr(true)}).Error)
+	})
+	t.Run("a private cluster is made public", func(t *testing.T) {
+		db, created := createGke(t, util.Ptr(true), nil)
+		require.NoError(t, db.Model(created).Updates(&GcpGkeKubernetesRuntimeDefinition{PrivateApi: util.Ptr(false)}).Error)
+	})
+	t.Run("a replace changes both", func(t *testing.T) {
+		db, created := createGke(t, util.Ptr(false), rawJSON(`["203.0.113.0/24"]`))
+		var loaded GcpGkeKubernetesRuntimeDefinition
+		require.NoError(t, db.First(&loaded, *created.ID).Error)
+		loaded.PrivateApi = util.Ptr(true)
+		loaded.AllowedCidrs = rawJSON(`["10.8.0.0/16"]`)
+		require.NoError(t, db.Save(&loaded).Error)
+	})
+	t.Run("a private cluster with more blocks than a public one admits is not made public", func(t *testing.T) {
+		db, created := createGke(t, util.Ptr(true), cidrsJSON(t, distinctCidrs(60)...))
+		err := db.Model(created).Updates(&GcpGkeKubernetesRuntimeDefinition{PrivateApi: util.Ptr(false)}).Error
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "AllowedCidrs has 60 entries and gke admits at most 50")
+	})
 }
 
 // TestAnInstancesEgressCidrsAreChecked covers EgressCidrs on create and on
@@ -487,6 +537,8 @@ func TestAPatchIsCheckedAgainstTheRowItWritesOver(t *testing.T) {
 		load   func(t *testing.T, db *gorm.DB, id uint) any
 		patch  func(privateApi *bool, cidrs *datatypes.JSON) any
 		model  any
+		// mutable is true for a definition whose change the controller applies
+		mutable bool
 	}{
 		{
 			name: "KubernetesRuntimeDefinition",
@@ -525,7 +577,8 @@ func TestAPatchIsCheckedAgainstTheRowItWritesOver(t *testing.T) {
 			patch: func(privateApi *bool, cidrs *datatypes.JSON) any {
 				return &GcpGkeKubernetesRuntimeDefinition{PrivateApi: privateApi, AllowedCidrs: cidrs}
 			},
-			model: &GcpGkeKubernetesRuntimeDefinition{},
+			model:   &GcpGkeKubernetesRuntimeDefinition{},
+			mutable: true,
 		},
 	}
 
@@ -573,7 +626,7 @@ func TestAPatchIsCheckedAgainstTheRowItWritesOver(t *testing.T) {
 					cidrs = cidrsJSON(t, distinctCidrs(c.patchCidrs)...)
 				}
 				err := db.Model(loaded).Updates(objectType.patch(c.patchPrivateApi, cidrs)).Error
-				if c.wantErr == "" {
+				if c.wantErr == "" || objectType.mutable {
 					require.NoError(t, err)
 					return
 				}

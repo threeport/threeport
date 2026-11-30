@@ -39,7 +39,9 @@ type KubernetesRuntimeDefinition struct {
 	// If true, the Kubernetes API is not reachable from the public internet.
 	// It is reachable only from the cluster's own network, from networks
 	// connected to it and, on GKE, through the IAM-authorized DNS endpoint.
-	// Supported on GKE only.  Cannot be changed after creation.
+	// Supported on GKE only.  It records the value asked for at creation and
+	// can't be changed afterwards: the GKE definition's PrivateApi is changed
+	// to make the clusters' Kubernetes API private or public in place.
 	PrivateApi *bool `validate:"optional" gorm:"default:false"`
 
 	// The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of
@@ -47,8 +49,9 @@ type KubernetesRuntimeDefinition struct {
 	// endpoint.  With PrivateApi true, it lists the private networks, such as
 	// a VPN or a peered network, that may reach the private endpoint.  Empty
 	// means no restriction beyond PrivateApi.  EKS admits up to 40 blocks,
-	// GKE up to 50 (100 with PrivateApi) and OKE up to 120.  Cannot be
-	// changed after creation.
+	// GKE up to 50 (100 with PrivateApi) and OKE up to 120.  It records the
+	// value asked for at creation and can't be changed afterwards: the GKE
+	// definition's AllowedCidrs is changed to change a running GKE cluster's.
 	AllowedCidrs *datatypes.JSON `validate:"optional" swaggertype:"array,string"`
 
 	// The Kubernetes minor version of the clusters, such as "1.36", on EKS,
