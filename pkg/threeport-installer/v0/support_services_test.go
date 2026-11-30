@@ -19,6 +19,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	api "github.com/threeport/threeport/pkg/api/v0"
+	kube "github.com/threeport/threeport/pkg/kube/v0"
 )
 
 // selector returns a deployment selector for the app label.
@@ -198,8 +199,7 @@ func TestInstallSupportServicesOperatorSetsPlatform(t *testing.T) {
 			require.NoError(t, err)
 
 			// read the platform the object now has
-			gvr := schema.GroupVersionResource{Group: "setup.addons.nukleros.io", Version: "v1alpha1", Resource: "supportservices"}
-			stored, err := kubeClient.Resource(gvr).Get(context.Background(), SupportServicesName, metav1.GetOptions{})
+			stored, err := kube.GetResource("setup.addons.nukleros.io", "v1alpha1", "SupportServices", "", SupportServicesName, kubeClient, *mapper)
 			require.NoError(t, err)
 			platform, _, err := unstructured.NestedString(stored.Object, "spec", "platform")
 			require.NoError(t, err)

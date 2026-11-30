@@ -330,15 +330,12 @@ func InstallThreeportSupportServicesOperator(
 	}
 
 	supportServices := supportServicesObject(cloud)
-	_, err = kube.CreateResource(supportServices, kubeClient, *mapper)
-	if kubeerr.IsAlreadyExists(err) {
-		return setSupportServicesPlatform(cloud, kubeClient, mapper)
-	}
-	if err != nil {
+	if _, err := kube.CreateResource(supportServices, kubeClient, *mapper); err != nil {
 		return fmt.Errorf("failed to create SupportServices object: %w", err)
 	}
 
-	return nil
+	// CreateResource leaves an existing object as it is, so set the platform on one from an older operator
+	return setSupportServicesPlatform(cloud, kubeClient, mapper)
 }
 
 // supportServicesPlatform maps a cloud value onto the platform the operator runs on.
