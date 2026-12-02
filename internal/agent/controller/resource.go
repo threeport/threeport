@@ -63,6 +63,10 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 	// create and run a new informer for events related to this watched resource
 	stopChan := make(chan struct{})
 	clientset, err := kubernetes.NewForConfig(r.RESTConfig)
+	if err != nil {
+		logger.Error(err, "failed to create kubernetes client for event informer")
+		return
+	}
 	listWatcher := cache.NewListWatchFromClient(
 		clientset.CoreV1().RESTClient(),
 		"events",
