@@ -62,6 +62,10 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 	// create and run a new informer for events related to this watched resource
 	stopChan := make(chan struct{})
 	clientset, err := kubernetes.NewForConfig(r.RESTConfig)
+	if err != nil {
+		logger.Error(err, "failed to create kubernetes client for event informer")
+		return
+	}
 	listWatcher := eventListWatch(clientset.CoreV1().RESTClient(), resourceUID)
 	informer := cache.NewSharedInformer(listWatcher, &corev1.Event{}, 6e+11) // re-sync every 10 min
 	go informer.Run(stopChan)
