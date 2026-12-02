@@ -325,21 +325,42 @@ func TestClientCertificateRecorded(t *testing.T) {
 func TestGrantInstalledDatabaseBackupSkipsARuntimeOtherThanGKE(t *testing.T) {
 	kind := v0.KubernetesRuntimeInfraProviderKind
 	eks := v0.KubernetesRuntimeInfraProviderEKS
+	cpi := threeport.NewInstaller(threeport.Namespace("threeport-new"))
+	cpi.Opts.FromNamespace = "threeport-old"
 
 	// a kind runtime has no backup bucket
-	err := grantInstalledDatabaseBackup(nil, nil, nil, nil, &v0.KubernetesRuntimeDefinition{
+	err := grantInstalledDatabaseBackup(nil, cpi, nil, nil, &v0.KubernetesRuntimeDefinition{
 		InfraProvider: &kind,
 	})
 	require.NoError(t, err)
 
 	// an eks runtime has no backup bucket
-	err = grantInstalledDatabaseBackup(nil, nil, nil, nil, &v0.KubernetesRuntimeDefinition{
+	err = grantInstalledDatabaseBackup(nil, cpi, nil, nil, &v0.KubernetesRuntimeDefinition{
 		InfraProvider: &eks,
 	})
 	require.NoError(t, err)
 
 	// a runtime with no provider has no backup bucket
-	err = grantInstalledDatabaseBackup(nil, nil, nil, nil, nil)
+	err = grantInstalledDatabaseBackup(nil, cpi, nil, nil, nil)
+	require.NoError(t, err)
+}
+
+// TestGrantInstalledDatabaseBackupSkipsAFreshInstall returns before any client
+// call on GKE: a fresh install has no backup schedule, and a development-tier
+// runtime has no bucket to grant access to.
+func TestGrantInstalledDatabaseBackupSkipsAFreshInstall(t *testing.T) {
+	gke := v0.KubernetesRuntimeInfraProviderGKE
+	name := "threeport-example"
+	id := uint(1)
+	cpi := threeport.NewInstaller(threeport.Namespace("threeport-new"))
+
+	err := grantInstalledDatabaseBackup(
+		nil,
+		cpi,
+		nil,
+		&v0.KubernetesRuntimeInstance{Name: &name, ID: &id},
+		&v0.KubernetesRuntimeDefinition{InfraProvider: &gke},
+	)
 	require.NoError(t, err)
 }
 
@@ -347,13 +368,15 @@ func TestGrantInstalledDatabaseBackupSkipsARuntimeOtherThanGKE(t *testing.T) {
 func TestGrantInstalledDatabaseBackupRequiresTheRuntimeIdentity(t *testing.T) {
 	gke := v0.KubernetesRuntimeInfraProviderGKE
 	definition := &v0.KubernetesRuntimeDefinition{InfraProvider: &gke}
+	cpi := threeport.NewInstaller(threeport.Namespace("threeport-new"))
+	cpi.Opts.FromNamespace = "threeport-old"
 
 	// a GKE runtime needs its name and id
-	err := grantInstalledDatabaseBackup(nil, nil, nil, nil, definition)
+	err := grantInstalledDatabaseBackup(nil, cpi, nil, nil, definition)
 	require.EqualError(t, err, "a GKE control plane needs the runtime instance name and id")
 
 	name := "threeport-example"
-	err = grantInstalledDatabaseBackup(nil, nil, nil, &v0.KubernetesRuntimeInstance{
+	err = grantInstalledDatabaseBackup(nil, cpi, nil, &v0.KubernetesRuntimeInstance{
 		Name: &name,
 	}, definition)
 	require.EqualError(t, err, "a GKE control plane needs the runtime instance name and id")
@@ -362,7 +385,7 @@ func TestGrantInstalledDatabaseBackupRequiresTheRuntimeIdentity(t *testing.T) {
 	id := uint(1)
 	err = grantInstalledDatabaseBackup(
 		nil,
-		nil,
+		cpi,
 		nil,
 		&v0.KubernetesRuntimeInstance{Name: &name, ID: &id},
 		definition,
