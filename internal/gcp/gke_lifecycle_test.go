@@ -679,7 +679,7 @@ func TestGkeRuntimeUpdate_LeavesTheOwnedRuntime(t *testing.T) {
 			defer srv.Close()
 
 			log := logr.Discard()
-			requeue, err := v0GcpGkeKubernetesRuntimeInstanceUpdated(
+			delay, err := v0GcpGkeKubernetesRuntimeInstanceUpdated(
 				&controller.Reconciler{
 					APIClient: &http.Client{},
 					APIServer: strings.TrimPrefix(srv.URL, "http://"),
@@ -690,7 +690,7 @@ func TestGkeRuntimeUpdate_LeavesTheOwnedRuntime(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.False(t, patched)
-			assert.Equal(t, tc.wantWait, requeue > 0)
+			assert.Equal(t, tc.wantWait, delay > 0)
 		})
 	}
 }

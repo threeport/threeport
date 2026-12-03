@@ -19,10 +19,6 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
-// sshRetryDelaySeconds is the requeue delay after an SSH connect or ping failure.
-// A bad credential or unreachable host can be fixed without changing this object.
-var sshRetryDelaySeconds int64 = 30
-
 // unpopulatedRequeueDelaySeconds is the requeue delay when Hostname is still empty.
 // Returning no error leaves Reconciled unset while provisioning fills the field.
 var unpopulatedRequeueDelaySeconds int64 = 15
@@ -101,7 +97,7 @@ func v0MachineRuntimeInstanceCreated(
 ) (int64, error) {
 	// requeue without error until hostname is populated
 	if machineRuntimeInstance.Hostname == nil || *machineRuntimeInstance.Hostname == "" {
-		return unpopulatedRequeueDelaySeconds, nil
+		return controller.Requeue(unpopulatedRequeueDelaySeconds)
 	}
 
 	// bound ssh connect and ping for this pass
@@ -113,14 +109,14 @@ func v0MachineRuntimeInstanceCreated(
 	if err != nil {
 		// retry: a credential or host may be fixed without changing this object.
 		note := fmt.Sprintf("failed to connect to machine runtime instance via ssh: %s", err)
-		return sshRetryDelaySeconds, &tp_errors.ErrWithEvent{
+		return controller.Retry(&tp_errors.ErrWithEvent{
 			Message: note,
 			Event: v0.Event{
 				Type:   util.Ptr(event.TypeWarning),
 				Reason: util.Ptr("SSHConnectFailed"),
 				Note:   util.Ptr(note),
 			},
-		}
+		})
 	}
 	defer sshClient.Close()
 
@@ -133,7 +129,7 @@ func v0MachineRuntimeInstanceCreated(
 				HostKey: &capturedHostKey,
 			}
 			if _, err := client.UpdateMachineRuntimeInstance(r.APIClient, r.APIServer, update); err != nil {
-				return controller.RetryOnNetworkErr(err, "failed to persist captured host key on machine runtime instance")
+				return controller.Retry(fmt.Errorf("failed to persist captured host key on machine runtime instance: %w", err))
 			}
 			log.Info(
 				"captured ssh host key",
@@ -143,14 +139,14 @@ func v0MachineRuntimeInstanceCreated(
 		}
 		// retry: the host may become reachable without changing this object.
 		note := fmt.Sprintf("failed to ping machine runtime instance: %s", err)
-		return sshRetryDelaySeconds, &tp_errors.ErrWithEvent{
+		return controller.Retry(&tp_errors.ErrWithEvent{
 			Message: note,
 			Event: v0.Event{
 				Type:   util.Ptr(event.TypeWarning),
 				Reason: util.Ptr("SSHPingFailed"),
 				Note:   util.Ptr(note),
 			},
-		}
+		})
 	}
 
 	// persist a captured host key and stamp creation confirmed
@@ -168,7 +164,7 @@ func v0MachineRuntimeInstanceCreated(
 			update.CreationConfirmed = &timestamp
 		}
 		if _, err := client.UpdateMachineRuntimeInstance(r.APIClient, r.APIServer, update); err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to persist host key and creation confirmed on machine runtime instance")
+			return controller.Retry(fmt.Errorf("failed to persist host key and creation confirmed on machine runtime instance: %w", err))
 		}
 		if capturedHostKey != "" {
 			log.Info(
@@ -186,7 +182,7 @@ func v0MachineRuntimeInstanceCreated(
 		"id", *machineRuntimeInstance.ID,
 	)
 
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0MachineRuntimeInstanceUpdated rechecks reachability after an update. A
@@ -206,5 +202,5 @@ func v0MachineRuntimeInstanceDeleted(
 	machineRuntimeInstance *v0.MachineRuntimeInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Complete()
 }

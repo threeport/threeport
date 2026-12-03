@@ -173,29 +173,6 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(reconcilerTestVolatileInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile created reconciler test volatile instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&tpapi_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonCreateFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							reconcilerTestVolatileInstance.GetId(),
-							reconcilerTestVolatileInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(reconcilerTestVolatileInstance, string(notif.Operation))
-						r.ReleaseLock(reconcilerTestVolatileInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
 						requeueDelay,
@@ -204,8 +181,7 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(reconcilerTestVolatileInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
@@ -262,29 +238,6 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(reconcilerTestVolatileInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile updated reconciler test volatile instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&tpapi_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonUpdateFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							reconcilerTestVolatileInstance.GetId(),
-							reconcilerTestVolatileInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(reconcilerTestVolatileInstance, string(notif.Operation))
-						r.ReleaseLock(reconcilerTestVolatileInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
 						requeueDelay,
@@ -293,8 +246,7 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(reconcilerTestVolatileInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
@@ -364,29 +316,6 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(reconcilerTestVolatileInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile deleted reconciler test volatile instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&tpapi_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonDeleteFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							reconcilerTestVolatileInstance.GetId(),
-							reconcilerTestVolatileInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(reconcilerTestVolatileInstance, string(notif.Operation))
-						r.ReleaseLock(reconcilerTestVolatileInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
 						requeueDelay,
@@ -395,8 +324,7 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(reconcilerTestVolatileInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,

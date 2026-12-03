@@ -78,7 +78,7 @@ func v0LoggingDefinitionCreated(
 		util.DerefString(loggingDefinition.LokiHelmValuesDocument),
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to merge loki helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge loki helm values: %w", err))
 	}
 
 	// merge promtail helm values
@@ -87,12 +87,12 @@ func v0LoggingDefinitionCreated(
 		util.DerefString(loggingDefinition.PromtailHelmValuesDocument),
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to merge loki helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge loki helm values: %w", err))
 	}
 
 	// execute logging definition create operations
 	if err := c.getLoggingDefinitionOperations().Create(); err != nil {
-		return 0, fmt.Errorf("failed to execute logging definition create operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute logging definition create operations: %w", err))
 	}
 
 	// update logging definition
@@ -103,10 +103,10 @@ func v0LoggingDefinitionCreated(
 		loggingDefinition,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update logging definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update logging definition: %w", err))
 	}
 
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0LoggingDefinitionUpdated performs reconciliation when a v0 LoggingDefinition
@@ -116,7 +116,7 @@ func v0LoggingDefinitionUpdated(
 	loggingDefinition *v0.LoggingDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0LoggingDefinitionDeleted performs reconciliation when a v0 LoggingDefinition
@@ -135,8 +135,8 @@ func v0LoggingDefinitionDeleted(
 
 	// execute logging definition delete operations
 	if err := c.getLoggingDefinitionOperations().Delete(); err != nil {
-		return 0, fmt.Errorf("failed to execute logging definition delete operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute logging definition delete operations: %w", err))
 	}
 
-	return 0, nil
+	return controller.Complete()
 }
