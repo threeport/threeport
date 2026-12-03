@@ -23,7 +23,7 @@ func v0GatewayDefinitionCreated(
 	// create gateway kubernetes manifests
 	yamlDocument, err := createGatewayDefinitionYamlDocument(r, gatewayDefinition)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create yaml document: %w", err)
+		return controller.Done, fmt.Errorf("failed to create yaml document: %w", err)
 	}
 
 	// construct kubernetes workload definition object
@@ -37,7 +37,7 @@ func v0GatewayDefinitionCreated(
 	// create kubernetes workload definition
 	createdWorkloadDefinition, err := client.CreateKubernetesWorkloadDefinition(r.APIClient, r.APIServer, &workloadDefinition)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create kubernetes workload definition in threeport API: %w", err)
+		return controller.Done, fmt.Errorf("failed to create kubernetes workload definition in threeport API: %w", err)
 	}
 
 	// update gateway definition
@@ -49,7 +49,7 @@ func v0GatewayDefinitionCreated(
 		gatewayDefinition,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update gateway definition in threeport API: %w", err)
+		return controller.Done, fmt.Errorf("failed to update gateway definition in threeport API: %w", err)
 	}
 
 	log.V(1).Info(
@@ -57,7 +57,7 @@ func v0GatewayDefinitionCreated(
 		"gatewayDefinitionID", gatewayDefinition.ID,
 	)
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0GatewayDefinitionUpdated performs reconciliation when a v0 GatewayDefinition
@@ -70,12 +70,12 @@ func v0GatewayDefinitionUpdated(
 	// create gateway kubernetes manifests
 	yamlDocument, err := createGatewayDefinitionYamlDocument(r, gatewayDefinition)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create yaml document: %w", err)
+		return controller.Done, fmt.Errorf("failed to create yaml document: %w", err)
 	}
 
 	// get kubernetes workload definition
 	if gatewayDefinition.KubernetesWorkloadDefinitionID == nil {
-		return 0, fmt.Errorf("failed to update kubernetes workload definition, kubernetes workload definition ID is nil")
+		return controller.Done, fmt.Errorf("failed to update kubernetes workload definition, kubernetes workload definition ID is nil")
 	}
 	workloadDefinition, err := client.GetKubernetesWorkloadDefinitionByID(
 		r.APIClient,
@@ -83,7 +83,7 @@ func v0GatewayDefinitionUpdated(
 		*gatewayDefinition.KubernetesWorkloadDefinitionID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get kubernetes workload definition by kubernetes workload definition ID: %w", err)
+		return controller.Done, fmt.Errorf("failed to get kubernetes workload definition by kubernetes workload definition ID: %w", err)
 	}
 
 	// This function runs on every update notification, and what it generates is
@@ -102,14 +102,14 @@ func v0GatewayDefinitionUpdated(
 			"gatewayDefinitionID", gatewayDefinition.ID,
 		)
 
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// update kubernetes workload definition
 	workloadDefinition.YAMLDocument = &yamlDocument
 	_, err = client.UpdateKubernetesWorkloadDefinition(r.APIClient, r.APIServer, workloadDefinition)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update kubernetes workload definition in threeport API: %w", err)
+		return controller.Done, fmt.Errorf("failed to update kubernetes workload definition in threeport API: %w", err)
 	}
 
 	// update gateway definition
@@ -121,7 +121,7 @@ func v0GatewayDefinitionUpdated(
 		gatewayDefinition,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update gateway definition in threeport API: %w", err)
+		return controller.Done, fmt.Errorf("failed to update gateway definition in threeport API: %w", err)
 	}
 
 	log.V(1).Info(
@@ -129,7 +129,7 @@ func v0GatewayDefinitionUpdated(
 		"gatewayDefinitionID", gatewayDefinition.ID,
 	)
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0GatewayDefinitionDeleted performs reconciliation when a v0 GatewayDefinition
@@ -141,35 +141,35 @@ func v0GatewayDefinitionDeleted(
 ) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if gatewayDefinition.DeletionScheduled == nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// check to see if reconciled - it should not be, but if so we should do no
 	// more
 	if gatewayDefinition.DeletionConfirmed != nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// delete kubernetes workload definition
 	if gatewayDefinition.KubernetesWorkloadDefinitionID == nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 	_, err := client.DeleteKubernetesWorkloadDefinition(r.APIClient, r.APIServer, *gatewayDefinition.KubernetesWorkloadDefinitionID)
 	if err != nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// get gateway http and tcp ports
 	gatewayHttpPorts, gatewayTcpPorts, err := client.GetGatewayHttpAndTcpPortsByGatewayDefinitionId(r.APIClient, r.APIServer, *gatewayDefinition.ID)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get gateway http and tcp ports by gateway definition ID: %w", err)
+		return controller.Done, fmt.Errorf("failed to get gateway http and tcp ports by gateway definition ID: %w", err)
 	}
 
 	// delete gateway http ports
 	for _, httpPort := range *gatewayHttpPorts {
 		_, err := client.DeleteGatewayHttpPort(r.APIClient, r.APIServer, *httpPort.ID)
 		if err != nil {
-			return 0, fmt.Errorf("failed to delete gateway http port: %w", err)
+			return controller.Done, fmt.Errorf("failed to delete gateway http port: %w", err)
 		}
 	}
 
@@ -177,7 +177,7 @@ func v0GatewayDefinitionDeleted(
 	for _, tcpPort := range *gatewayTcpPorts {
 		_, err := client.DeleteGatewayTcpPort(r.APIClient, r.APIServer, *tcpPort.ID)
 		if err != nil {
-			return 0, fmt.Errorf("failed to delete gateway tcp port: %w", err)
+			return controller.Done, fmt.Errorf("failed to delete gateway tcp port: %w", err)
 		}
 	}
 
@@ -186,7 +186,7 @@ func v0GatewayDefinitionDeleted(
 		"gatewayDefinitionID", gatewayDefinition.ID,
 	)
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // createGatewayDefinitionYamlDocument creates a YAML document containing the Kubernetes

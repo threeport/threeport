@@ -26,26 +26,26 @@ func v0GatewayInstanceCreated(
 	// initialize threeport object references
 	kubernetesRuntimeInstance, gatewayDefinition, workloadInstance, err := getThreeportObjects(r, gatewayInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get threeport objects: %w", err)
+		return controller.Done, fmt.Errorf("failed to get threeport objects: %w", err)
 	}
 
 	// validate threeport state before deploying virtual service
 	err = validateThreeportState(r, gatewayInstance, workloadInstance, kubernetesRuntimeInstance, log)
 	if err != nil {
-		return 0, fmt.Errorf("failed to validate threeport state: %w", err)
+		return controller.Done, fmt.Errorf("failed to validate threeport state: %w", err)
 	}
 
 	// configure kubernetes workload resource instances
 	workloadResourceInstances, err := configureGatewayKubernetesWorkloadResourceInstances(r, gatewayDefinition, workloadInstance, kubernetesRuntimeInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to configure kubernetes workload resource instances: %w", err)
+		return controller.Done, fmt.Errorf("failed to configure kubernetes workload resource instances: %w", err)
 	}
 
 	// create kubernetes workload resource instances
 	for _, workloadResourceInstance := range *workloadResourceInstances {
 		_, err := client.CreateKubernetesWorkloadResourceInstance(r.APIClient, r.APIServer, &workloadResourceInstance)
 		if err != nil {
-			return 0, fmt.Errorf("failed to create kubernetes workload resource instance: %w", err)
+			return controller.Done, fmt.Errorf("failed to create kubernetes workload resource instance: %w", err)
 		}
 	}
 
@@ -53,14 +53,14 @@ func v0GatewayInstanceCreated(
 	workloadInstance.Reconciled = util.Ptr(false)
 	_, err = client.UpdateKubernetesWorkloadInstance(r.APIClient, r.APIServer, workloadInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update kubernetes workload instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update kubernetes workload instance: %w", err)
 	}
 
 	// update gateway instance
 	gatewayInstance.Reconciled = util.Ptr(true)
 	_, err = client.UpdateGatewayInstance(r.APIClient, r.APIServer, gatewayInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update gateway instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update gateway instance: %w", err)
 	}
 
 	log.V(1).Info(
@@ -68,7 +68,7 @@ func v0GatewayInstanceCreated(
 		"gatewayInstanceID", gatewayInstance.ID,
 	)
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0GatewayInstanceUpdated performs reconciliation when a v0 GatewayInstance
@@ -81,31 +81,31 @@ func v0GatewayInstanceUpdated(
 	// initialize threeport object references
 	kubernetesRuntimeInstance, gatewayDefinition, workloadInstance, err := getThreeportObjects(r, gatewayInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get threeport objects: %w", err)
+		return controller.Done, fmt.Errorf("failed to get threeport objects: %w", err)
 	}
 
 	// validate threeport state before deploying virtual service
 	err = validateThreeportState(r, gatewayInstance, workloadInstance, kubernetesRuntimeInstance, log)
 	if err != nil {
-		return 0, fmt.Errorf("failed to validate threeport state: %w", err)
+		return controller.Done, fmt.Errorf("failed to validate threeport state: %w", err)
 	}
 
 	// configure kubernetes workload resource instances
 	updatedWorkloadResourceInstances, err := configureGatewayKubernetesWorkloadResourceInstances(r, gatewayDefinition, workloadInstance, kubernetesRuntimeInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to configure kubernetes workload resource instances: %w", err)
+		return controller.Done, fmt.Errorf("failed to configure kubernetes workload resource instances: %w", err)
 	}
 
 	// get kubernetes workload resource instances
 	existingWorkloadResourceInstances, err := client.GetKubernetesWorkloadResourceInstancesByID(r.APIClient, r.APIServer, *gatewayInstance.KubernetesWorkloadInstanceID)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
+		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
 	}
 
 	// get gateway instance objects
 	gatewayInstanceObjects, err := getGatewayInstanceObjects(r, gatewayInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get gateway instance objects: %w", err)
+		return controller.Done, fmt.Errorf("failed to get gateway instance objects: %w", err)
 	}
 
 	// Marking a resource unreconciled makes the kubernetes workload controller
@@ -121,7 +121,7 @@ func v0GatewayInstanceUpdated(
 		updatedWorkloadResourceInstances,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to determine which gateway resources changed: %w", err)
+		return controller.Done, fmt.Errorf("failed to determine which gateway resources changed: %w", err)
 	}
 
 	if len(changedWorkloadResourceInstances) == 0 {
@@ -130,13 +130,13 @@ func v0GatewayInstanceUpdated(
 			"gatewayInstanceID", gatewayInstance.ID,
 		)
 
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	for _, workloadResourceInstance := range changedWorkloadResourceInstances {
 		_, err = client.UpdateKubernetesWorkloadResourceInstance(r.APIClient, r.APIServer, &workloadResourceInstance)
 		if err != nil {
-			return 0, fmt.Errorf("failed to update kubernetes workload resource instance: %w", err)
+			return controller.Done, fmt.Errorf("failed to update kubernetes workload resource instance: %w", err)
 		}
 	}
 
@@ -145,7 +145,7 @@ func v0GatewayInstanceUpdated(
 	workloadInstance.Reconciled = &workloadInstanceReconciled
 	_, err = client.UpdateKubernetesWorkloadInstance(r.APIClient, r.APIServer, workloadInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update kubernetes workload instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update kubernetes workload instance: %w", err)
 	}
 
 	// update gateway instance
@@ -153,7 +153,7 @@ func v0GatewayInstanceUpdated(
 	gatewayInstance.Reconciled = &gatewayInstanceReconciled
 	_, err = client.UpdateGatewayInstance(r.APIClient, r.APIServer, gatewayInstance)
 	if err != nil {
-		return 0, fmt.Errorf("failed to update gateway instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update gateway instance: %w", err)
 	}
 
 	log.V(1).Info(
@@ -161,7 +161,7 @@ func v0GatewayInstanceUpdated(
 		"gatewayInstanceID", gatewayInstance.ID,
 	)
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0GatewayInstanceDeleted performs reconciliation when a v0 GatewayInstance
@@ -173,13 +173,13 @@ func v0GatewayInstanceDeleted(
 ) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if gatewayInstance.DeletionScheduled == nil {
-		return 0, errors.New("deletion notification receieved but not scheduled")
+		return controller.Done, errors.New("deletion notification receieved but not scheduled")
 	}
 
 	// check to see if confirmed - it should not be, but if so we should do no
 	// more
 	if gatewayInstance.DeletionConfirmed != nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// get kubernetes workload resource instances
@@ -187,18 +187,18 @@ func v0GatewayInstanceDeleted(
 	if err != nil {
 		if errors.Is(err, client_lib.ErrObjectNotFound) {
 			// kubernetes workload instance has already been deleted
-			return 0, nil
+			return controller.Done, nil
 		}
-		return 0, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
+		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
 	}
 
 	// render the objects this gateway created
 	kubernetesRuntimeInstance, gatewayDefinition, workloadInstanceForDelete, err := getThreeportObjects(r, gatewayInstance)
 	if err != nil {
 		if errors.Is(err, client_lib.ErrObjectNotFound) {
-			return 0, nil
+			return controller.Done, nil
 		}
-		return 0, fmt.Errorf("failed to get threeport objects for gateway instance delete: %w", err)
+		return controller.Done, fmt.Errorf("failed to get threeport objects for gateway instance delete: %w", err)
 	}
 	rendered, err := configureGatewayKubernetesWorkloadResourceInstances(
 		r,
@@ -209,18 +209,18 @@ func v0GatewayInstanceDeleted(
 	var owned []v0.KubernetesWorkloadResourceInstance
 	if err != nil {
 		if !errors.Is(err, errGatewayServiceMissing) {
-			return 0, fmt.Errorf("failed to configure gateway objects for delete: %w", err)
+			return controller.Done, fmt.Errorf("failed to configure gateway objects for delete: %w", err)
 		}
 
 		// the service cannot be read, so match threeport instances to the definition identities
 		owned, err = ownedGatewayResources(r, gatewayDefinition, workloadResourceInstances)
 		if err != nil {
-			return 0, err
+			return controller.Done, err
 		}
 	} else {
 		owned, err = gatewayResourcesToDelete(workloadResourceInstances, rendered)
 		if err != nil {
-			return 0, fmt.Errorf("failed to match gateway objects for delete: %w", err)
+			return controller.Done, fmt.Errorf("failed to match gateway objects for delete: %w", err)
 		}
 	}
 
@@ -241,13 +241,13 @@ func v0GatewayInstanceDeleted(
 			continue
 		}
 		if err != nil {
-			return 0, fmt.Errorf("failed to update kubernetes workload resource instance: %w", err)
+			return controller.Done, fmt.Errorf("failed to update kubernetes workload resource instance: %w", err)
 		}
 	}
 
 	// trigger a reconciliation of the kubernetes workload instance
 	if gatewayInstance.KubernetesWorkloadInstanceID == nil {
-		return 0, fmt.Errorf("failed to delete kubernetes workload instance, workloadInstanceID is nil")
+		return controller.Done, fmt.Errorf("failed to delete kubernetes workload instance, workloadInstanceID is nil")
 	}
 	workloadInstance := &v0.KubernetesWorkloadInstance{
 		Common:         v0.Common{ID: gatewayInstance.KubernetesWorkloadInstanceID},
@@ -255,8 +255,8 @@ func v0GatewayInstanceDeleted(
 	}
 	_, err = client.UpdateKubernetesWorkloadInstance(r.APIClient, r.APIServer, workloadInstance)
 	if err != nil && !errors.Is(err, client_lib.ErrObjectNotFound) {
-		return 0, fmt.Errorf("failed to update kubernetes workload instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update kubernetes workload instance: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }

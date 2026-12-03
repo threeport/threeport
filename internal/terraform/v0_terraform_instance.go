@@ -32,7 +32,7 @@ func v0TerraformInstanceCreated(
 		log,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to set up terraform: %w", err)
+		return controller.Done, fmt.Errorf("failed to set up terraform: %w", err)
 	}
 
 	c := &TerraformInstanceConfig{
@@ -45,7 +45,7 @@ func v0TerraformInstanceCreated(
 
 	// execute terraform instance create
 	if err := c.getTerraformInstanceOperations().Create(); err != nil {
-		return 0, fmt.Errorf("failed to execute terraform instance create operations: %w", err)
+		return controller.Done, fmt.Errorf("failed to execute terraform instance create operations: %w", err)
 	}
 
 	// update the terraform instance
@@ -57,7 +57,7 @@ func v0TerraformInstanceCreated(
 		r.APIServer,
 		terraformInstance,
 	); err != nil {
-		return 0, fmt.Errorf("failed to update terraform instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update terraform instance: %w", err)
 	}
 
 	// clean up local files
@@ -67,7 +67,7 @@ func v0TerraformInstanceCreated(
 		log.Error(err, "failed to remove terraform files written to disk")
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0TerraformInstanceUpdated performs reconciliation when a v0 TerraformInstance
@@ -77,7 +77,7 @@ func v0TerraformInstanceUpdated(
 	terraformInstance *v0.TerraformInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0TerraformInstanceDeleted performs reconciliation when a v0 TerraformInstance
@@ -94,7 +94,7 @@ func v0TerraformInstanceDeleted(
 		log,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to set up terraform: %w", err)
+		return controller.Done, fmt.Errorf("failed to set up terraform: %w", err)
 	}
 
 	c := &TerraformInstanceConfig{
@@ -107,7 +107,7 @@ func v0TerraformInstanceDeleted(
 
 	// execute terraform instance create
 	if err := c.getTerraformInstanceOperations().Delete(); err != nil {
-		return 0, fmt.Errorf("failed to execute terraform instance delete operations: %w", err)
+		return controller.Done, fmt.Errorf("failed to execute terraform instance delete operations: %w", err)
 	}
 
 	// clean up local files
@@ -117,7 +117,7 @@ func v0TerraformInstanceDeleted(
 		log.Error(err, "failed to remove terraform files written to disk")
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // setupTerraform sets up a terraform config directory, initializes terraform

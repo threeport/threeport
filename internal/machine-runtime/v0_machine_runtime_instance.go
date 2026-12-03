@@ -133,7 +133,7 @@ func v0MachineRuntimeInstanceCreated(
 				HostKey: &capturedHostKey,
 			}
 			if _, err := client.UpdateMachineRuntimeInstance(r.APIClient, r.APIServer, update); err != nil {
-				return controller.RetryOnNetworkErr(err, "failed to persist captured host key on machine runtime instance")
+				return controller.Done, fmt.Errorf("failed to persist captured host key on machine runtime instance: %w", err)
 			}
 			log.Info(
 				"captured ssh host key",
@@ -168,7 +168,7 @@ func v0MachineRuntimeInstanceCreated(
 			update.CreationConfirmed = &timestamp
 		}
 		if _, err := client.UpdateMachineRuntimeInstance(r.APIClient, r.APIServer, update); err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to persist host key and creation confirmed on machine runtime instance")
+			return controller.Done, fmt.Errorf("failed to persist host key and creation confirmed on machine runtime instance: %w", err)
 		}
 		if capturedHostKey != "" {
 			log.Info(
@@ -186,7 +186,7 @@ func v0MachineRuntimeInstanceCreated(
 		"id", *machineRuntimeInstance.ID,
 	)
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0MachineRuntimeInstanceUpdated rechecks reachability after an update. A
@@ -206,5 +206,5 @@ func v0MachineRuntimeInstanceDeleted(
 	machineRuntimeInstance *v0.MachineRuntimeInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }

@@ -15,7 +15,7 @@ func v0HelmWorkloadDefinitionCreated(
 	helmWorkloadDefinition *v0.HelmWorkloadDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0HelmWorkloadDefinitionUpdated performs reconciliation when a v0 HelmWorkloadDefinition
@@ -25,7 +25,7 @@ func v0HelmWorkloadDefinitionUpdated(
 	helmWorkloadDefinition *v0.HelmWorkloadDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0HelmWorkloadDefinitionDeleted performs reconciliation when a v0 HelmWorkloadDefinition
@@ -35,5 +35,5 @@ func v0HelmWorkloadDefinitionDeleted(
 	helmWorkloadDefinition *v0.HelmWorkloadDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }

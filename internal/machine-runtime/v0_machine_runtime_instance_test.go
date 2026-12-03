@@ -444,8 +444,9 @@ func TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey(t *test
 	assert.NotContains(t, string(patches[0]), "Reconciled")
 }
 
-// TestMachineRuntimeInstanceCreated_HostKeyPatchFails_Retries covers a host-key PATCH that RetryOnNetworkErr treats as a network error.
-func TestMachineRuntimeInstanceCreated_HostKeyPatchFails_Retries(t *testing.T) {
+// TestMachineRuntimeInstanceCreated_HostKeyPatchFails covers a host-key PATCH that returns an error.
+// The wrapper requeues any error from this pass.
+func TestMachineRuntimeInstanceCreated_HostKeyPatchFails(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
 	addr, stop := machinetest.StartSSHServer(t, signer, "u", "p", machinetest.SSHOpts{ExitCode: 0})
@@ -467,14 +468,15 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchFails_Retries(t *testing.T) {
 	}
 
 	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
-	// assert requeue with no events
+	// check the patch failure returns an error and asks for no extra wait
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay, "transport failures on the host-key PATCH requeue after 30s")
+	assert.Equal(t, controller.Done, delay)
 	assert.Empty(t, recorder.GetReasons(), "no events may be recorded when the capture PATCH fails")
 }
 
-// TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500_TerminalError covers a host-key PATCH that RetryOnNetworkErr treats as terminal.
-func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500_TerminalError(t *testing.T) {
+// TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500 covers an HTTP 500 from the host-key PATCH.
+// The wrapper requeues that error.
+func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
 	addr, stop := machinetest.StartSSHServer(t, signer, "u", "p", machinetest.SSHOpts{ExitCode: 0})
@@ -497,9 +499,9 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500_TerminalError(t *test
 	}
 
 	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
-	// assert error with zero delay
+	// check the HTTP 500 returns an error and asks for no extra wait
 	require.Error(t, err)
-	assert.Equal(t, int64(0), delay, "an http 500 is not a network error, so no requeue delay")
+	assert.Equal(t, controller.Done, delay)
 	assert.Empty(t, recorder.GetReasons())
 }
 

@@ -29,20 +29,20 @@ func v0SecretInstanceCreated(
 
 	// get threeport objects
 	if err := c.getThreeportObjects(); err != nil {
-		return 0, fmt.Errorf("failed to get threeport objects: %w", err)
+		return controller.Done, fmt.Errorf("failed to get threeport objects: %w", err)
 	}
 
 	// validate threeport state
 	if err := c.validateThreeportState(); err != nil {
-		return 0, fmt.Errorf("failed to validate threeport state: %w", err)
+		return controller.Done, fmt.Errorf("failed to validate threeport state: %w", err)
 	}
 
 	// execute secret instance create operations
 	if err := c.getSecretInstanceOperations().Create(); err != nil {
-		return 0, fmt.Errorf("failed to execute secret instance create operations: %w", err)
+		return controller.Done, fmt.Errorf("failed to execute secret instance create operations: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0SecretInstanceUpdated performs reconciliation when a v0 SecretInstance
@@ -52,7 +52,7 @@ func v0SecretInstanceUpdated(
 	secretInstance *v0.SecretInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0SecretInstanceDeleted performs reconciliation when a v0 SecretInstance
@@ -64,13 +64,13 @@ func v0SecretInstanceDeleted(
 ) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if secretInstance.DeletionScheduled == nil {
-		return 0, errors.New("deletion notification receieved but not scheduled")
+		return controller.Done, errors.New("deletion notification receieved but not scheduled")
 	}
 
 	// check to see if confirmed - it should not be, but if so we should do no
 	// more
 	if secretInstance.DeletionConfirmed != nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// configure secret instance config
@@ -83,15 +83,15 @@ func v0SecretInstanceDeleted(
 	// get threeport objects
 	if err := c.getThreeportObjects(); err != nil {
 		if errors.Is(err, client_lib.ErrObjectNotFound) {
-			return 0, nil
+			return controller.Done, nil
 		}
-		return 0, fmt.Errorf("failed to get threeport objects: %w", err)
+		return controller.Done, fmt.Errorf("failed to get threeport objects: %w", err)
 	}
 
 	// execute secret instance delete operations
 	if err := c.getSecretInstanceOperations().Delete(); err != nil {
-		return 0, fmt.Errorf("failed to execute secret instance delete operations: %w", err)
+		return controller.Done, fmt.Errorf("failed to execute secret instance delete operations: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }

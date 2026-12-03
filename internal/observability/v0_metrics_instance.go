@@ -30,10 +30,10 @@ func v0MetricsInstanceCreated(
 		*metricsInstance.MetricsDefinitionID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get metrics definition: %w", err)
+		return controller.Done, fmt.Errorf("failed to get metrics definition: %w", err)
 	}
 	if !*metricsDefinition.Reconciled {
-		return 0, fmt.Errorf("metrics definition is not reconciled")
+		return controller.Done, fmt.Errorf("metrics definition is not reconciled")
 	}
 
 	// merge kube-prometheus-stack helm values if they are provided
@@ -42,7 +42,7 @@ func v0MetricsInstanceCreated(
 		metricsInstance.KubePrometheusStackHelmValuesDocument,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to merge grafana helm values: %w", err)
+		return controller.Done, fmt.Errorf("failed to merge grafana helm values: %w", err)
 	}
 
 	// create kube-prometheus-stack helm workload instance
@@ -62,7 +62,7 @@ func v0MetricsInstanceCreated(
 		},
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create kube-prometheus-stack helm workload instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to create kube-prometheus-stack helm workload instance: %w", err)
 	}
 
 	// update metrics instance
@@ -72,10 +72,10 @@ func v0MetricsInstanceCreated(
 		r.APIServer,
 		metricsInstance,
 	); err != nil {
-		return 0, fmt.Errorf("failed to update metrics instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to update metrics instance: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0MetricsInstanceUpdated performs reconciliation when a v0 MetricsInstance
@@ -85,7 +85,7 @@ func v0MetricsInstanceUpdated(
 	metricsInstance *v0.MetricsInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0MetricsInstanceDeleted performs reconciliation when a v0 MetricsInstance
@@ -99,7 +99,7 @@ func v0MetricsInstanceDeleted(
 	if metricsInstance.KubePrometheusStackHelmWorkloadInstanceID == nil {
 		current, err := client.GetMetricsInstanceByID(r.APIClient, r.APIServer, *metricsInstance.ID)
 		if err != nil {
-			return 0, fmt.Errorf("failed to get metrics instance: %w", err)
+			return controller.Done, fmt.Errorf("failed to get metrics instance: %w", err)
 		}
 		metricsInstance.KubePrometheusStackHelmWorkloadInstanceID = current.KubePrometheusStackHelmWorkloadInstanceID
 	}
@@ -110,8 +110,8 @@ func v0MetricsInstanceDeleted(
 		r.APIServer,
 		*metricsInstance.KubePrometheusStackHelmWorkloadInstanceID,
 	); err != nil && !errors.Is(err, client_lib.ErrObjectNotFound) {
-		return 0, fmt.Errorf("failed to delete kube-prometheus-stack helm workload instance: %w", err)
+		return controller.Done, fmt.Errorf("failed to delete kube-prometheus-stack helm workload instance: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }

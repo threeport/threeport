@@ -201,29 +201,6 @@ func KubernetesWorkloadInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(kubernetesWorkloadInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile created kubernetes workload instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&api_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonCreateFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							kubernetesWorkloadInstance.GetId(),
-							kubernetesWorkloadInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(kubernetesWorkloadInstance, string(notif.Operation))
-						r.ReleaseLock(kubernetesWorkloadInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						kubernetesWorkloadInstance,
 						requeueDelay,
@@ -232,8 +209,7 @@ func KubernetesWorkloadInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(kubernetesWorkloadInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesWorkloadInstance,
@@ -290,29 +266,6 @@ func KubernetesWorkloadInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(kubernetesWorkloadInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile updated kubernetes workload instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&api_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonUpdateFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							kubernetesWorkloadInstance.GetId(),
-							kubernetesWorkloadInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(kubernetesWorkloadInstance, string(notif.Operation))
-						r.ReleaseLock(kubernetesWorkloadInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						kubernetesWorkloadInstance,
 						requeueDelay,
@@ -321,8 +274,7 @@ func KubernetesWorkloadInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(kubernetesWorkloadInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesWorkloadInstance,
@@ -392,29 +344,6 @@ func KubernetesWorkloadInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(kubernetesWorkloadInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile deleted kubernetes workload instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&api_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonDeleteFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							kubernetesWorkloadInstance.GetId(),
-							kubernetesWorkloadInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(kubernetesWorkloadInstance, string(notif.Operation))
-						r.ReleaseLock(kubernetesWorkloadInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						kubernetesWorkloadInstance,
 						requeueDelay,
@@ -423,8 +352,7 @@ func KubernetesWorkloadInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(kubernetesWorkloadInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesWorkloadInstance,

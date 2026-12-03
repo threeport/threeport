@@ -33,7 +33,7 @@ func v0KubernetesWorkloadDefinitionCreated(
 	// parse YAMLDocument and get kube objects in JSON
 	jsonObjects, err := kube.GetJsonResourcesFromYamlDoc(*k8sWorkloadDefinition.YAMLDocument)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get JSON kube objects from YAML document: %w", err)
+		return controller.Done, fmt.Errorf("failed to get JSON kube objects from YAML document: %w", err)
 	}
 
 	// create kubernetes workload resource definition objects
@@ -42,7 +42,7 @@ func v0KubernetesWorkloadDefinitionCreated(
 		// unmarshal the json into the type used by API
 		var jsonDefinition datatypes.JSON
 		if err := jsonDefinition.UnmarshalJSON(jsonContent); err != nil {
-			return 0, fmt.Errorf("failed to unmarshal json to datatypes.JSON: %w", err)
+			return controller.Done, fmt.Errorf("failed to unmarshal json to datatypes.JSON: %w", err)
 		}
 
 		// build the kubernetes workload resource definition and marshal to json
@@ -60,7 +60,7 @@ func v0KubernetesWorkloadDefinitionCreated(
 		&k8sWorkloadResourceDefinitions,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to create kubernetes workload resource definitions in API: %w", err)
+		return controller.Done, fmt.Errorf("failed to create kubernetes workload resource definitions in API: %w", err)
 	}
 
 	for _, wrd := range *createdWRDs {
@@ -70,7 +70,7 @@ func v0KubernetesWorkloadDefinitionCreated(
 		)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0KubernetesWorkloadDefinitionUpdated performs reconciliation when a v0 kubernetes workload definition
@@ -96,13 +96,13 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	log *logr.Logger,
 ) (int64, error) {
 	if k8sWorkloadDefinition.YAMLDocument == nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// parse YAMLDocument and get kube objects in JSON
 	jsonObjects, err := kube.GetJsonResourcesFromYamlDoc(*k8sWorkloadDefinition.YAMLDocument)
 	if err != nil {
-		return 0, definitionUpdateError(fmt.Sprintf("failed to get JSON kube objects from YAML document: %s", err))
+		return controller.Done, definitionUpdateError(fmt.Sprintf("failed to get JSON kube objects from YAML document: %s", err))
 	}
 
 	// compare with the resource definitions instances are built from
@@ -112,19 +112,19 @@ func v0KubernetesWorkloadDefinitionUpdated(
 		*k8sWorkloadDefinition.ID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get kubernetes workload resource definitions by kubernetes workload definition ID: %w", err)
+		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource definitions by kubernetes workload definition ID: %w", err)
 	}
 	plan, err := planResourceDefinitions(*k8sWorkloadDefinition.ID, *existingWRDs, jsonObjects)
 	if err != nil {
-		return 0, definitionUpdateError(err.Error())
+		return controller.Done, definitionUpdateError(err.Error())
 	}
 	if !plan.changed() {
-		return 0, nil
+		return controller.Done, nil
 	}
 	if len(plan.desired) == 0 {
 		// taken at its word this would delete every running instance's
 		// resources, which is what deleting the instances is for
-		return 0, definitionUpdateError("YAML document declares no resources")
+		return controller.Done, definitionUpdateError("YAML document declares no resources")
 	}
 
 	// a change of namespace would move every namespaced resource of every
@@ -138,14 +138,14 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	}
 	namespaceBefore, err := managedNamespace(existingJSON)
 	if err != nil {
-		return 0, fmt.Errorf("failed to determine namespace of stored resource definitions: %w", err)
+		return controller.Done, fmt.Errorf("failed to determine namespace of stored resource definitions: %w", err)
 	}
 	namespaceAfter, err := managedNamespace(jsonObjects)
 	if err != nil {
-		return 0, definitionUpdateError(fmt.Sprintf("failed to determine namespace of YAML document: %s", err))
+		return controller.Done, definitionUpdateError(fmt.Sprintf("failed to determine namespace of YAML document: %s", err))
 	}
 	if namespaceBefore != namespaceAfter {
-		return 0, definitionUpdateError(fmt.Sprintf(
+		return controller.Done, definitionUpdateError(fmt.Sprintf(
 			"YAML document changes the namespace its resources run in from %s to %s, which running instances cannot follow - create a new definition instead",
 			namespaceDescription(namespaceBefore),
 			namespaceDescription(namespaceAfter),
@@ -166,7 +166,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 				Reconciliation: v0.Reconciliation{Reconciled: util.Ptr(false)},
 			},
 		); err != nil {
-			return 0, fmt.Errorf("failed to mark kubernetes workload definition as being reconciled: %w", err)
+			return controller.Done, fmt.Errorf("failed to mark kubernetes workload definition as being reconciled: %w", err)
 		}
 		// The reconciler loop that called this decides whether to mark the
 		// definition reconciled again from this same object, without reading
@@ -183,13 +183,13 @@ func v0KubernetesWorkloadDefinitionUpdated(
 		*k8sWorkloadDefinition.ID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get kubernetes workload instances by kubernetes workload definition ID: %w", err)
+		return controller.Done, fmt.Errorf("failed to get kubernetes workload instances by kubernetes workload definition ID: %w", err)
 	}
 	var waitingFor []string
 	for _, k8sWorkloadInstance := range *k8sWorkloadInstances {
 		waitFor, err := updateInstanceResources(r, &k8sWorkloadInstance, *existingWRDs, plan.desired, log)
 		if err != nil {
-			return 0, err
+			return controller.Done, err
 		}
 		if waitFor != "" {
 			waitingFor = append(waitingFor, waitFor)
@@ -209,7 +209,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	for _, wrd := range plan.create {
 		created, err := client.CreateKubernetesWorkloadResourceDefinition(r.APIClient, r.APIServer, &wrd)
 		if err != nil {
-			return 0, fmt.Errorf("failed to create kubernetes workload resource definition: %w", err)
+			return controller.Done, fmt.Errorf("failed to create kubernetes workload resource definition: %w", err)
 		}
 		log.V(1).Info(
 			"kubernetes workload resource definition created",
@@ -218,7 +218,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	}
 	for _, wrd := range plan.update {
 		if _, err := client.UpdateKubernetesWorkloadResourceDefinition(r.APIClient, r.APIServer, &wrd); err != nil {
-			return 0, fmt.Errorf("failed to update kubernetes workload resource definition with ID %d: %w", *wrd.ID, err)
+			return controller.Done, fmt.Errorf("failed to update kubernetes workload resource definition with ID %d: %w", *wrd.ID, err)
 		}
 		log.V(1).Info(
 			"kubernetes workload resource definition updated",
@@ -227,7 +227,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	}
 	for _, wrd := range plan.remove {
 		if _, err := client.DeleteKubernetesWorkloadResourceDefinition(r.APIClient, r.APIServer, *wrd.ID); err != nil {
-			return 0, fmt.Errorf("failed to delete kubernetes workload resource definition with ID %d: %w", *wrd.ID, err)
+			return controller.Done, fmt.Errorf("failed to delete kubernetes workload resource definition with ID %d: %w", *wrd.ID, err)
 		}
 		log.V(1).Info(
 			"kubernetes workload resource definition deleted",
@@ -235,7 +235,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 		)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // instanceWaitRequeueDelay is how long, in seconds, a definition update waits
@@ -551,13 +551,13 @@ func v0KubernetesWorkloadDefinitionDeleted(
 ) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if k8sWorkloadDefinition.DeletionScheduled == nil {
-		return 0, errors.New("deletion notification receieved but not scheduled")
+		return controller.Done, errors.New("deletion notification receieved but not scheduled")
 	}
 
 	// check to see if reconciled - it should not be, but if so we should do no
 	// more
 	if k8sWorkloadDefinition.DeletionConfirmed != nil {
-		return 0, nil
+		return controller.Done, nil
 	}
 
 	// get related kubernetes workload resource definitions
@@ -567,14 +567,14 @@ func v0KubernetesWorkloadDefinitionDeleted(
 		*k8sWorkloadDefinition.ID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get kubernetes workload resource definitions by kubernetes workload definition ID: %w", err)
+		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource definitions by kubernetes workload definition ID: %w", err)
 	}
 
 	// delete each related kubernetes workload resource definition
 	for _, wrd := range *k8sWorkloadResourceDefinitions {
 		_, err := client.DeleteKubernetesWorkloadResourceDefinition(r.APIClient, r.APIServer, *wrd.ID)
 		if err != nil {
-			return 0, fmt.Errorf("failed to delete kubernetes workload resource definition with ID %d: %w", wrd.ID, err)
+			return controller.Done, fmt.Errorf("failed to delete kubernetes workload resource definition with ID %d: %w", wrd.ID, err)
 		}
 		log.V(1).Info(
 			"kubernetes workload resource definition deleted",
@@ -582,5 +582,5 @@ func v0KubernetesWorkloadDefinitionDeleted(
 		)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }

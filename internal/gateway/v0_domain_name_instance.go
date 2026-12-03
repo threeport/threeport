@@ -24,10 +24,10 @@ func v0DomainNameInstanceCreated(
 	// validate threeport state
 	err := validateThreeportStateExternalDns(r, domainNameInstance, log)
 	if err != nil {
-		return 0, fmt.Errorf("failed to validate threeport state: %w", err)
+		return controller.Done, fmt.Errorf("failed to validate threeport state: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0DomainNameInstanceUpdated performs reconciliation when a v0 DomainNameInstance
@@ -40,10 +40,10 @@ func v0DomainNameInstanceUpdated(
 	// validate threeport state
 	err := validateThreeportStateExternalDns(r, domainNameInstance, log)
 	if err != nil {
-		return 0, fmt.Errorf("failed to validate threeport state: %w", err)
+		return controller.Done, fmt.Errorf("failed to validate threeport state: %w", err)
 	}
 
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0DomainNameInstanceDeleted performs reconciliation when a v0 DomainNameInstance
@@ -53,7 +53,7 @@ func v0DomainNameInstanceDeleted(
 	domainNameInstance *v0.DomainNameInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // validateThreeportStateExternalDns validates the state of the threeport API

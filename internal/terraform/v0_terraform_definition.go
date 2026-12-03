@@ -15,7 +15,7 @@ func v0TerraformDefinitionCreated(
 	terraformDefinition *v0.TerraformDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0TerraformDefinitionUpdated performs reconciliation when a v0 TerraformDefinition
@@ -25,7 +25,7 @@ func v0TerraformDefinitionUpdated(
 	terraformDefinition *v0.TerraformDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
 
 // v0TerraformDefinitionDeleted performs reconciliation when a v0 TerraformDefinition
@@ -35,5 +35,5 @@ func v0TerraformDefinitionDeleted(
 	terraformDefinition *v0.TerraformDefinition,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Done, nil
 }
