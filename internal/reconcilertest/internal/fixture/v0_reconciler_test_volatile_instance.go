@@ -18,7 +18,7 @@ func v0ReconcilerTestVolatileInstanceCreated(
 	r *controller.Reconciler,
 	reconcilerTestVolatileInstance *api.ReconcilerTestVolatileInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	return activeSpy.record("volatile-create")
 }
 
@@ -28,7 +28,7 @@ func v0ReconcilerTestVolatileInstanceUpdated(
 	r *controller.Reconciler,
 	reconcilerTestVolatileInstance *api.ReconcilerTestVolatileInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	return activeSpy.record("volatile-update")
 }
 
@@ -38,6 +38,6 @@ func v0ReconcilerTestVolatileInstanceDeleted(
 	r *controller.Reconciler,
 	reconcilerTestVolatileInstance *api.ReconcilerTestVolatileInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	return activeSpy.record("volatile-delete")
 }

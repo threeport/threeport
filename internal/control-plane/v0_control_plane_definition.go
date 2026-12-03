@@ -15,8 +15,8 @@ func v0ControlPlaneDefinitionCreated(
 	r *controller.Reconciler,
 	controlPlaneDefinition *v0.ControlPlaneDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0ControlPlaneDefinitionUpdated performs reconciliation when a v0 ControlPlaneDefinition
@@ -25,8 +25,8 @@ func v0ControlPlaneDefinitionUpdated(
 	r *controller.Reconciler,
 	controlPlaneDefinition *v0.ControlPlaneDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0ControlPlaneDefinitionDeleted performs reconciliation when a v0 ControlPlaneDefinition
@@ -35,6 +35,6 @@ func v0ControlPlaneDefinitionDeleted(
 	r *controller.Reconciler,
 	controlPlaneDefinition *v0.ControlPlaneDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }

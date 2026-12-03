@@ -16,23 +16,23 @@ import (
 // A parent drives a child it manages, and the child's own row stays idle.
 func TestUpdatedSkipsAControlPlaneThisAPIDoesNotServe(t *testing.T) {
 	// skip a row marked for another API
-	delay, err := v0ControlPlaneInstanceUpdated(nil, &v0.ControlPlaneInstance{IsSelf: util.Ptr(false)}, nil)
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), delay)
+	result1 := v0ControlPlaneInstanceUpdated(nil, &v0.ControlPlaneInstance{IsSelf: util.Ptr(false)}, nil)
+	require.NoError(t, result1.Err())
+	assert.Equal(t, int64(0), result1.Delay())
 
 	// skip a row that has not recorded which API serves it
-	delay, err = v0ControlPlaneInstanceUpdated(nil, &v0.ControlPlaneInstance{}, nil)
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), delay)
+	result2 := v0ControlPlaneInstanceUpdated(nil, &v0.ControlPlaneInstance{}, nil)
+	require.NoError(t, result2.Err())
+	assert.Equal(t, int64(0), result2.Delay())
 
 	// the child's own row is owned by its parent, so this API does not reconcile it
 	parentID := uint(7)
-	delay, err = v0ControlPlaneInstanceUpdated(nil, &v0.ControlPlaneInstance{
+	result3 := v0ControlPlaneInstanceUpdated(nil, &v0.ControlPlaneInstance{
 		IsSelf:                       util.Ptr(true),
 		ParentControlPlaneInstanceID: &parentID,
 	}, nil)
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), delay)
+	require.NoError(t, result3.Err())
+	assert.Equal(t, int64(0), result3.Delay())
 }
 
 // TestAppliesControlPlane decides which control plane instance this API reconciles.

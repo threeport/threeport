@@ -31,16 +31,16 @@ func v0KubernetesWorkloadInstanceCreated(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 
 	// ensure kubernetes workload definition is reconciled before working on an instance
 	// for it
 	reconciled, err := confirmK8sWorkloadDefReconciled(r, k8sWorkloadInstance)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to determine if kubernetes workload definition is reconciled: %w", err)
+		return controller.Retry(fmt.Errorf("failed to determine if kubernetes workload definition is reconciled: %w", err))
 	}
 	if !reconciled {
-		return controller.Done, errors.New("kubernetes workload definition not reconciled")
+		return controller.Retry(errors.New("kubernetes workload definition not reconciled"))
 	}
 
 	// use kubernetes workload definition ID to get kubernetes workload resource definitions
@@ -50,10 +50,10 @@ func v0KubernetesWorkloadInstanceCreated(
 		*k8sWorkloadInstance.KubernetesWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource definitions by kubernetes workload definition ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes workload resource definitions by kubernetes workload definition ID: %w", err))
 	}
 	if len(*k8sWorkloadResourceDefinitions) == 0 {
-		return controller.Done, errors.New("zero kubernetes workload resource definitions to deploy")
+		return controller.Retry(errors.New("zero kubernetes workload resource definitions to deploy"))
 	}
 
 	// get kubernetes workload definition for this instance
@@ -63,7 +63,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		*k8sWorkloadInstance.KubernetesWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes workload definition for the instance being deployed: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes workload definition for the instance being deployed: %w", err))
 	}
 
 	// construct ThreeportWorkload resource to inform the threeport-agent of
@@ -73,7 +73,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		agent.KubernetesWorkloadInstanceType,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to generate threeport workload resource name: %w", err)
+		return controller.Retry(fmt.Errorf("failed to generate threeport workload resource name: %w", err))
 	}
 	threeportWorkload := agentapi.ThreeportWorkload{
 		ObjectMeta: metav1.ObjectMeta{
@@ -93,7 +93,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		*k8sWorkloadResourceDefinitions,
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// get kubernetes runtime instance info
@@ -103,7 +103,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		*k8sWorkloadInstance.KubernetesRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes runtime instance by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes runtime instance by ID: %w", err))
 	}
 
 	// get a kube discovery client for the kubernetes runtime
@@ -115,7 +115,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes API discovery client for kubernetes runtime instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes API discovery client for kubernetes runtime instance: %w", err))
 	}
 
 	// manipulate namespace on kube resources as needed
@@ -126,7 +126,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		discoveryClient,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err)
+		return controller.Retry(fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err))
 	}
 
 	// create a dynamic client to connect to kube API
@@ -138,7 +138,7 @@ func v0KubernetesWorkloadInstanceCreated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create dynamic kube API client: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create dynamic kube API client: %w", err))
 	}
 
 	// create each resource in the target kubernetes runtime instance
@@ -146,21 +146,21 @@ func v0KubernetesWorkloadInstanceCreated(
 		// build the kube object, labelled to signal the threeport agent
 		kubeObject, err := labelledKubeObject(&wri, k8sWorkloadDefinition, k8sWorkloadInstance)
 		if err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 
 		// create kube resource
 		_, err = kube.CreateResource(kubeObject, dynamicKubeClient, *mapper)
 		if err != nil {
 			// surface the kube create failure as a warning event
-			return controller.Done, &tp_errors.ErrWithEvent{
+			return controller.Retry(&tp_errors.ErrWithEvent{
 				Message: fmt.Sprintf("failed to create Kubernetes resource: %s", err),
 				Event: v0.Event{
 					Type:   util.Ptr(event.TypeWarning),
 					Reason: util.Ptr("CreateResourceError"),
 					Note:   util.Ptr(fmt.Sprintf("failed to create Kubernetes resource for kubernetes workload instance: %s", err)),
 				},
-			}
+			})
 		}
 
 		// create object in threeport API
@@ -172,7 +172,7 @@ func v0KubernetesWorkloadInstanceCreated(
 			&wri,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to create kubernetes workload resource instance in threeport: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create kubernetes workload resource instance in threeport: %w", err))
 		}
 
 		agentWRI := agentapi.KubernetesWorkloadResourceInstance{
@@ -199,12 +199,12 @@ func v0KubernetesWorkloadInstanceCreated(
 	resourceClient := dynamicKubeClient.Resource(agentapi.ThreeportWorkloadGVR)
 	unstructured, err := agentapi.UnstructuredThreeportWorkload(&threeportWorkload)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to generate unstructured object for ThreeportWorkload resource for creation in runtime kubernetes runtime")
+		return controller.Retry(fmt.Errorf("failed to generate unstructured object for ThreeportWorkload resource for creation in runtime kubernetes runtime"))
 	}
 	_, err = resourceClient.Create(context.Background(), unstructured, metav1.CreateOptions{})
 	if err != nil {
 		if !kubeerr.IsAlreadyExists(err) {
-			return controller.Done, fmt.Errorf("failed to create new ThreeportWorkload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create new ThreeportWorkload resource: %w", err))
 		}
 		// stale ThreeportWorkload from a previous install; replace it so the
 		// agent watches the correct set of resources for this install.
@@ -216,7 +216,7 @@ func v0KubernetesWorkloadInstanceCreated(
 			metav1.GetOptions{},
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get stale ThreeportWorkload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get stale ThreeportWorkload resource: %w", err))
 		}
 		unstructured.SetResourceVersion(existing.GetResourceVersion())
 		if _, err = resourceClient.Update(
@@ -224,11 +224,11 @@ func v0KubernetesWorkloadInstanceCreated(
 			unstructured,
 			metav1.UpdateOptions{},
 		); err != nil {
-			return controller.Done, fmt.Errorf("failed to update stale ThreeportWorkload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to update stale ThreeportWorkload resource: %w", err))
 		}
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0KubernetesWorkloadInstanceUpdated performs reconciliation when a v0 KubernetesWorkloadInstance
@@ -253,7 +253,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// get kubernetes runtime instance info
 	kubernetesRuntimeInstance, err := client.GetKubernetesRuntimeInstanceByID(
 		r.APIClient,
@@ -261,7 +261,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		*k8sWorkloadInstance.KubernetesRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes runtime instance by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes runtime instance by ID: %w", err))
 	}
 
 	// get kubernetes workload resource instances
@@ -271,14 +271,14 @@ func v0KubernetesWorkloadInstanceUpdated(
 		*k8sWorkloadInstance.ID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource instances by kubernetes workload instance ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes workload resource instances by kubernetes workload instance ID: %w", err))
 	}
 	if len(*k8sWorkloadResourceInstances) == 0 {
 		log.V(1).Info(
 			"zero kubernetes workload resource instances to update",
 			"kubernetesWorkloadInstanceID", k8sWorkloadInstance.ID,
 		)
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// get the kubernetes workload definition, whose name labels each resource
@@ -288,7 +288,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		*k8sWorkloadInstance.KubernetesWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes workload definition for the instance being updated: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes workload definition for the instance being updated: %w", err))
 	}
 
 	// get a kube discovery client for the cluster
@@ -300,7 +300,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kube discovery client for cluster: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kube discovery client for cluster: %w", err))
 	}
 
 	// resources scheduled for deletion are deleted as stored: they already
@@ -325,13 +325,13 @@ func v0KubernetesWorkloadInstanceUpdated(
 			discoveryClient,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err)
+			return controller.Retry(fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err))
 		}
 
 		// return if namespaceWRI hasn't been created yet
 		namespaceWRI := (*processedWRIs)[0]
 		if namespaceWRI.ID == nil {
-			return controller.Done, fmt.Errorf("namespace not created yet")
+			return controller.Retry(fmt.Errorf("namespace not created yet"))
 		}
 	}
 	*processedWRIs = append(*processedWRIs, scheduled...)
@@ -345,7 +345,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create kube API client object: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create kube API client object: %w", err))
 	}
 
 	// update each kubernetes workload resource instance and resource in the target kube cluster
@@ -361,7 +361,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		// removed from it, and the agent finds a workload's pods by them
 		kubeObject, err := labelledKubeObject(&wri, k8sWorkloadDefinition, k8sWorkloadInstance)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to build Kubernetes resource for kubernetes workload resource instance with ID %d: %w", *wri.ID, err)
+			return controller.Retry(fmt.Errorf("failed to build Kubernetes resource for kubernetes workload resource instance with ID %d: %w", *wri.ID, err))
 		}
 
 		// if the resource instance is scheduled for deletion, delete it
@@ -369,7 +369,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 
 			// delete kube resource
 			if err := kube.DeleteResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
-				return controller.Done, fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+				return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 
 			// delete threeport resource
@@ -379,14 +379,14 @@ func v0KubernetesWorkloadInstanceUpdated(
 				*wri.ID,
 			)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to delete kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+				return controller.Retry(fmt.Errorf("failed to delete kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 			continue
 
 		} else {
 			// otherwise, it needs to be created or updated
 			if _, err := kube.CreateOrUpdateResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
-				return controller.Done, fmt.Errorf("failed to create or update Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+				return controller.Retry(fmt.Errorf("failed to create or update Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 		}
 
@@ -399,7 +399,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 			&wri,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to update kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+			return controller.Retry(fmt.Errorf("failed to update kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 		}
 
 		log.V(1).Info(
@@ -408,7 +408,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		)
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0KubernetesWorkloadInstanceDeleted performs reconciliation when a v0 KubernetesWorkloadInstance
@@ -417,16 +417,16 @@ func v0KubernetesWorkloadInstanceDeleted(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// check that deletion is scheduled - if not there's a problem
 	if k8sWorkloadInstance.DeletionScheduled == nil {
-		return controller.Done, errors.New("deletion notification receieved but not scheduled")
+		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))
 	}
 
 	// check to see if reconciled - it should not be, but if so we should do no
 	// more
 	if k8sWorkloadInstance.DeletionConfirmed != nil {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// get kubernetes workload resource instances
@@ -436,11 +436,11 @@ func v0KubernetesWorkloadInstanceDeleted(
 		*k8sWorkloadInstance.ID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kubernetes workload resource instances by kubernetes workload instance ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes workload resource instances by kubernetes workload instance ID: %w", err))
 	}
 	if len(*k8sWorkloadResourceInstances) == 0 {
 		// no kubernetes workload resource instances to clean up
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// get kubernetes runtime instance info
@@ -454,7 +454,7 @@ func v0KubernetesWorkloadInstanceDeleted(
 			errors.New("failed to get kubernetes runtime instance by ID"),
 			"kubernetesRuntimeInstance", *k8sWorkloadInstance.KubernetesRuntimeInstanceID,
 		)
-		return controller.Done, fmt.Errorf("failed to get kubernetes runtime instance by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kubernetes runtime instance by ID: %w", err))
 	}
 
 	// create a client to connect to kube API
@@ -466,7 +466,7 @@ func v0KubernetesWorkloadInstanceDeleted(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create kube API client object: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create kube API client object: %w", err))
 	}
 
 	// delete each kubernetes workload resource instance and resource in the target kubernetes runtime instance
@@ -474,24 +474,24 @@ func v0KubernetesWorkloadInstanceDeleted(
 		// marshal the resource instance json
 		jsonDefinition, err := wri.JSONDefinition.MarshalJSON()
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to marshal json for kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+			return controller.Retry(fmt.Errorf("failed to marshal json for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 		}
 
 		// build kube unstructured object from json
 		kubeObject := &unstructured.Unstructured{Object: map[string]interface{}{}}
 		if err := kubeObject.UnmarshalJSON(jsonDefinition); err != nil {
-			return controller.Done, fmt.Errorf("failed to unmarshal json to kubernetes unstructured object for kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+			return controller.Retry(fmt.Errorf("failed to unmarshal json to kubernetes unstructured object for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 		}
 
 		// delete kube resource
 		if err := kube.DeleteResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
-			return controller.Done, fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+			return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 		}
 
 		// delete each kubernetes workload resource instance in threeport API
 		_, err = client.DeleteKubernetesWorkloadResourceInstance(r.APIClient, r.APIServer, *wri.ID)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to delete kubernetes workload resource instance with ID %d: %w", wri.ID, err)
+			return controller.Retry(fmt.Errorf("failed to delete kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 		}
 		log.V(1).Info(
 			"kubernetes workload resource instance deleted",
@@ -507,17 +507,17 @@ func v0KubernetesWorkloadInstanceDeleted(
 		agent.KubernetesWorkloadInstanceType,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to determine threeport workload resource name: %w", err)
+		return controller.Retry(fmt.Errorf("failed to determine threeport workload resource name: %w", err))
 	}
 	if err = resourceClient.Delete(
 		context.Background(),
 		threeportWorkloadName,
 		metav1.DeleteOptions{},
 	); err != nil && !kubeerr.IsNotFound(err) {
-		return controller.Done, fmt.Errorf("failed to delete ThreeportWorkload resource: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete ThreeportWorkload resource: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // confirmK8sWorkloadDefReconciled confirms the kubernetes workload definition related to a

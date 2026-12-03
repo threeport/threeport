@@ -22,7 +22,7 @@ func v0ObservabilityDashboardInstanceCreated(
 	r *controller.Reconciler,
 	observabilityDashboardInstance *v0.ObservabilityDashboardInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// get observability dashboard definition
 	observabilityDashboardDefinition, err := client.GetObservabilityDashboardDefinitionByID(
 		r.APIClient,
@@ -30,10 +30,10 @@ func v0ObservabilityDashboardInstanceCreated(
 		*observabilityDashboardInstance.ObservabilityDashboardDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get observability dashboard definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get observability dashboard definition: %w", err))
 	}
 	if !*observabilityDashboardDefinition.Reconciled {
-		return controller.Done, fmt.Errorf("observability dashboard definition is not reconciled")
+		return controller.Retry(fmt.Errorf("observability dashboard definition is not reconciled"))
 	}
 
 	// merge grafana helm values
@@ -42,7 +42,7 @@ func v0ObservabilityDashboardInstanceCreated(
 		observabilityDashboardInstance.GrafanaHelmValuesDocument,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to merge grafana helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge grafana helm values: %w", err))
 	}
 
 	// create grafana helm workload instance
@@ -62,7 +62,7 @@ func v0ObservabilityDashboardInstanceCreated(
 		},
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create grafana helm workload instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create grafana helm workload instance: %w", err))
 	}
 
 	// update observability dashboard instance
@@ -72,10 +72,10 @@ func v0ObservabilityDashboardInstanceCreated(
 		r.APIServer,
 		observabilityDashboardInstance,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to update observability dashboard instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update observability dashboard instance: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0ObservabilityDashboardInstanceUpdated performs reconciliation when a v0 ObservabilityDashboardInstance
@@ -84,8 +84,8 @@ func v0ObservabilityDashboardInstanceUpdated(
 	r *controller.Reconciler,
 	observabilityDashboardInstance *v0.ObservabilityDashboardInstance,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0ObservabilityDashboardInstanceDeleted performs reconciliation when a v0 ObservabilityDashboardInstance
@@ -94,12 +94,12 @@ func v0ObservabilityDashboardInstanceDeleted(
 	r *controller.Reconciler,
 	observabilityDashboardInstance *v0.ObservabilityDashboardInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// read the id the create stored on the dashboard
 	if observabilityDashboardInstance.GrafanaHelmWorkloadInstanceID == nil {
 		current, err := client.GetObservabilityDashboardInstanceByID(r.APIClient, r.APIServer, *observabilityDashboardInstance.ID)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get observability dashboard instance: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get observability dashboard instance: %w", err))
 		}
 		observabilityDashboardInstance.GrafanaHelmWorkloadInstanceID = current.GrafanaHelmWorkloadInstanceID
 	}
@@ -110,8 +110,8 @@ func v0ObservabilityDashboardInstanceDeleted(
 		r.APIServer,
 		*observabilityDashboardInstance.GrafanaHelmWorkloadInstanceID,
 	); err != nil && !errors.Is(err, client_lib.ErrObjectNotFound) {
-		return controller.Done, fmt.Errorf("failed to delete grafana helm workload instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete grafana helm workload instance: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }

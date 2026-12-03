@@ -175,15 +175,21 @@ func HelmWorkloadDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch helmWorkloadDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0HelmWorkloadDefinitionCreated(
+					result := v0HelmWorkloadDefinitionCreated(
 						r,
 						helmWorkloadDefinition.(*api_v0.HelmWorkloadDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of helm workload definition encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func HelmWorkloadDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						helmWorkloadDefinition,
@@ -240,15 +246,21 @@ func HelmWorkloadDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch helmWorkloadDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0HelmWorkloadDefinitionUpdated(
+					result := v0HelmWorkloadDefinitionUpdated(
 						r,
 						helmWorkloadDefinition.(*api_v0.HelmWorkloadDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of helm workload definition encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func HelmWorkloadDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						helmWorkloadDefinition,
@@ -304,15 +316,21 @@ func HelmWorkloadDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch helmWorkloadDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0HelmWorkloadDefinitionDeleted(
+					result := v0HelmWorkloadDefinitionDeleted(
 						r,
 						helmWorkloadDefinition.(*api_v0.HelmWorkloadDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of helm workload definition encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func HelmWorkloadDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						helmWorkloadDefinition,

@@ -146,15 +146,21 @@ func SecretDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch secretDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0SecretDefinitionCreated(
+					result := v0SecretDefinitionCreated(
 						r,
 						secretDefinition.(*api_v0.SecretDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of secret definition encountered for create operation")
 				}
@@ -180,7 +186,7 @@ func SecretDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						secretDefinition,
@@ -211,15 +217,21 @@ func SecretDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch secretDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0SecretDefinitionUpdated(
+					result := v0SecretDefinitionUpdated(
 						r,
 						secretDefinition.(*api_v0.SecretDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of secret definition encountered for update operation")
 				}
@@ -245,7 +257,7 @@ func SecretDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						secretDefinition,
@@ -275,15 +287,21 @@ func SecretDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch secretDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0SecretDefinitionDeleted(
+					result := v0SecretDefinitionDeleted(
 						r,
 						secretDefinition.(*api_v0.SecretDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of secret definition encountered for delete operation")
 				}
@@ -323,7 +341,7 @@ func SecretDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						secretDefinition,

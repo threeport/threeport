@@ -46,14 +46,14 @@ func v0ObservabilityDashboardDefinitionCreated(
 	r *controller.Reconciler,
 	observabilityDashboardDefinition *v0.ObservabilityDashboardDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// merge grafana helm values
 	grafanaHelmValuesDocument, err := helmworkload.MergeHelmValuesString(
 		grafanaValues,
 		util.DerefString(observabilityDashboardDefinition.GrafanaHelmValuesDocument),
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to merge grafana helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge grafana helm values: %w", err))
 	}
 
 	// create observability dashboard helm workload definition
@@ -73,7 +73,7 @@ func v0ObservabilityDashboardDefinitionCreated(
 			ValuesDocument: &grafanaHelmValuesDocument,
 		})
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create grafana helm workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create grafana helm workload definition: %w", err))
 	}
 
 	// update observability dashboard definition
@@ -83,10 +83,10 @@ func v0ObservabilityDashboardDefinitionCreated(
 		r.APIServer,
 		observabilityDashboardDefinition,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to update observibility dashboard definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update observibility dashboard definition: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0ObservabilityDashboardDefinitionUpdated performs reconciliation when a v0 ObservabilityDashboardDefinition
@@ -95,8 +95,8 @@ func v0ObservabilityDashboardDefinitionUpdated(
 	r *controller.Reconciler,
 	observabilityDashboardDefinition *v0.ObservabilityDashboardDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0ObservabilityDashboardDefinitionDeleted performs reconciliation when a v0 ObservabilityDashboardDefinition
@@ -105,12 +105,12 @@ func v0ObservabilityDashboardDefinitionDeleted(
 	r *controller.Reconciler,
 	observabilityDashboardDefinition *v0.ObservabilityDashboardDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// read the id the create stored on the dashboard definition
 	if observabilityDashboardDefinition.GrafanaHelmWorkloadDefinitionID == nil {
 		current, err := client.GetObservabilityDashboardDefinitionByID(r.APIClient, r.APIServer, *observabilityDashboardDefinition.ID)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get observability dashboard definition: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get observability dashboard definition: %w", err))
 		}
 		observabilityDashboardDefinition.GrafanaHelmWorkloadDefinitionID = current.GrafanaHelmWorkloadDefinitionID
 	}
@@ -121,8 +121,8 @@ func v0ObservabilityDashboardDefinitionDeleted(
 		r.APIServer,
 		*observabilityDashboardDefinition.GrafanaHelmWorkloadDefinitionID,
 	); err != nil && !errors.Is(err, client_lib.ErrObjectNotFound) {
-		return controller.Done, fmt.Errorf("failed to delete grafana helm workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete grafana helm workload definition: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }

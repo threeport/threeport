@@ -152,47 +152,47 @@ func (e *UpgradeRefusedError) Error() string {
 // confirmed to its definition's KubernetesVersion, one minor version per
 // step.  Each step runs in the background; the instance update it records
 // starts the next one.
-func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log *logr.Logger) (int64, error) {
+func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log *logr.Logger) controller.Result {
 	upgrade, err := p.GetUpgrade()
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get upgrade state: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get upgrade state: %w", err))
 	}
 
 	// a running upgrade is left to finish, unless it was interrupted
 	if upgrade.Upgrading && upgrade.Acknowledged != nil && !checkStaleAck(*upgrade.Acknowledged) {
-		return upgradeRequeueSeconds, nil
+		return controller.Requeue(upgradeRequeueSeconds)
 	}
 
 	// a failed upgrade is tried again after a wait, unless it was refused
 	if upgrade.Failed && !upgrade.Refused && upgrade.Acknowledged != nil {
 		if wait := upgradeRetryDelay - currentClock().Now().UTC().Sub(*upgrade.Acknowledged); wait > 0 {
-			return int64(wait.Seconds()) + 1, nil
+			return controller.Requeue(int64(wait.Seconds()) + 1)
 		}
 	}
 
 	target, err := p.GetUpgradeTarget()
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get the definition's Kubernetes version: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get the definition's Kubernetes version: %w", err))
 	}
 
 	infra, err := p.BuildInfra()
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to build infra for upgrade: %w", err)
+		return controller.Retry(fmt.Errorf("failed to build infra for upgrade: %w", err))
 	}
 	upgradeable, ok := infra.(UpgradeableInfra)
 	if !ok {
-		return controller.Done, fmt.Errorf("%T can't upgrade its cluster", infra)
+		return controller.Retry(fmt.Errorf("%T can't upgrade its cluster", infra))
 	}
 
 	// the cluster, not the stack, says what it runs: the provider may have
 	// upgraded it outside Threeport
 	current, err := upgradeable.ClusterKubernetesVersion()
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to read the cluster's Kubernetes version: %w", err)
+		return controller.Retry(fmt.Errorf("failed to read the cluster's Kubernetes version: %w", err))
 	}
 	comparison, err := api_v0.CompareKubernetesVersions(current, target)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to compare the cluster's Kubernetes version with its definition's: %w", err)
+		return controller.Retry(fmt.Errorf("failed to compare the cluster's Kubernetes version with its definition's: %w", err))
 	}
 
 	// a cluster on or past its definition's version is recorded as it is; one
@@ -215,7 +215,7 @@ func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log
 		unfinished := (upgrade.Upgrading || upgrade.Failed) && !upgrade.Refused
 		if comparison == 0 && unfinished {
 			if err := p.AckUpgrade(fmt.Sprintf("finishing the upgrade to Kubernetes %s", current)); err != nil {
-				return controller.Done, fmt.Errorf("failed to acknowledge the upgrade: %w", err)
+				return controller.Retry(fmt.Errorf("failed to acknowledge the upgrade: %w", err))
 			}
 			return launchInfraUpgrade(upgradeConfig{
 				Provider:      p,
@@ -237,12 +237,12 @@ func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log
 				status = fmt.Sprintf("upgraded to Kubernetes %s", current)
 			}
 			if err := p.OnUpgraded(upgradeable); err != nil {
-				return controller.Done, fmt.Errorf("failed to finish the upgrade: %w", err)
+				return controller.Retry(fmt.Errorf("failed to finish the upgrade: %w", err))
 			}
 			if err := p.FinishUpgrade(UpgradeOutcome{Version: current, Status: status}); err != nil {
-				return controller.Done, fmt.Errorf("failed to record the finished upgrade: %w", err)
+				return controller.Retry(fmt.Errorf("failed to record the finished upgrade: %w", err))
 			}
-			return controller.Done, nil
+			return controller.Complete()
 		}
 
 		// a cluster on its version may still not run the definition's other
@@ -252,7 +252,7 @@ func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log
 		if settings, ok := p.(SettingsLifecycleProvider); ok && !upgrade.Refused && HasInventory(snap.ResourceInventory) {
 			pending, err := settings.PendingSettings()
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to read the settings the cluster doesn't run: %w", err)
+				return controller.Retry(fmt.Errorf("failed to read the settings the cluster doesn't run: %w", err))
 			}
 			if len(pending) > 0 {
 				config := upgradeConfig{
@@ -265,7 +265,7 @@ func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log
 					Log:           log,
 				}
 				if err := p.AckUpgrade("upgrading " + config.step()); err != nil {
-					return controller.Done, fmt.Errorf("failed to acknowledge the upgrade: %w", err)
+					return controller.Retry(fmt.Errorf("failed to acknowledge the upgrade: %w", err))
 				}
 				return launchInfraUpgrade(config)
 			}
@@ -273,15 +273,15 @@ func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log
 
 		if current != upgrade.RecordedVersion || status != upgrade.Status {
 			if err := p.RecordUpgradeStatus(current, status); err != nil {
-				return controller.Done, fmt.Errorf("failed to record the cluster's Kubernetes version: %w", err)
+				return controller.Retry(fmt.Errorf("failed to record the cluster's Kubernetes version: %w", err))
 			}
 		}
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// a refused upgrade waits for the definition to ask for another version
 	if upgrade.Refused {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// a cluster Threeport didn't create has no stack to upgrade it with
@@ -295,18 +295,18 @@ func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log
 			),
 		}
 		if err := p.FinishUpgrade(outcome); err != nil {
-			return controller.Done, fmt.Errorf("failed to record the refused upgrade: %w", err)
+			return controller.Retry(fmt.Errorf("failed to record the refused upgrade: %w", err))
 		}
 		warnUpgrade(p, event.ReasonUpgradeRefused, outcome.Status, log)
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	next, err := api_v0.NextKubernetesVersion(current)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 	if err := p.AckUpgrade(fmt.Sprintf("upgrading from Kubernetes %s to %s", current, next)); err != nil {
-		return controller.Done, fmt.Errorf("failed to acknowledge the upgrade: %w", err)
+		return controller.Retry(fmt.Errorf("failed to acknowledge the upgrade: %w", err))
 	}
 
 	return launchInfraUpgrade(upgradeConfig{
@@ -361,7 +361,7 @@ func upgradedStatus(from, version string) string {
 // launchInfraUpgrade acquires the concurrency semaphore, then launches
 // executeInfraUpgrade in a background goroutine.  It returns a requeue delay
 // for the reconciler.
-func launchInfraUpgrade(config upgradeConfig) (int64, error) {
+func launchInfraUpgrade(config upgradeConfig) controller.Result {
 	sem := currentSemaphore()
 	select {
 	case sem <- struct{}{}:
@@ -369,7 +369,7 @@ func launchInfraUpgrade(config upgradeConfig) (int64, error) {
 	default:
 		// the acknowledgement goes stale and the next pass starts again
 		config.Log.Info("infrastructure worker pool full, requeuing upgrade")
-		return controller.Requeue30s, nil
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	go func() {
@@ -387,7 +387,7 @@ func launchInfraUpgrade(config upgradeConfig) (int64, error) {
 		executeInfraUpgrade(config)
 	}()
 
-	return upgradeRequeueSeconds, nil
+	return controller.Requeue(upgradeRequeueSeconds)
 }
 
 // executeInfraUpgrade runs one upgrade step: it restores the recorded stack,

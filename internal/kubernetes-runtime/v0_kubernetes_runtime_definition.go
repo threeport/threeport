@@ -20,18 +20,18 @@ func v0KubernetesRuntimeDefinitionCreated(
 	r *controller.Reconciler,
 	kubernetesRuntimeDefinition *v0.KubernetesRuntimeDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// if a cluster definition is created by another mechanism and being
 	// registered in the system with Reconciled=true, there's no need to do
 	// anything - return immediately without error
 	if *kubernetesRuntimeDefinition.Reconciled == true {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	switch *kubernetesRuntimeDefinition.InfraProvider {
 	case v0.KubernetesRuntimeInfraProviderKind:
 		// kind clusters not managed by k8s runtime controller
-		return controller.Done, nil
+		return controller.Complete()
 	case v0.KubernetesRuntimeInfraProviderEKS:
 		// create an AWS EKS cluster definition
 		var zoneCount int
@@ -46,7 +46,7 @@ func v0KubernetesRuntimeDefinitionCreated(
 			*kubernetesRuntimeDefinition.NodeSize,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to map node size and profile to AWS machine type: %w", err)
+			return controller.Retry(fmt.Errorf("failed to map node size and profile to AWS machine type: %w", err))
 		}
 		defaultNodeGroupInitialSize := 2
 		defaultNodeGroupMinSize := 0
@@ -72,7 +72,7 @@ func v0KubernetesRuntimeDefinitionCreated(
 			&awsEksKubernetesRuntimeDefinition,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to create new AWS EKS kubernetes runtime: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create new AWS EKS kubernetes runtime: %w", err))
 		}
 	case v0.KubernetesRuntimeInfraProviderGKE:
 		// create a GCP GKE cluster definition: a highly available cluster is
@@ -88,7 +88,7 @@ func v0KubernetesRuntimeDefinitionCreated(
 			*kubernetesRuntimeDefinition.NodeSize,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to map node size and profile to GCP machine type: %w", err)
+			return controller.Retry(fmt.Errorf("failed to map node size and profile to GCP machine type: %w", err))
 		}
 		defaultNodeGroupInitialSize := 2
 		defaultNodeGroupMinSize := 0
@@ -118,11 +118,11 @@ func v0KubernetesRuntimeDefinitionCreated(
 			&gcpGkeKubernetesRuntimeDefinition,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to create new GCP GKE kubernetes runtime definition: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create new GCP GKE kubernetes runtime definition: %w", err))
 		}
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0KubernetesRuntimeDefinitionUpdated performs reconciliation when a v0 KubernetesRuntimeDefinition
@@ -131,8 +131,8 @@ func v0KubernetesRuntimeDefinitionUpdated(
 	r *controller.Reconciler,
 	kubernetesRuntimeDefinition *v0.KubernetesRuntimeDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0KubernetesRuntimeDefinitionDeleted performs reconciliation when a v0 KubernetesRuntimeDefinition
@@ -141,17 +141,17 @@ func v0KubernetesRuntimeDefinitionDeleted(
 	r *controller.Reconciler,
 	kubernetesRuntimeDefinition *v0.KubernetesRuntimeDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// check that deletion is scheduled - if not there's a problem
 	if kubernetesRuntimeDefinition.DeletionScheduled == nil {
-		return controller.Done, errors.New("deletion notification receieved but not scheduled")
+		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))
 	}
 
 	// check to see if reconciled - it should not be, but if so we should do no
 	// more
 	if kubernetesRuntimeDefinition.DeletionConfirmed != nil {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }

@@ -68,8 +68,8 @@ func TestTheProviderDefinitionCarriesTheKubernetesApiAccess(t *testing.T) {
 				PrivateApi:       c.privateApi,
 				AllowedCidrs:     c.allowedCidrs,
 			}
-			_, err := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
-			require.NoError(t, err)
+			result := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
+			require.NoError(t, result.Err())
 			require.NotNil(t, sent, "the reconciler creates the provider definition")
 
 			assert.Equal(t, *c.wantPrivate, sent["PrivateApi"])
@@ -125,8 +125,8 @@ func TestTheProviderDefinitionRecordsTheKubernetesVersion(t *testing.T) {
 				NodeMaximum:       util.Ptr(10),
 				KubernetesVersion: c.asked,
 			}
-			_, err := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
-			require.NoError(t, err)
+			result := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
+			require.NoError(t, result.Err())
 			assert.Equal(t, c.want, sent["KubernetesVersion"])
 		})
 	}
@@ -171,8 +171,8 @@ func TestTheProviderDefinitionRecordsItsDeletionProtection(t *testing.T) {
 				NodeMaximum:        util.Ptr(10),
 				DeletionProtection: c.asked,
 			}
-			_, err := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
-			require.NoError(t, err)
+			result := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
+			require.NoError(t, result.Err())
 			assert.Equal(t, c.want, sent["DeletionProtection"])
 		})
 	}
@@ -203,8 +203,8 @@ func TestTheGkeDefinitionRecordsItsUpgradeSettings(t *testing.T) {
 		NodeProfile:      util.Ptr("Balanced"),
 		NodeMaximum:      util.Ptr(10),
 	}
-	_, err := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
-	require.NoError(t, err)
+	result := v0KubernetesRuntimeDefinitionCreated(r, definition, &log)
+	require.NoError(t, result.Err())
 	assert.Equal(t, "REGULAR", sent["ReleaseChannel"])
 	assert.Equal(t, "SA,SU", sent["MaintenanceWindowDays"])
 	assert.Equal(t, "04:00", sent["MaintenanceWindowStart"])
@@ -243,14 +243,14 @@ func TestANewGkeWorkloadClusterReservesItsNatAddress(t *testing.T) {
 	r := &controller.Reconciler{APIClient: api.Client, APIServer: api.Addr}
 	log := logr.Discard()
 
-	_, err := v0KubernetesRuntimeInstanceCreated(r, &v0.KubernetesRuntimeInstance{
+	result := v0KubernetesRuntimeInstanceCreated(r, &v0.KubernetesRuntimeInstance{
 		Common:                        v0.Common{ID: util.Ptr(uint(4))},
 		Instance:                      v0.Instance{Name: util.Ptr("gke-remote")},
 		Reconciliation:                v0.Reconciliation{Reconciled: util.Ptr(false)},
 		Location:                      util.Ptr("NorthAmerica:NewYork"),
 		KubernetesRuntimeDefinitionID: util.Ptr(uint(3)),
 	}, &log)
-	require.NoError(t, err)
+	require.NoError(t, result.Err())
 	assert.Equal(t, util.Ptr(true), sent.ReservedNatAddress)
 }
 
@@ -281,7 +281,7 @@ func TestTheGkeDefinitionsZonesFollowHighAvailability(t *testing.T) {
 		r := &controller.Reconciler{APIClient: api.Client, APIServer: api.Addr}
 		log := logr.Discard()
 
-		_, err := v0KubernetesRuntimeDefinitionCreated(r, &v0.KubernetesRuntimeDefinition{
+		result := v0KubernetesRuntimeDefinitionCreated(r, &v0.KubernetesRuntimeDefinition{
 			Common:           v0.Common{ID: util.Ptr(uint(7))},
 			Definition:       v0.Definition{Name: util.Ptr("remote")},
 			Reconciliation:   v0.Reconciliation{Reconciled: util.Ptr(false)},
@@ -291,7 +291,7 @@ func TestTheGkeDefinitionsZonesFollowHighAvailability(t *testing.T) {
 			NodeProfile:      util.Ptr("Balanced"),
 			NodeMaximum:      util.Ptr(60),
 		}, &log)
-		require.NoError(t, err)
+		require.NoError(t, result.Err())
 		assert.Equal(t, c.zones, sent["ZoneCount"], "%s highly available %t", c.provider, c.highAvailability)
 		assert.Equal(t, float64(60), sent["DefaultNodeGroupMaximumSize"])
 	}
@@ -323,7 +323,7 @@ func TestTheProviderDefinitionRecordsItsAuditLog(t *testing.T) {
 		r := &controller.Reconciler{APIClient: api.Client, APIServer: api.Addr}
 		log := logr.Discard()
 
-		_, err := v0KubernetesRuntimeDefinitionCreated(r, &v0.KubernetesRuntimeDefinition{
+		result := v0KubernetesRuntimeDefinitionCreated(r, &v0.KubernetesRuntimeDefinition{
 			Common:           v0.Common{ID: util.Ptr(uint(7))},
 			Definition:       v0.Definition{Name: util.Ptr("remote")},
 			Reconciliation:   v0.Reconciliation{Reconciled: util.Ptr(false)},
@@ -334,7 +334,7 @@ func TestTheProviderDefinitionRecordsItsAuditLog(t *testing.T) {
 			NodeMaximum:      util.Ptr(10),
 			AuditLog:         c.asked,
 		}, &log)
-		require.NoError(t, err)
+		require.NoError(t, result.Err())
 		assert.Equal(t, c.want, sent["AuditLog"], c.provider)
 	}
 }

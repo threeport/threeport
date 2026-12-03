@@ -175,15 +175,21 @@ func GatewayDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch gatewayDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0GatewayDefinitionCreated(
+					result := v0GatewayDefinitionCreated(
 						r,
 						gatewayDefinition.(*api_v0.GatewayDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of gateway definition encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func GatewayDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						gatewayDefinition,
@@ -240,15 +246,21 @@ func GatewayDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch gatewayDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0GatewayDefinitionUpdated(
+					result := v0GatewayDefinitionUpdated(
 						r,
 						gatewayDefinition.(*api_v0.GatewayDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of gateway definition encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func GatewayDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						gatewayDefinition,
@@ -304,15 +316,21 @@ func GatewayDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch gatewayDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0GatewayDefinitionDeleted(
+					result := v0GatewayDefinitionDeleted(
 						r,
 						gatewayDefinition.(*api_v0.GatewayDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of gateway definition encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func GatewayDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						gatewayDefinition,

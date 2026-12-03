@@ -176,6 +176,7 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch secretInstance.GetVersion() {
 				case "v0":
 					// install the shared components this object requires
@@ -203,13 +204,18 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 						}
 					}
 					if operationErr == nil {
-						requeueDelay, err := v0SecretInstanceCreated(
+						result := v0SecretInstanceCreated(
 							r,
 							secretInstance.(*api_v0.SecretInstance),
 							&log,
 						)
-						customRequeueDelay = requeueDelay
-						operationErr = err
+						switch result.Kind() {
+						case controller.KindRetry:
+							operationErr = result.Err()
+						case controller.KindRequeue:
+							handlerRequeue = true
+							customRequeueDelay = result.Delay()
+						}
 					}
 				default:
 					operationErr = errors.New("unrecognized version of secret instance encountered for create operation")
@@ -236,7 +242,7 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						secretInstance,
@@ -267,6 +273,7 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch secretInstance.GetVersion() {
 				case "v0":
 					// install the shared components this object requires
@@ -294,13 +301,18 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 						}
 					}
 					if operationErr == nil {
-						requeueDelay, err := v0SecretInstanceUpdated(
+						result := v0SecretInstanceUpdated(
 							r,
 							secretInstance.(*api_v0.SecretInstance),
 							&log,
 						)
-						customRequeueDelay = requeueDelay
-						operationErr = err
+						switch result.Kind() {
+						case controller.KindRetry:
+							operationErr = result.Err()
+						case controller.KindRequeue:
+							handlerRequeue = true
+							customRequeueDelay = result.Delay()
+						}
 					}
 				default:
 					operationErr = errors.New("unrecognized version of secret instance encountered for update operation")
@@ -327,7 +339,7 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						secretInstance,
@@ -357,15 +369,21 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch secretInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0SecretInstanceDeleted(
+					result := v0SecretInstanceDeleted(
 						r,
 						secretInstance.(*api_v0.SecretInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 					if operationErr == nil {
 						// release the shared components this object required
 						componentObject := secretInstance.(*api_v0.SecretInstance)
@@ -428,7 +446,7 @@ func SecretInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						secretInstance,

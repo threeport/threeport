@@ -175,15 +175,21 @@ func KubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesRuntimeInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesRuntimeInstanceCreated(
+					result := v0KubernetesRuntimeInstanceCreated(
 						r,
 						kubernetesRuntimeInstance.(*api_v0.KubernetesRuntimeInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes runtime instance encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func KubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesRuntimeInstance,
@@ -240,15 +246,21 @@ func KubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesRuntimeInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesRuntimeInstanceUpdated(
+					result := v0KubernetesRuntimeInstanceUpdated(
 						r,
 						kubernetesRuntimeInstance.(*api_v0.KubernetesRuntimeInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes runtime instance encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func KubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesRuntimeInstance,
@@ -304,15 +316,21 @@ func KubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesRuntimeInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(
+					result := v0KubernetesRuntimeInstanceDeleted(
 						r,
 						kubernetesRuntimeInstance.(*api_v0.KubernetesRuntimeInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes runtime instance encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func KubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesRuntimeInstance,

@@ -175,15 +175,21 @@ func KubernetesRuntimeDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesRuntimeDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesRuntimeDefinitionCreated(
+					result := v0KubernetesRuntimeDefinitionCreated(
 						r,
 						kubernetesRuntimeDefinition.(*api_v0.KubernetesRuntimeDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes runtime definition encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func KubernetesRuntimeDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesRuntimeDefinition,
@@ -240,15 +246,21 @@ func KubernetesRuntimeDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesRuntimeDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesRuntimeDefinitionUpdated(
+					result := v0KubernetesRuntimeDefinitionUpdated(
 						r,
 						kubernetesRuntimeDefinition.(*api_v0.KubernetesRuntimeDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes runtime definition encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func KubernetesRuntimeDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesRuntimeDefinition,
@@ -304,15 +316,21 @@ func KubernetesRuntimeDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesRuntimeDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesRuntimeDefinitionDeleted(
+					result := v0KubernetesRuntimeDefinitionDeleted(
 						r,
 						kubernetesRuntimeDefinition.(*api_v0.KubernetesRuntimeDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes runtime definition encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func KubernetesRuntimeDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesRuntimeDefinition,

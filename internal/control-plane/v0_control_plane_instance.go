@@ -119,7 +119,7 @@ func v0ControlPlaneInstanceCreated(
 	r *controller.Reconciler,
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	log *logr.Logger,
-) (requeueDelay int64, installErr error) {
+) (result controller.Result) {
 	// track the source writers and whether the new API answers
 	var resumeSource func() error
 	apiServing := false
@@ -134,11 +134,11 @@ func v0ControlPlaneInstanceCreated(
 		if resumeErr == nil {
 			return
 		}
-		if installErr != nil {
-			installErr = fmt.Errorf("%w (resuming source writers: %v)", installErr, resumeErr)
+		if result != nil && result.Err() != nil {
+			result = controller.Retry(fmt.Errorf("%w (resuming source writers: %v)", result.Err(), resumeErr))
 			return
 		}
-		installErr = fmt.Errorf("failed to resume source writers: %w", resumeErr)
+		result = controller.Retry(fmt.Errorf("failed to resume source writers: %w", resumeErr))
 	}()
 
 	var notFirstRun bool
@@ -162,7 +162,7 @@ func v0ControlPlaneInstanceCreated(
 			&createdControlPlaneInstance,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to confirm creation of control plane instance in threeport API: %w", err)
+			return controller.Retry(fmt.Errorf("failed to confirm creation of control plane instance in threeport API: %w", err))
 		}
 	} else {
 		notFirstRun = true
@@ -176,10 +176,10 @@ func v0ControlPlaneInstanceCreated(
 		*controlPlaneInstance.ControlPlaneDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane definition by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane definition by ID: %w", err))
 	}
 	if util.PtrEqual(controlPlaneDefinition.Reconciled, false) {
-		return controller.Done, errors.New("controlplane definition not reconciled")
+		return controller.Retry(errors.New("controlplane definition not reconciled"))
 	}
 
 	// get kubernetes runtime instance info
@@ -189,12 +189,12 @@ func v0ControlPlaneInstanceCreated(
 		*controlPlaneInstance.KubernetesRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane kubernetesRuntime instance by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane kubernetesRuntime instance by ID: %w", err))
 	}
 
 	// ensure kubernetes runtime instance is reconciled before working with it
 	if util.PtrEqual(kubernetesRuntimeInstance.Reconciled, false) {
-		return controller.Done, errors.New("kubernetes runtime instance not reconciled")
+		return controller.Retry(errors.New("kubernetes runtime instance not reconciled"))
 	}
 
 	// get kubernetes runtime definition info
@@ -204,12 +204,12 @@ func v0ControlPlaneInstanceCreated(
 		*kubernetesRuntimeInstance.KubernetesRuntimeDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane kubernetesRuntime definition by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane kubernetesRuntime definition by ID: %w", err))
 	}
 
 	selfInstance, err := client.GetSelfControlPlaneInstance(r.APIClient, r.APIServer)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get self control plane instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get self control plane instance: %w", err))
 	}
 
 	// build the installer an update of this instance uses
@@ -222,7 +222,7 @@ func v0ControlPlaneInstanceCreated(
 		notFirstRun,
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 	// publish the API for a client outside the cluster
 	cpi.Opts.RestApiLoadBalancer = *kubernetesRuntimeDefinition.InfraProvider != v0.KubernetesRuntimeInfraProviderKind
@@ -236,7 +236,7 @@ func v0ControlPlaneInstanceCreated(
 			*kubernetesRuntimeDefinition.InfraProvider,
 			*controlPlaneDefinition.AuthEnabled,
 		); err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 	}
 
@@ -249,7 +249,7 @@ func v0ControlPlaneInstanceCreated(
 		*kubernetesRuntimeDefinition.InfraProvider,
 		string(cpi.Opts.Tier),
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// perform provider specific configuration
@@ -263,7 +263,7 @@ func v0ControlPlaneInstanceCreated(
 			*kubernetesRuntimeInstance.ID,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("could not get awk eks kubernetes runtime instance: %w", err)
+			return controller.Retry(fmt.Errorf("could not get awk eks kubernetes runtime instance: %w", err))
 		}
 
 		// get AWS config
@@ -273,7 +273,7 @@ func v0ControlPlaneInstanceCreated(
 			*awsEksKubernetesRuntimeInstance.AwsProviderID,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get awsProvider: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get awsProvider: %w", err))
 		}
 
 		awsConfig, err := kube.GetAwsConfigFromAwsProvider(
@@ -282,12 +282,12 @@ func v0ControlPlaneInstanceCreated(
 			awsProvider,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("could not get aws config from aws account: %w", err)
+			return controller.Retry(fmt.Errorf("could not get aws config from aws account: %w", err))
 		}
 
 		// get account ID
 		if callerIdentity, err = provider.GetCallerIdentity(awsConfig); err != nil {
-			return controller.Done, fmt.Errorf("failed to get caller identity: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get caller identity: %w", err))
 		}
 
 		// create resource manager role
@@ -312,7 +312,7 @@ func v0ControlPlaneInstanceCreated(
 			cpi.Opts.AdditionalAwsIrsaConditions,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to create runtime manager role: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create runtime manager role: %w", err))
 		}
 
 		cli.Info("Waiting for IAM role to become available...")
@@ -332,7 +332,7 @@ func v0ControlPlaneInstanceCreated(
 			cli.Info("IAM resources created")
 			return nil
 		}); err != nil {
-			return controller.Done, fmt.Errorf("failed to wait for IAM resources to be available: %w", err)
+			return controller.Retry(fmt.Errorf("failed to wait for IAM resources to be available: %w", err))
 		}
 
 		// the trust policy binds the role to the cluster's OIDC provider, whose
@@ -343,7 +343,7 @@ func v0ControlPlaneInstanceCreated(
 			*awsEksKubernetesRuntimeInstance.Name,
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get EKS cluster OIDC issuer URL: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get EKS cluster OIDC issuer URL: %w", err))
 		}
 
 		if err = provider.UpdateResourceManagerRoleTrustPolicy(
@@ -355,7 +355,7 @@ func v0ControlPlaneInstanceCreated(
 			*awsConfig,
 			cpi.Opts.AdditionalAwsIrsaConditions,
 		); err != nil {
-			return controller.Done, fmt.Errorf("failed to update resource manager role: %w", err)
+			return controller.Retry(fmt.Errorf("failed to update resource manager role: %w", err))
 		}
 
 	}
@@ -371,7 +371,7 @@ func v0ControlPlaneInstanceCreated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create dynamic kube API client: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create dynamic kube API client: %w", err))
 	}
 
 	// Determine auth enabled and create config if needed
@@ -383,15 +383,15 @@ func v0ControlPlaneInstanceCreated(
 		if clientCertificateRecorded(controlPlaneInstance) {
 			authConfig, err = cpi.LoadAuthConfigFromCluster(dynamicKubeClient, mapper)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to load auth config from cluster: %w", err)
+				return controller.Retry(fmt.Errorf("failed to load auth config from cluster: %w", err))
 			}
 			clientCertificate, err := util.Base64Decode(*controlPlaneInstance.ClientCert)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to decode client certificate: %w", err)
+				return controller.Retry(fmt.Errorf("failed to decode client certificate: %w", err))
 			}
 			clientPrivateKey, err := util.Base64Decode(*controlPlaneInstance.ClientKey)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to decode client private key: %w", err)
+				return controller.Retry(fmt.Errorf("failed to decode client private key: %w", err))
 			}
 			newApiClient, err = client_lib.GetHTTPClient(
 				true,
@@ -401,13 +401,13 @@ func v0ControlPlaneInstanceCreated(
 				"",
 			)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to create http client for new control plane: %w", err)
+				return controller.Retry(fmt.Errorf("failed to create http client for new control plane: %w", err))
 			}
 		} else {
 			// copy or generate the CA
 			authConfig, err = cpi.AuthConfigForInstall(dynamicKubeClient, mapper)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to get auth config: %w", err)
+				return controller.Retry(fmt.Errorf("failed to get auth config: %w", err))
 			}
 
 			// generate client certificate
@@ -419,7 +419,7 @@ func v0ControlPlaneInstanceCreated(
 				"",
 			)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to generate client certificate and private key: %w", err)
+				return controller.Retry(fmt.Errorf("failed to generate client certificate and private key: %w", err))
 			}
 
 			clientCredentials := &cli.Credential{
@@ -431,7 +431,7 @@ func v0ControlPlaneInstanceCreated(
 			// configure http client for calls to threeport API
 			newApiClient, err = client_lib.GetHTTPClient(true, authConfig.CAPemEncoded, clientCertificate, clientPrivateKey, "")
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to create http client for new control plane: %w", err)
+				return controller.Retry(fmt.Errorf("failed to create http client for new control plane: %w", err))
 			}
 
 			controlPlaneInstance.CACert = &authConfig.CABase64Encoded
@@ -442,7 +442,7 @@ func v0ControlPlaneInstanceCreated(
 		cpi.Opts.AuthEnabled = false
 		newApiClient, err = client_lib.GetHTTPClient(false, "", "", "", "")
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to create http client for new control plane: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create http client for new control plane: %w", err))
 		}
 	}
 
@@ -466,13 +466,13 @@ func v0ControlPlaneInstanceCreated(
 		encryptionKey, err = cpi.EncryptionKeyForInstall(dynamicKubeClient, mapper)
 	}
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get encryption key for install: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get encryption key for install: %w", err))
 	}
 
 	// generate new DB client credentials
 	dbCreds, err := auth.GenerateDbCreds(*controlPlaneInstance.Namespace)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to generated DB client credentials: %w", err)
+		return controller.Retry(fmt.Errorf("failed to generated DB client credentials: %w", err))
 	}
 
 	// install the threeport control plane dependencies
@@ -482,7 +482,7 @@ func v0ControlPlaneInstanceCreated(
 		encryptionKey,
 		dbCreds,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to install threeport control plane dependencies: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install threeport control plane dependencies: %w", err))
 	}
 
 	// grant the database account access to the backup bucket
@@ -493,7 +493,7 @@ func v0ControlPlaneInstanceCreated(
 		kubernetesRuntimeInstance,
 		kubernetesRuntimeDefinition,
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// stop the source writers, back up once, and restore
@@ -506,7 +506,7 @@ func v0ControlPlaneInstanceCreated(
 		util.DerefString(selfInstance.Namespace),
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// install the API
@@ -515,7 +515,7 @@ func v0ControlPlaneInstanceCreated(
 		mapper,
 		dbCreds,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to install threeport API server: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install threeport API server: %w", err))
 	}
 
 	// point later calls at the load balancer once it has an address
@@ -523,7 +523,7 @@ func v0ControlPlaneInstanceCreated(
 	if cpi.Opts.RestApiLoadBalancer {
 		lbEndpoint, err = cpi.GetThreeportAPIEndpoint(dynamicKubeClient, *mapper)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get threeport API load balancer endpoint: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get threeport API load balancer endpoint: %w", err))
 		}
 		threeportAPIEndpoint = fmt.Sprintf("%s:%d", lbEndpoint, port)
 
@@ -546,7 +546,7 @@ func v0ControlPlaneInstanceCreated(
 		mapper,
 		false,
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// if auth enabled install the threeport API TLS assets that include the alt
@@ -566,7 +566,7 @@ func v0ControlPlaneInstanceCreated(
 			authConfig,
 			threeportApiAltNames...,
 		); err != nil {
-			return controller.Done, fmt.Errorf("failed to install threeport API TLS assets: %w", err)
+			return controller.Retry(fmt.Errorf("failed to install threeport API TLS assets: %w", err))
 		}
 	}
 
@@ -576,7 +576,7 @@ func v0ControlPlaneInstanceCreated(
 		mapper,
 		authConfig,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to install threeport controllers: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install threeport controllers: %w", err))
 	}
 
 	// restore provider access install removes from the service accounts
@@ -589,7 +589,7 @@ func v0ControlPlaneInstanceCreated(
 		mapper,
 		true,
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// install the agent
@@ -598,7 +598,7 @@ func v0ControlPlaneInstanceCreated(
 		mapper,
 		authConfig,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to install threeport agent: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install threeport agent: %w", err))
 	}
 
 	// Restrict traffic within the namespace once its components are running.
@@ -606,13 +606,13 @@ func v0ControlPlaneInstanceCreated(
 	// starting, on a cluster whose CNI enforces it, and the install would be
 	// refused its own connections.
 	if err := cpi.InstallThreeportNetworkPolicies(dynamicKubeClient, mapper); err != nil {
-		return controller.Done, fmt.Errorf("failed to install threeport network policies: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install threeport network policies: %w", err))
 	}
 
 	// install support services CRDs
 	err = threeport.InstallThreeportCRDs(dynamicKubeClient, mapper)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to install threeport support services CRDs: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install threeport support services CRDs: %w", err))
 	}
 
 	// wait for kube API to persist the change and refresh the client and mapper
@@ -627,7 +627,7 @@ func v0ControlPlaneInstanceCreated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to refresh dynamic kube API client: %w", err)
+		return controller.Retry(fmt.Errorf("failed to refresh dynamic kube API client: %w", err))
 	}
 
 	// record the parent and the client address before the reachability check.
@@ -639,7 +639,7 @@ func v0ControlPlaneInstanceCreated(
 		controlPlaneInstance,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to update control plane runtime instance with parent: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update control plane runtime instance with parent: %w", err))
 	}
 
 	// check the public address, or the in-cluster name when there is no load balancer
@@ -658,7 +658,7 @@ func v0ControlPlaneInstanceCreated(
 		}
 		return nil
 	}); err != nil {
-		return controller.Done, fmt.Errorf("threeport API did not come up: %w", err)
+		return controller.Retry(fmt.Errorf("threeport API did not come up: %w", err))
 	}
 	cli.Info("Threeport API is running")
 
@@ -668,7 +668,7 @@ func v0ControlPlaneInstanceCreated(
 	// check the restored database holds the control plane it was restored for
 	if cpi.Opts.FromNamespace != "" {
 		if err := cpi.AssertRestoredControlPlane(dynamicKubeClient, mapper); err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 	}
 
@@ -680,7 +680,7 @@ func v0ControlPlaneInstanceCreated(
 			newApiClient,
 			threeportAPIEndpoint,
 		); err != nil {
-			return controller.Done, fmt.Errorf("failed to retarget installed modules: %w", err)
+			return controller.Retry(fmt.Errorf("failed to retarget installed modules: %w", err))
 		}
 
 		// delete the source namespace, which a child control plane never shares
@@ -690,14 +690,14 @@ func v0ControlPlaneInstanceCreated(
 				mapper,
 				[]string{cpi.Opts.FromNamespace},
 			); err != nil {
-				return controller.Done, fmt.Errorf("failed to delete source namespace %s: %w", cpi.Opts.FromNamespace, err)
+				return controller.Retry(fmt.Errorf("failed to delete source namespace %s: %w", cpi.Opts.FromNamespace, err))
 			}
 		}
 	}
 
 	// stop here when the new API is not onboarded to a parent
 	if !*controlPlaneDefinition.OnboardParent {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// copy the runtime definition to the new API
@@ -717,7 +717,7 @@ func v0ControlPlaneInstanceCreated(
 		},
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	onboarder := &runtimeOnboarder{
@@ -735,7 +735,7 @@ func v0ControlPlaneInstanceCreated(
 		true,
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	if err := onboarder.copyProviderRecords(
@@ -749,8 +749,8 @@ func v0ControlPlaneInstanceCreated(
 			instanceID:   *createdKubeInstance.ID,
 		},
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to onboard %s records for the kubernetes runtime: %w",
-			*kubernetesRuntimeDefinition.InfraProvider, err)
+		return controller.Retry(fmt.Errorf("failed to onboard %s records for the kubernetes runtime: %w",
+			*kubernetesRuntimeDefinition.InfraProvider, err))
 	}
 
 	// onboard control plane definition and instance to new control plane
@@ -770,7 +770,7 @@ func v0ControlPlaneInstanceCreated(
 		},
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	reconciled := true
@@ -786,7 +786,7 @@ func v0ControlPlaneInstanceCreated(
 
 	if cpi.Opts.FromNamespace != "" {
 		if err := retargetRestoredSelf(newApiClient, threeportAPIEndpoint, &clonedRuntimeInstance); err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 	}
 	childSelf, err := getOrCreate(
@@ -803,18 +803,18 @@ func v0ControlPlaneInstanceCreated(
 		},
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// Ensure the new control plane has genesis control plane registered
 	genesisInstance, err := client.GetGenesisControlPlaneInstance(r.APIClient, r.APIServer)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get genesis control plane instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get genesis control plane instance: %w", err))
 	}
 
 	genesisDef, err := client.GetControlPlaneDefinitionByID(r.APIClient, r.APIServer, *genesisInstance.ControlPlaneDefinitionID)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get genesis control plane definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get genesis control plane definition: %w", err))
 	}
 
 	var genDefID uint
@@ -830,7 +830,7 @@ func v0ControlPlaneInstanceCreated(
 			},
 		)
 		if err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 		genDefID = *createdDef.ID
 	} else {
@@ -841,7 +841,7 @@ func v0ControlPlaneInstanceCreated(
 	if *genesisInstance.KubernetesRuntimeInstanceID != *controlPlaneInstance.KubernetesRuntimeInstanceID {
 		genesisK8Instance, err := client.GetKubernetesRuntimeInstanceByID(r.APIClient, r.APIServer, *genesisInstance.KubernetesRuntimeInstanceID)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get genesis control plane kubernetes runtime instance: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get genesis control plane kubernetes runtime instance: %w", err))
 		}
 
 		// the genesis runtime is a cluster the child knows about, not the one
@@ -852,7 +852,7 @@ func v0ControlPlaneInstanceCreated(
 		if !sharedDefinition {
 			genesisK8Def, err := client.GetKubernetesRuntimeDefinitionByID(r.APIClient, r.APIServer, *genesisK8Instance.KubernetesRuntimeDefinitionID)
 			if err != nil {
-				return controller.Done, fmt.Errorf("failed to get genesis control plane kubernetes runtime definition: %w", err)
+				return controller.Retry(fmt.Errorf("failed to get genesis control plane kubernetes runtime definition: %w", err))
 			}
 
 			genesisInfraProvider = *genesisK8Def.InfraProvider
@@ -867,7 +867,7 @@ func v0ControlPlaneInstanceCreated(
 				},
 			)
 			if err != nil {
-				return controller.Done, err
+				return controller.Retry(err)
 			}
 
 			genesisK8DefID = *newK8Def.ID
@@ -877,7 +877,7 @@ func v0ControlPlaneInstanceCreated(
 
 		newK8Instance, err := onboarder.createRuntimeInstance(genesisK8Instance, &genesisK8DefID, false, false)
 		if err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 
 		// A GKE runtime is unusable without its GKE records - a token cannot be
@@ -892,7 +892,7 @@ func v0ControlPlaneInstanceCreated(
 				},
 				runtimeLink{definitionID: genesisK8DefID, instanceID: *newK8Instance.ID},
 			); err != nil {
-				return controller.Done, fmt.Errorf("failed to onboard GKE records for the genesis kubernetes runtime: %w", err)
+				return controller.Retry(fmt.Errorf("failed to onboard GKE records for the genesis kubernetes runtime: %w", err))
 			}
 		}
 
@@ -913,7 +913,7 @@ func v0ControlPlaneInstanceCreated(
 
 	// write the serving genesis onto the restored row before the name lookup
 	if err := client.RefreshRestoredGenesis(newApiClient, threeportAPIEndpoint, genesisInstance); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 	_, err = getOrCreate(
 		"genesis control plane instance on the new threeport api",
@@ -925,15 +925,15 @@ func v0ControlPlaneInstanceCreated(
 		},
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// point the child's own row at the local parent instance
 	if err := recordManagingParent(onboarder, selfInstance, childSelf); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // appliesControlPlane reports whether this API reconciles the instance.
@@ -1640,10 +1640,10 @@ func v0ControlPlaneInstanceUpdated(
 	r *controller.Reconciler,
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// reconcile a managed child, a root, or a child create left without a parent
 	if !appliesControlPlane(controlPlaneInstance) && !unfinishedChild(controlPlaneInstance) {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// read the definition and the runtime this instance installs onto
@@ -1653,10 +1653,10 @@ func v0ControlPlaneInstanceUpdated(
 		*controlPlaneInstance.ControlPlaneDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane definition by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane definition by ID: %w", err))
 	}
 	if util.PtrEqual(controlPlaneDefinition.Reconciled, false) {
-		return controller.Done, errors.New("controlplane definition not reconciled")
+		return controller.Retry(errors.New("controlplane definition not reconciled"))
 	}
 	kubernetesRuntimeInstance, err := client.GetKubernetesRuntimeInstanceByID(
 		r.APIClient,
@@ -1664,10 +1664,10 @@ func v0ControlPlaneInstanceUpdated(
 		*controlPlaneInstance.KubernetesRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane kubernetesRuntime instance by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane kubernetesRuntime instance by ID: %w", err))
 	}
 	if util.PtrEqual(kubernetesRuntimeInstance.Reconciled, false) {
-		return controller.Done, errors.New("kubernetes runtime instance not reconciled")
+		return controller.Retry(errors.New("kubernetes runtime instance not reconciled"))
 	}
 	kubernetesRuntimeDefinition, err := client.GetKubernetesRuntimeDefinitionByID(
 		r.APIClient,
@@ -1675,11 +1675,11 @@ func v0ControlPlaneInstanceUpdated(
 		*kubernetesRuntimeInstance.KubernetesRuntimeDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane kubernetesRuntime definition by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane kubernetesRuntime definition by ID: %w", err))
 	}
 	selfInstance, err := client.GetSelfControlPlaneInstance(r.APIClient, r.APIServer)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get self control plane instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get self control plane instance: %w", err))
 	}
 
 	// build the installer create uses, and allow updates of existing objects
@@ -1692,7 +1692,7 @@ func v0ControlPlaneInstanceUpdated(
 		true,
 	)
 	if err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// a source namespace kept for its module install is not a restore request
@@ -1710,7 +1710,7 @@ func v0ControlPlaneInstanceUpdated(
 		nil,
 		false,
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// connect to the cluster this control plane runs on
@@ -1722,7 +1722,7 @@ func v0ControlPlaneInstanceUpdated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get kube client: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get kube client: %w", err))
 	}
 
 	// a recorded source namespace means tptctl asked for a new deployment of this child
@@ -1735,9 +1735,9 @@ func v0ControlPlaneInstanceUpdated(
 			dynamicKubeClient,
 			mapper,
 		); err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// sign new controller certificates with the CA already in the cluster
@@ -1745,7 +1745,7 @@ func v0ControlPlaneInstanceUpdated(
 	if cpi.Opts.AuthEnabled {
 		authConfig, err = cpi.LoadAuthConfigFromCluster(dynamicKubeClient, mapper)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to load auth config from cluster: %w", err)
+			return controller.Retry(fmt.Errorf("failed to load auth config from cluster: %w", err))
 		}
 	}
 
@@ -1758,11 +1758,11 @@ func v0ControlPlaneInstanceUpdated(
 		savedEndpoint := util.DerefString(controlPlaneInstance.ApiServerEndpoint)
 		service, svcErr := cpi.GetThreeportAPIService(dynamicKubeClient, *mapper)
 		if svcErr != nil {
-			return controller.Done, fmt.Errorf("failed to get threeport API service: %w", svcErr)
+			return controller.Retry(fmt.Errorf("failed to get threeport API service: %w", svcErr))
 		}
 		serviceType, _, typeErr := unstructured.NestedString(service.Object, "spec", "type")
 		if typeErr != nil {
-			return controller.Done, fmt.Errorf("failed to get threeport API service type: %w", typeErr)
+			return controller.Retry(fmt.Errorf("failed to get threeport API service type: %w", typeErr))
 		}
 
 		// read the load balancer on every reconcile.
@@ -1771,7 +1771,7 @@ func v0ControlPlaneInstanceUpdated(
 		if readLoadBalancer {
 			lbEndpoint, lbErr := cpi.GetThreeportAPIEndpoint(dynamicKubeClient, *mapper)
 			if lbErr != nil {
-				return controller.Done, fmt.Errorf("failed to get threeport API load balancer endpoint: %w", lbErr)
+				return controller.Retry(fmt.Errorf("failed to get threeport API load balancer endpoint: %w", lbErr))
 			}
 			address = fmt.Sprintf("%s:%d", lbEndpoint, clientPort)
 		}
@@ -1791,7 +1791,7 @@ func v0ControlPlaneInstanceUpdated(
 			"",
 		)
 		if certErr != nil {
-			return controller.Done, fmt.Errorf("failed to generate client certificate and private key: %w", certErr)
+			return controller.Retry(fmt.Errorf("failed to generate client certificate and private key: %w", certErr))
 		}
 		clientCert := util.Base64Encode(clientCertificate)
 		clientKey := util.Base64Encode(clientPrivateKey)
@@ -1811,7 +1811,7 @@ func v0ControlPlaneInstanceUpdated(
 	// write the address, the parent, and the certificate before the child API calls
 	if clientFieldsChanged {
 		if _, err = client.UpdateControlPlaneInstance(r.APIClient, r.APIServer, controlPlaneInstance); err != nil {
-			return controller.Done, fmt.Errorf("failed to update control plane instance: %w", err)
+			return controller.Retry(fmt.Errorf("failed to update control plane instance: %w", err))
 		}
 	}
 
@@ -1831,20 +1831,20 @@ func v0ControlPlaneInstanceUpdated(
 			// give up, record why, and clear the request so a corrected one is accepted
 			recordModuleInstallFailure(r, controlPlaneInstance, err, log)
 			if err := settleModuleInstall(r, controlPlaneInstance, started); err != nil {
-				return controller.Done, err
+				return controller.Retry(err)
 			}
 		case err != nil:
-			return controller.Done, err
+			return controller.Retry(err)
 		case !finished:
 			moduleInstallRequeue = moduleInstallCheckSeconds
 		default:
 			// remove the source first, so a failure leaves the request stored and the
 			// next pass tries again
 			if err := removeSourceAfterInstall(r, controlPlaneInstance, dynamicKubeClient, mapper); err != nil {
-				return controller.Done, err
+				return controller.Retry(err)
 			}
 			if err := settleModuleInstall(r, controlPlaneInstance, started); err != nil {
-				return controller.Done, err
+				return controller.Retry(err)
 			}
 		}
 	}
@@ -1858,7 +1858,7 @@ func v0ControlPlaneInstanceUpdated(
 		authConfig,
 		retainControlPlaneController,
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// restore provider access install removes from the service accounts
@@ -1871,7 +1871,7 @@ func v0ControlPlaneInstanceUpdated(
 		mapper,
 		true,
 	); err != nil {
-		return controller.Done, err
+		return controller.Retry(err)
 	}
 
 	// copy the image, the controller list and the pool when the child has a row that can accept it
@@ -1879,7 +1879,7 @@ func v0ControlPlaneInstanceUpdated(
 		(controlPlaneDefinition.OnboardParent == nil || *controlPlaneDefinition.OnboardParent) &&
 		(controlPlaneDefinition.AuthEnabled == nil || *controlPlaneDefinition.AuthEnabled) {
 		if err := syncManagedChild(r, controlPlaneInstance); err != nil {
-			return controller.Done, err
+			return controller.Retry(err)
 		}
 	}
 
@@ -1897,7 +1897,7 @@ func v0ControlPlaneInstanceUpdated(
 				false,
 			)
 			if err != nil && !k8serrors.IsNotFound(err) {
-				return controller.Done, fmt.Errorf("failed to update control plane image tag: %w", err)
+				return controller.Retry(fmt.Errorf("failed to update control plane image tag: %w", err))
 			}
 		}
 
@@ -1908,7 +1908,7 @@ func v0ControlPlaneInstanceUpdated(
 			moduleClient, moduleEndpoint, err = childAPIClient(controlPlaneInstance)
 			if err != nil {
 				log.Error(err, "failed to build child api client for module images")
-				return controller.Done, err
+				return controller.Retry(err)
 			}
 		}
 		if err := threeport.ReconcileInstalledModuleImages(
@@ -1919,11 +1919,14 @@ func v0ControlPlaneInstanceUpdated(
 			controlPlaneInstance,
 			&threeport.ControlPlaneInstaller{},
 		); err != nil {
-			return controller.Done, fmt.Errorf("failed to reconcile module images: %w", err)
+			return controller.Retry(fmt.Errorf("failed to reconcile module images: %w", err))
 		}
 	}
 
-	return moduleInstallRequeue, nil
+	if moduleInstallRequeue == 0 {
+		return controller.Complete()
+	}
+	return controller.Requeue(moduleInstallRequeue)
 }
 
 // configureProviderControllers sets provider values the controller install reads.
@@ -2211,7 +2214,7 @@ func v0ControlPlaneInstanceDeleted(
 	r *controller.Reconciler,
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// get kubernetes runtime instance info
 	kubernetesRuntimeInstance, err := client.GetKubernetesRuntimeInstanceByID(
 		r.APIClient,
@@ -2219,7 +2222,7 @@ func v0ControlPlaneInstanceDeleted(
 		*controlPlaneInstance.KubernetesRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane kubernetesRuntime instance by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane kubernetesRuntime instance by ID: %w", err))
 	}
 
 	// get kubernetes runtime definition info
@@ -2229,7 +2232,7 @@ func v0ControlPlaneInstanceDeleted(
 		*kubernetesRuntimeInstance.KubernetesRuntimeDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get control plane kubernetesRuntime definition by ID: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get control plane kubernetesRuntime definition by ID: %w", err))
 	}
 
 	// create dynamic kube client and rest mapper
@@ -2241,19 +2244,19 @@ func v0ControlPlaneInstanceDeleted(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create dynamic kube API client: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create dynamic kube API client: %w", err))
 	}
 
 	// delete the cluster role bindings, which the namespace delete leaves behind
 	cpi := threeport.NewInstaller(threeport.Namespace(*controlPlaneInstance.Namespace))
 	if err := cpi.DeleteControlPlaneRoleBindings(deleteDynamicClient, deleteMapper); err != nil {
-		return controller.Done, fmt.Errorf("failed to delete control plane role bindings: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete control plane role bindings: %w", err))
 	}
 	if err := threeport.DeleteModuleInstallObjects(
 		deleteDynamicClient,
 		*controlPlaneInstance.Namespace,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to delete module install jobs: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete module install jobs: %w", err))
 	}
 
 	var namespace = &unstructured.Unstructured{
@@ -2268,7 +2271,7 @@ func v0ControlPlaneInstanceDeleted(
 
 	// delete the namespace
 	if err := kube.DeleteResource(namespace, deleteDynamicClient, *deleteMapper); err != nil {
-		return controller.Done, fmt.Errorf("failed to delete the control plane namespace: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete the control plane namespace: %w", err))
 	}
 
 	// perform provider specific configuration
@@ -2277,26 +2280,26 @@ func v0ControlPlaneInstanceDeleted(
 		// create AWS config
 		awsConf, err := tpaws.LoadAwsConfig("", "")
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to load AWS configuration with local config: %w", err)
+			return controller.Retry(fmt.Errorf("failed to load AWS configuration with local config: %w", err))
 		}
 		awsConfigResourceManager := *awsConf
 
 		// get account ID
 		if _, err = provider.GetCallerIdentity(awsConf); err != nil {
-			return controller.Done, fmt.Errorf("failed to get caller identity: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get caller identity: %w", err))
 		}
 
 		// delete resource manager role
 		err = provider.DeleteResourceManagerRole(*controlPlaneInstance.Name, awsConfigResourceManager)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to delete threeport AWS IAM resources: %w", err)
+			return controller.Retry(fmt.Errorf("failed to delete threeport AWS IAM resources: %w", err))
 		}
 	case v0.KubernetesRuntimeInfraProviderOKE:
 		// OCI OKE does not create provider-specific IAM resources during control plane creation,
 		// so no cleanup is needed during deletion.
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // recordResolvedComponents sets the components a control plane records for

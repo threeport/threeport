@@ -17,7 +17,7 @@ func v0SecretDefinitionCreated(
 	r *controller.Reconciler,
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// configure secret definition config
 	secretDefinitionConfig := &SecretDefinitionConfig{
 		r:                r,
@@ -27,10 +27,10 @@ func v0SecretDefinitionCreated(
 
 	// push secret
 	if err := secretDefinitionConfig.PushSecret(); err != nil {
-		return controller.Done, fmt.Errorf("failed to push secret: %w", err)
+		return controller.Retry(fmt.Errorf("failed to push secret: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0SecretDefinitionUpdated performs reconciliation when a v0 SecretDefinition
@@ -39,8 +39,8 @@ func v0SecretDefinitionUpdated(
 	r *controller.Reconciler,
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0SecretDefinitionDeleted performs reconciliation when a v0 SecretDefinition
@@ -49,7 +49,7 @@ func v0SecretDefinitionDeleted(
 	r *controller.Reconciler,
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// configure secret definition config
 	secretDefinitionConfig := &SecretDefinitionConfig{
 		r:                r,
@@ -59,7 +59,7 @@ func v0SecretDefinitionDeleted(
 
 	// push secret
 	if err := secretDefinitionConfig.DeleteSecret(); err != nil {
-		return controller.Done, fmt.Errorf("failed to delete secret: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete secret: %w", err))
 	}
-	return controller.Done, nil
+	return controller.Complete()
 }

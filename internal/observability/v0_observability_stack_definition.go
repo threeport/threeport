@@ -19,7 +19,7 @@ func v0ObservabilityStackDefinitionCreated(
 	r *controller.Reconciler,
 	observabilityStackDefinition *v0.ObservabilityStackDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// create observability stack definition config
 	c := &ObservabilityStackDefinitionConfig{
 		r:                            r,
@@ -29,7 +29,7 @@ func v0ObservabilityStackDefinitionCreated(
 
 	// execute observability stack definition create operations
 	if err := c.getObservabilityStackDefinitionOperations().Create(); err != nil {
-		return controller.Done, fmt.Errorf("failed to execute observability stack create operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute observability stack create operations: %w", err))
 	}
 
 	// update observability stack definition
@@ -39,10 +39,10 @@ func v0ObservabilityStackDefinitionCreated(
 		r.APIServer,
 		observabilityStackDefinition,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to update observability stack definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update observability stack definition: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0ObservabilityStackDefinitionUpdated performs reconciliation when a v0 ObservabilityStackDefinition
@@ -51,8 +51,8 @@ func v0ObservabilityStackDefinitionUpdated(
 	r *controller.Reconciler,
 	observabilityStackDefinition *v0.ObservabilityStackDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0ObservabilityStackDefinitionDeleted performs reconciliation when a v0 ObservabilityStackDefinition
@@ -61,7 +61,7 @@ func v0ObservabilityStackDefinitionDeleted(
 	r *controller.Reconciler,
 	observabilityStackDefinition *v0.ObservabilityStackDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// create observability stack config
 	c := &ObservabilityStackDefinitionConfig{
 		r:                            r,
@@ -71,8 +71,8 @@ func v0ObservabilityStackDefinitionDeleted(
 
 	// execute observability stack definition delete operations
 	if err := c.getObservabilityStackDefinitionOperations().Delete(); err != nil {
-		return controller.Done, fmt.Errorf("failed to execute observability stack delete operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute observability stack delete operations: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }

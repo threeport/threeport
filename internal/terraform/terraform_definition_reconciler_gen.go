@@ -175,15 +175,21 @@ func TerraformDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch terraformDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0TerraformDefinitionCreated(
+					result := v0TerraformDefinitionCreated(
 						r,
 						terraformDefinition.(*api_v0.TerraformDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of terraform definition encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func TerraformDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						terraformDefinition,
@@ -240,15 +246,21 @@ func TerraformDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch terraformDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0TerraformDefinitionUpdated(
+					result := v0TerraformDefinitionUpdated(
 						r,
 						terraformDefinition.(*api_v0.TerraformDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of terraform definition encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func TerraformDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						terraformDefinition,
@@ -304,15 +316,21 @@ func TerraformDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch terraformDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0TerraformDefinitionDeleted(
+					result := v0TerraformDefinitionDeleted(
 						r,
 						terraformDefinition.(*api_v0.TerraformDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of terraform definition encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func TerraformDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						terraformDefinition,

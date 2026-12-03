@@ -37,14 +37,14 @@ func v0MetricsDefinitionCreated(
 	r *controller.Reconciler,
 	metricsDefinition *v0.MetricsDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// merge kube-prometheus-stack helm values if they are provided
 	kubePrometheusStackHelmWorkloadDefinitionValues, err := helmworkload.MergeHelmValuesString(
 		kubePrometheusStackValues,
 		util.DerefString(metricsDefinition.KubePrometheusStackHelmValuesDocument),
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to merge grafana helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge grafana helm values: %w", err))
 	}
 
 	// create kube-prometheus-stack helm workload definition
@@ -64,7 +64,7 @@ func v0MetricsDefinitionCreated(
 			ValuesDocument: &kubePrometheusStackHelmWorkloadDefinitionValues,
 		})
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to create kube-prometheus-stack helm workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to create kube-prometheus-stack helm workload definition: %w", err))
 	}
 
 	// update metrics definition
@@ -74,10 +74,10 @@ func v0MetricsDefinitionCreated(
 		r.APIServer,
 		metricsDefinition,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to update metrics definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update metrics definition: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0MetricsDefinitionUpdated performs reconciliation when a v0 MetricsDefinition
@@ -86,8 +86,8 @@ func v0MetricsDefinitionUpdated(
 	r *controller.Reconciler,
 	metricsDefinition *v0.MetricsDefinition,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0MetricsDefinitionDeleted performs reconciliation when a v0 MetricsDefinition
@@ -96,12 +96,12 @@ func v0MetricsDefinitionDeleted(
 	r *controller.Reconciler,
 	metricsDefinition *v0.MetricsDefinition,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// read the id the create stored on the metrics definition
 	if metricsDefinition.KubePrometheusStackHelmWorkloadDefinitionID == nil {
 		current, err := client.GetMetricsDefinitionByID(r.APIClient, r.APIServer, *metricsDefinition.ID)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get metrics definition: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get metrics definition: %w", err))
 		}
 		metricsDefinition.KubePrometheusStackHelmWorkloadDefinitionID = current.KubePrometheusStackHelmWorkloadDefinitionID
 	}
@@ -112,8 +112,8 @@ func v0MetricsDefinitionDeleted(
 		r.APIServer,
 		*metricsDefinition.KubePrometheusStackHelmWorkloadDefinitionID,
 	); err != nil && !errors.Is(err, client_lib.ErrObjectNotFound) {
-		return controller.Done, fmt.Errorf("failed to delete kube-prometheus-stack helm workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete kube-prometheus-stack helm workload definition: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }

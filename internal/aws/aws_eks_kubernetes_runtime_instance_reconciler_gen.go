@@ -175,15 +175,21 @@ func AwsEksKubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch awsEksKubernetesRuntimeInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0AwsEksKubernetesRuntimeInstanceCreated(
+					result := v0AwsEksKubernetesRuntimeInstanceCreated(
 						r,
 						awsEksKubernetesRuntimeInstance.(*api_v0.AwsEksKubernetesRuntimeInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of aws eks kubernetes runtime instance encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func AwsEksKubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						awsEksKubernetesRuntimeInstance,
@@ -240,15 +246,21 @@ func AwsEksKubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch awsEksKubernetesRuntimeInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0AwsEksKubernetesRuntimeInstanceUpdated(
+					result := v0AwsEksKubernetesRuntimeInstanceUpdated(
 						r,
 						awsEksKubernetesRuntimeInstance.(*api_v0.AwsEksKubernetesRuntimeInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of aws eks kubernetes runtime instance encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func AwsEksKubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						awsEksKubernetesRuntimeInstance,
@@ -304,15 +316,21 @@ func AwsEksKubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch awsEksKubernetesRuntimeInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0AwsEksKubernetesRuntimeInstanceDeleted(
+					result := v0AwsEksKubernetesRuntimeInstanceDeleted(
 						r,
 						awsEksKubernetesRuntimeInstance.(*api_v0.AwsEksKubernetesRuntimeInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of aws eks kubernetes runtime instance encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func AwsEksKubernetesRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						awsEksKubernetesRuntimeInstance,

@@ -175,15 +175,21 @@ func KubernetesWorkloadDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesWorkloadDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesWorkloadDefinitionCreated(
+					result := v0KubernetesWorkloadDefinitionCreated(
 						r,
 						kubernetesWorkloadDefinition.(*api_v0.KubernetesWorkloadDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes workload definition encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func KubernetesWorkloadDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesWorkloadDefinition,
@@ -240,15 +246,21 @@ func KubernetesWorkloadDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesWorkloadDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesWorkloadDefinitionUpdated(
+					result := v0KubernetesWorkloadDefinitionUpdated(
 						r,
 						kubernetesWorkloadDefinition.(*api_v0.KubernetesWorkloadDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes workload definition encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func KubernetesWorkloadDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesWorkloadDefinition,
@@ -304,15 +316,21 @@ func KubernetesWorkloadDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch kubernetesWorkloadDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0KubernetesWorkloadDefinitionDeleted(
+					result := v0KubernetesWorkloadDefinitionDeleted(
 						r,
 						kubernetesWorkloadDefinition.(*api_v0.KubernetesWorkloadDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of kubernetes workload definition encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func KubernetesWorkloadDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						kubernetesWorkloadDefinition,

@@ -175,15 +175,21 @@ func MetricsInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch metricsInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0MetricsInstanceCreated(
+					result := v0MetricsInstanceCreated(
 						r,
 						metricsInstance.(*api_v0.MetricsInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of metrics instance encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func MetricsInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						metricsInstance,
@@ -240,15 +246,21 @@ func MetricsInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch metricsInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0MetricsInstanceUpdated(
+					result := v0MetricsInstanceUpdated(
 						r,
 						metricsInstance.(*api_v0.MetricsInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of metrics instance encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func MetricsInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						metricsInstance,
@@ -304,15 +316,21 @@ func MetricsInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch metricsInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0MetricsInstanceDeleted(
+					result := v0MetricsInstanceDeleted(
 						r,
 						metricsInstance.(*api_v0.MetricsInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of metrics instance encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func MetricsInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						metricsInstance,

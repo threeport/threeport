@@ -175,15 +175,21 @@ func MachineWorkloadInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch machineWorkloadInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0MachineWorkloadInstanceCreated(
+					result := v0MachineWorkloadInstanceCreated(
 						r,
 						machineWorkloadInstance.(*api_v0.MachineWorkloadInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of machine workload instance encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func MachineWorkloadInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						machineWorkloadInstance,
@@ -240,15 +246,21 @@ func MachineWorkloadInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch machineWorkloadInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0MachineWorkloadInstanceUpdated(
+					result := v0MachineWorkloadInstanceUpdated(
 						r,
 						machineWorkloadInstance.(*api_v0.MachineWorkloadInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of machine workload instance encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func MachineWorkloadInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						machineWorkloadInstance,
@@ -304,15 +316,21 @@ func MachineWorkloadInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch machineWorkloadInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0MachineWorkloadInstanceDeleted(
+					result := v0MachineWorkloadInstanceDeleted(
 						r,
 						machineWorkloadInstance.(*api_v0.MachineWorkloadInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of machine workload instance encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func MachineWorkloadInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						machineWorkloadInstance,

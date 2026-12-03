@@ -175,15 +175,21 @@ func DomainNameInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch domainNameInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0DomainNameInstanceCreated(
+					result := v0DomainNameInstanceCreated(
 						r,
 						domainNameInstance.(*api_v0.DomainNameInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of domain name instance encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func DomainNameInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						domainNameInstance,
@@ -240,15 +246,21 @@ func DomainNameInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch domainNameInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0DomainNameInstanceUpdated(
+					result := v0DomainNameInstanceUpdated(
 						r,
 						domainNameInstance.(*api_v0.DomainNameInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of domain name instance encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func DomainNameInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						domainNameInstance,
@@ -304,15 +316,21 @@ func DomainNameInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch domainNameInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0DomainNameInstanceDeleted(
+					result := v0DomainNameInstanceDeleted(
 						r,
 						domainNameInstance.(*api_v0.DomainNameInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of domain name instance encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func DomainNameInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						domainNameInstance,

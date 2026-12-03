@@ -178,6 +178,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch reconcilerTestInstance.GetVersion() {
 				case "v0":
 					// install the shared components this object requires
@@ -253,13 +254,18 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 						}
 					}
 					if operationErr == nil {
-						requeueDelay, err := v0ReconcilerTestInstanceCreated(
+						result := v0ReconcilerTestInstanceCreated(
 							r,
 							reconcilerTestInstance.(*api_v0.ReconcilerTestInstance),
 							&log,
 						)
-						customRequeueDelay = requeueDelay
-						operationErr = err
+						switch result.Kind() {
+						case controller.KindRetry:
+							operationErr = result.Err()
+						case controller.KindRequeue:
+							handlerRequeue = true
+							customRequeueDelay = result.Delay()
+						}
 					}
 				default:
 					operationErr = errors.New("unrecognized version of reconciler test instance encountered for create operation")
@@ -286,7 +292,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
@@ -317,6 +323,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch reconcilerTestInstance.GetVersion() {
 				case "v0":
 					// install the shared components this object requires
@@ -392,13 +399,18 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 						}
 					}
 					if operationErr == nil {
-						requeueDelay, err := v0ReconcilerTestInstanceUpdated(
+						result := v0ReconcilerTestInstanceUpdated(
 							r,
 							reconcilerTestInstance.(*api_v0.ReconcilerTestInstance),
 							&log,
 						)
-						customRequeueDelay = requeueDelay
-						operationErr = err
+						switch result.Kind() {
+						case controller.KindRetry:
+							operationErr = result.Err()
+						case controller.KindRequeue:
+							handlerRequeue = true
+							customRequeueDelay = result.Delay()
+						}
 					}
 				default:
 					operationErr = errors.New("unrecognized version of reconciler test instance encountered for update operation")
@@ -425,7 +437,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
@@ -455,15 +467,21 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch reconcilerTestInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0ReconcilerTestInstanceDeleted(
+					result := v0ReconcilerTestInstanceDeleted(
 						r,
 						reconcilerTestInstance.(*api_v0.ReconcilerTestInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 					if operationErr == nil {
 						// release the shared components this object required
 						componentObject := reconcilerTestInstance.(*api_v0.ReconcilerTestInstance)
@@ -562,7 +580,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,

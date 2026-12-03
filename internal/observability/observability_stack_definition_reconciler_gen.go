@@ -175,15 +175,21 @@ func ObservabilityStackDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch observabilityStackDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0ObservabilityStackDefinitionCreated(
+					result := v0ObservabilityStackDefinitionCreated(
 						r,
 						observabilityStackDefinition.(*api_v0.ObservabilityStackDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of observability stack definition encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func ObservabilityStackDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						observabilityStackDefinition,
@@ -240,15 +246,21 @@ func ObservabilityStackDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch observabilityStackDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0ObservabilityStackDefinitionUpdated(
+					result := v0ObservabilityStackDefinitionUpdated(
 						r,
 						observabilityStackDefinition.(*api_v0.ObservabilityStackDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of observability stack definition encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func ObservabilityStackDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						observabilityStackDefinition,
@@ -304,15 +316,21 @@ func ObservabilityStackDefinitionReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch observabilityStackDefinition.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0ObservabilityStackDefinitionDeleted(
+					result := v0ObservabilityStackDefinitionDeleted(
 						r,
 						observabilityStackDefinition.(*api_v0.ObservabilityStackDefinition),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of observability stack definition encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func ObservabilityStackDefinitionReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						observabilityStackDefinition,

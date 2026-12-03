@@ -116,10 +116,10 @@ func TestKubernetesRuntimeInstanceDeleted_ProviderRecordAlreadyGone(t *testing.T
 			}
 			log := logr.Discard()
 
-			requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
+			result := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
 
-			require.NoError(t, err, "a provider record that is already gone must not fail the delete")
-			assert.Zero(t, requeueDelay, "no requeue, so the reconciler confirms the deletion")
+			require.NoError(t, result.Err(), "a provider record that is already gone must not fail the delete")
+			assert.Zero(t, result.Delay(), "no requeue, so the reconciler confirms the deletion")
 			for _, request := range requests() {
 				assert.False(t, strings.HasPrefix(request, http.MethodDelete), "nothing is left to delete: %s", request)
 			}
@@ -153,10 +153,10 @@ func TestKubernetesRuntimeInstanceDeleted_ProviderRecordPresent(t *testing.T) {
 			}
 			log := logr.Discard()
 
-			requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
+			result := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
 
-			require.NoError(t, err)
-			assert.Zero(t, requeueDelay)
+			require.NoError(t, result.Err())
+			assert.Zero(t, result.Delay())
 			assert.Contains(
 				t,
 				requests(),
@@ -192,10 +192,10 @@ func TestKubernetesRuntimeInstanceDeleted_ProtectedClusterWaits(t *testing.T) {
 			}
 			log := logr.Discard()
 
-			requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
+			result := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
 
-			require.NoError(t, err, "a held delete is a requeue, not a failure the reconciler gives up on")
-			assert.Equal(t, protectedDeleteRequeueSeconds, requeueDelay)
+			require.NoError(t, result.Err(), "a held delete is a requeue, not a failure the reconciler gives up on")
+			assert.Equal(t, protectedDeleteRequeueSeconds, result.Delay())
 			for _, request := range requests() {
 				assert.False(t, strings.HasPrefix(request, http.MethodDelete), "nothing is deleted: %s", request)
 			}

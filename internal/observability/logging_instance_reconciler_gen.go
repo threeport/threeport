@@ -175,15 +175,21 @@ func LoggingInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch loggingInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0LoggingInstanceCreated(
+					result := v0LoggingInstanceCreated(
 						r,
 						loggingInstance.(*api_v0.LoggingInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of logging instance encountered for create operation")
 				}
@@ -209,7 +215,7 @@ func LoggingInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						loggingInstance,
@@ -240,15 +246,21 @@ func LoggingInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch loggingInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0LoggingInstanceUpdated(
+					result := v0LoggingInstanceUpdated(
 						r,
 						loggingInstance.(*api_v0.LoggingInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of logging instance encountered for update operation")
 				}
@@ -274,7 +286,7 @@ func LoggingInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						loggingInstance,
@@ -304,15 +316,21 @@ func LoggingInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
+				var handlerRequeue bool
 				switch loggingInstance.GetVersion() {
 				case "v0":
-					requeueDelay, err := v0LoggingInstanceDeleted(
+					result := v0LoggingInstanceDeleted(
 						r,
 						loggingInstance.(*api_v0.LoggingInstance),
 						&log,
 					)
-					customRequeueDelay = requeueDelay
-					operationErr = err
+					switch result.Kind() {
+					case controller.KindRetry:
+						operationErr = result.Err()
+					case controller.KindRequeue:
+						handlerRequeue = true
+						customRequeueDelay = result.Delay()
+					}
 				default:
 					operationErr = errors.New("unrecognized version of logging instance encountered for delete operation")
 				}
@@ -352,7 +370,7 @@ func LoggingInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if customRequeueDelay != controller.Done {
+				if handlerRequeue {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						loggingInstance,

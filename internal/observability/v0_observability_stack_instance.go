@@ -35,7 +35,7 @@ func v0ObservabilityStackInstanceCreated(
 	r *controller.Reconciler,
 	observabilityStackInstance *v0.ObservabilityStackInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// get observability stack definition
 	observabilityStackDefinition, err := client.GetObservabilityStackDefinitionByID(
 		r.APIClient,
@@ -43,10 +43,10 @@ func v0ObservabilityStackInstanceCreated(
 		*observabilityStackInstance.ObservabilityStackDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get observability stack definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get observability stack definition: %w", err))
 	}
 	if !*observabilityStackDefinition.Reconciled {
-		return controller.Done, fmt.Errorf("observability stack definition not reconciled")
+		return controller.Retry(fmt.Errorf("observability stack definition not reconciled"))
 	}
 
 	// create observability stack instance config
@@ -59,12 +59,12 @@ func v0ObservabilityStackInstanceCreated(
 
 	// set observability stack instance values
 	if err := c.setMergedObservabilityStackInstanceValues(); err != nil {
-		return controller.Done, fmt.Errorf("failed to set observability stack instance values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to set observability stack instance values: %w", err))
 	}
 
 	// execute observability stack instance create operations
 	if err := c.getObservabilityStackInstanceOperations().Create(); err != nil {
-		return controller.Done, fmt.Errorf("failed to execute observability stack create operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute observability stack create operations: %w", err))
 	}
 
 	// update observability stack instance
@@ -74,10 +74,10 @@ func v0ObservabilityStackInstanceCreated(
 		r.APIServer,
 		observabilityStackInstance,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to update observability stack instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update observability stack instance: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0ObservabilityStackInstanceUpdated performs reconciliation when a v0 ObservabilityStackInstance
@@ -86,8 +86,8 @@ func v0ObservabilityStackInstanceUpdated(
 	r *controller.Reconciler,
 	observabilityStackInstance *v0.ObservabilityStackInstance,
 	log *logr.Logger,
-) (int64, error) {
-	return controller.Done, nil
+) controller.Result {
+	return controller.Complete()
 }
 
 // v0ObservabilityStackInstanceDeleted performs reconciliation when a v0 ObservabilityStackInstance
@@ -96,7 +96,7 @@ func v0ObservabilityStackInstanceDeleted(
 	r *controller.Reconciler,
 	observabilityStackInstance *v0.ObservabilityStackInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// create observability stack instance config
 	c := &ObservabilityStackInstanceConfig{
 		r:                            r,
@@ -107,8 +107,8 @@ func v0ObservabilityStackInstanceDeleted(
 
 	// execute observability stack delete operations
 	if err := c.getObservabilityStackInstanceOperations().Delete(); err != nil {
-		return controller.Done, fmt.Errorf("failed to execute observability stack delete operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute observability stack delete operations: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }

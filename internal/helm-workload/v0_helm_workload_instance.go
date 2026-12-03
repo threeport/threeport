@@ -50,7 +50,7 @@ func v0HelmWorkloadInstanceCreated(
 	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// get helm workload definition
 	helmWorkloadDefinition, err := client.GetHelmWorkloadDefinitionByID(
 		r.APIClient,
@@ -58,7 +58,7 @@ func v0HelmWorkloadInstanceCreated(
 		*helmWorkloadInstance.HelmWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get helm workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get helm workload definition: %w", err))
 	}
 
 	// Resolve the release namespace before initialising the Helm action config
@@ -76,7 +76,7 @@ func v0HelmWorkloadInstanceCreated(
 	// get helm action config, env settings and kube client
 	actionConf, settings, kubeClient, _, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get a helm action config: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get a helm action config: %w", err))
 	}
 
 	// configure chart repository
@@ -87,7 +87,7 @@ func v0HelmWorkloadInstanceCreated(
 		*helmWorkloadDefinition.Repo,
 		settings,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to configure chart repository: %w", err)
+		return controller.Retry(fmt.Errorf("failed to configure chart repository: %w", err))
 	}
 
 	// install the chart
@@ -121,7 +121,7 @@ func v0HelmWorkloadInstanceCreated(
 		helmRepoName,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to configure helm chart: %w", err)
+		return controller.Retry(fmt.Errorf("failed to configure helm chart: %w", err))
 	}
 
 	// deploy the helm workload
@@ -132,9 +132,9 @@ func v0HelmWorkloadInstanceCreated(
 			actionConf,
 			log,
 		); uninstallErr != nil {
-			return controller.Done, fmt.Errorf("failed to uninstall helm release: %w after failed to install helm chart: %w", uninstallErr, err)
+			return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w after failed to install helm chart: %w", uninstallErr, err))
 		}
-		return controller.Done, fmt.Errorf("failed to install helm chart: %w", err)
+		return controller.Retry(fmt.Errorf("failed to install helm chart: %w", err))
 	}
 
 	// construct ThreeportWorkload resource to inform the threeport-agent of
@@ -144,7 +144,7 @@ func v0HelmWorkloadInstanceCreated(
 		agent.HelmWorkloadInstanceType,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to generate threeport workload resource name: %w", err)
+		return controller.Retry(fmt.Errorf("failed to generate threeport workload resource name: %w", err))
 	}
 	threeportWorkload := agentapi.ThreeportWorkload{
 		ObjectMeta: metav1.ObjectMeta{
@@ -165,7 +165,7 @@ func v0HelmWorkloadInstanceCreated(
 		kubeObject := &unstructured.Unstructured{}
 		_, _, err := serializer.Decode([]byte(manifest), nil, kubeObject)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to decode YAML manifest to unstructured object for threeport workload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to decode YAML manifest to unstructured object for threeport workload resource: %w", err))
 		}
 
 		// populate workload resource instances and append to threeeport
@@ -188,12 +188,12 @@ func v0HelmWorkloadInstanceCreated(
 	resourceClient := kubeClient.Resource(agentapi.ThreeportWorkloadGVR)
 	unstructured, err := agentapi.UnstructuredThreeportWorkload(&threeportWorkload)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to generate unstructured object for ThreeportWorkload resource for creation in runtime kubernetes runtime")
+		return controller.Retry(fmt.Errorf("failed to generate unstructured object for ThreeportWorkload resource for creation in runtime kubernetes runtime"))
 	}
 	_, err = resourceClient.Create(context.Background(), unstructured, metav1.CreateOptions{})
 	if err != nil {
 		if !kubeerr.IsAlreadyExists(err) {
-			return controller.Done, fmt.Errorf("failed to create new ThreeportWorkload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to create new ThreeportWorkload resource: %w", err))
 		}
 		// stale ThreeportWorkload from a previous install; replace it so the
 		// agent watches the correct set of resources for this install.
@@ -205,7 +205,7 @@ func v0HelmWorkloadInstanceCreated(
 			metav1.GetOptions{},
 		)
 		if err != nil {
-			return controller.Done, fmt.Errorf("failed to get stale ThreeportWorkload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get stale ThreeportWorkload resource: %w", err))
 		}
 		unstructured.SetResourceVersion(existing.GetResourceVersion())
 		if _, err = resourceClient.Update(
@@ -213,7 +213,7 @@ func v0HelmWorkloadInstanceCreated(
 			unstructured,
 			metav1.UpdateOptions{},
 		); err != nil {
-			return controller.Done, fmt.Errorf("failed to update stale ThreeportWorkload resource: %w", err)
+			return controller.Retry(fmt.Errorf("failed to update stale ThreeportWorkload resource: %w", err))
 		}
 	}
 
@@ -230,10 +230,10 @@ func v0HelmWorkloadInstanceCreated(
 		r.APIServer,
 		helmWorkloadInstance,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to update helm workload instance reconciled field: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update helm workload instance reconciled field: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0HelmWorkloadInstanceUpdated performs reconciliation when a v0 HelmWorkloadInstance
@@ -242,7 +242,7 @@ func v0HelmWorkloadInstanceUpdated(
 	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// get helm workload definition
 	helmWorkloadDefinition, err := client.GetHelmWorkloadDefinitionByID(
 		r.APIClient,
@@ -250,17 +250,17 @@ func v0HelmWorkloadInstanceUpdated(
 		*helmWorkloadInstance.HelmWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get helm workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get helm workload definition: %w", err))
 	}
 
 	if helmWorkloadInstance.ReleaseNamespace == nil || *helmWorkloadInstance.ReleaseNamespace == "" {
-		return controller.Done, fmt.Errorf("helm workload instance has no release namespace set — cannot determine helm storage namespace for upgrade")
+		return controller.Retry(fmt.Errorf("helm workload instance has no release namespace set — cannot determine helm storage namespace for upgrade"))
 	}
 
 	// get helm action config, env settings and kube client
 	actionConf, settings, _, _, err := getHelmActionConfig(r, helmWorkloadInstance, *helmWorkloadInstance.ReleaseNamespace)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get a helm action config: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get a helm action config: %w", err))
 	}
 
 	// configure chart repository
@@ -271,7 +271,7 @@ func v0HelmWorkloadInstanceUpdated(
 		*helmWorkloadDefinition.Repo,
 		settings,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to configure chart repository: %w", err)
+		return controller.Retry(fmt.Errorf("failed to configure chart repository: %w", err))
 	}
 
 	releaseName := helmReleaseName(helmWorkloadInstance)
@@ -298,12 +298,12 @@ func v0HelmWorkloadInstanceUpdated(
 		helmRepoName,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to configure helm chart: %w", err)
+		return controller.Retry(fmt.Errorf("failed to configure helm chart: %w", err))
 	}
 
 	previewed, err := preview.Run(releaseName, chart, helmValues)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to render the helm chart: %w", err)
+		return controller.Retry(fmt.Errorf("failed to render the helm chart: %w", err))
 	}
 
 	// compare against what the release currently holds. A release that cannot
@@ -312,7 +312,7 @@ func v0HelmWorkloadInstanceUpdated(
 	if err == nil && releaseMatchesRender(deployed, previewed) {
 		log.V(1).Info("helm release already matches the rendered chart, skipping upgrade")
 
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// deploy the helm workload
@@ -322,10 +322,10 @@ func v0HelmWorkloadInstanceUpdated(
 		chart,
 		helmValues,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to upgrade helm chart: %w", err)
+		return controller.Retry(fmt.Errorf("failed to upgrade helm chart: %w", err))
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // releaseMatchesRender reports whether a deployed release already holds what a
@@ -415,7 +415,7 @@ func v0HelmWorkloadInstanceDeleted(
 	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
-) (int64, error) {
+) controller.Result {
 	// If ReleaseNamespace was never persisted (install failed before
 	// UpdateHelmWorkloadInstance was reached), we cannot look up the exact Helm
 	// storage namespace. Fall back to the controller default so we can still
@@ -431,7 +431,7 @@ func v0HelmWorkloadInstanceDeleted(
 	// get helm action config and kube client
 	actionConf, _, kubeClient, mapper, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get a helm action config: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get a helm action config: %w", err))
 	}
 
 	// uninstall helm release
@@ -440,7 +440,7 @@ func v0HelmWorkloadInstanceDeleted(
 		actionConf,
 		log,
 	); err != nil {
-		return controller.Done, fmt.Errorf("failed to uninstall helm release: %w", err)
+		return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w", err))
 	}
 
 	// delete the ThreeportWorkload resource to inform the threeport-agent the
@@ -451,14 +451,14 @@ func v0HelmWorkloadInstanceDeleted(
 		agent.HelmWorkloadInstanceType,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to determine threeport workload resource name: %w", err)
+		return controller.Retry(fmt.Errorf("failed to determine threeport workload resource name: %w", err))
 	}
 	if err = resourceClient.Delete(
 		context.Background(),
 		threeportWorkloadName,
 		metav1.DeleteOptions{},
 	); err != nil && !kubeerr.IsNotFound(err) {
-		return controller.Done, fmt.Errorf("failed to delete ThreeportWorkload resource: %w", err)
+		return controller.Retry(fmt.Errorf("failed to delete ThreeportWorkload resource: %w", err))
 	}
 
 	// clean up files written to disk
@@ -476,13 +476,13 @@ func v0HelmWorkloadInstanceDeleted(
 		sharedNamespaceQuery(helmWorkloadInstance),
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get helm workload instances by query string: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get helm workload instances by query string: %w", err))
 	}
 
 	// if any other helm workload instances are using the namespace, do not
 	// delete it
 	if releaseNamespaceShared(helmWorkloadInstance, *helmWorkloadInstances) {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// delete the namespace
@@ -494,7 +494,7 @@ func v0HelmWorkloadInstanceDeleted(
 		)
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // sharedNamespaceQuery returns the query string that lists the helm workload
