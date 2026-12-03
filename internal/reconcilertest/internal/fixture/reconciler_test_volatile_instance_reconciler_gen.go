@@ -147,21 +147,15 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch reconcilerTestVolatileInstance.GetVersion() {
 				case "v0":
-					result := v0ReconcilerTestVolatileInstanceCreated(
+					requeueDelay, err := v0ReconcilerTestVolatileInstanceCreated(
 						r,
 						reconcilerTestVolatileInstance.(*api_v0.ReconcilerTestVolatileInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of reconciler test volatile instance encountered for create operation")
 				}
@@ -187,7 +181,7 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
@@ -218,21 +212,15 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch reconcilerTestVolatileInstance.GetVersion() {
 				case "v0":
-					result := v0ReconcilerTestVolatileInstanceUpdated(
+					requeueDelay, err := v0ReconcilerTestVolatileInstanceUpdated(
 						r,
 						reconcilerTestVolatileInstance.(*api_v0.ReconcilerTestVolatileInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of reconciler test volatile instance encountered for update operation")
 				}
@@ -258,7 +246,7 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,
@@ -288,21 +276,15 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch reconcilerTestVolatileInstance.GetVersion() {
 				case "v0":
-					result := v0ReconcilerTestVolatileInstanceDeleted(
+					requeueDelay, err := v0ReconcilerTestVolatileInstanceDeleted(
 						r,
 						reconcilerTestVolatileInstance.(*api_v0.ReconcilerTestVolatileInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of reconciler test volatile instance encountered for delete operation")
 				}
@@ -342,7 +324,7 @@ func ReconcilerTestVolatileInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestVolatileInstance,

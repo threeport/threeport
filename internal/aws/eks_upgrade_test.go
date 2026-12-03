@@ -129,7 +129,7 @@ func TestAnEksUpdateReachesTheUpgradeHandler(t *testing.T) {
 	r := &controller.Reconciler{APIClient: &http.Client{}, APIServer: strings.TrimPrefix(server.URL, "http://")}
 	log := logr.Discard()
 
-	result := v0AwsEksKubernetesRuntimeInstanceUpdated(r, &instance, &log)
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(120), result.Delay())
+	delay, err := v0AwsEksKubernetesRuntimeInstanceUpdated(r, &instance, &log)
+	require.NoError(t, err)
+	assert.Equal(t, int64(120), delay)
 }

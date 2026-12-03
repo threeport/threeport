@@ -29,7 +29,7 @@ func v0KubernetesWorkloadDefinitionCreated(
 	r *controller.Reconciler,
 	k8sWorkloadDefinition *v0.KubernetesWorkloadDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// parse YAMLDocument and get kube objects in JSON
 	jsonObjects, err := kube.GetJsonResourcesFromYamlDoc(*k8sWorkloadDefinition.YAMLDocument)
 	if err != nil {
@@ -94,7 +94,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	r *controller.Reconciler,
 	k8sWorkloadDefinition *v0.KubernetesWorkloadDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	if k8sWorkloadDefinition.YAMLDocument == nil {
 		return controller.Complete()
 	}
@@ -548,7 +548,7 @@ func v0KubernetesWorkloadDefinitionDeleted(
 	r *controller.Reconciler,
 	k8sWorkloadDefinition *v0.KubernetesWorkloadDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if k8sWorkloadDefinition.DeletionScheduled == nil {
 		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))

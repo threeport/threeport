@@ -94,7 +94,7 @@ func v0MachineRuntimeInstanceCreated(
 	r *controller.Reconciler,
 	machineRuntimeInstance *v0.MachineRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// requeue without error until hostname is populated
 	if machineRuntimeInstance.Hostname == nil || *machineRuntimeInstance.Hostname == "" {
 		return controller.Requeue(unpopulatedRequeueDelaySeconds)
@@ -191,7 +191,7 @@ func v0MachineRuntimeInstanceUpdated(
 	r *controller.Reconciler,
 	machineRuntimeInstance *v0.MachineRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return v0MachineRuntimeInstanceCreated(r, machineRuntimeInstance, log)
 }
 
@@ -201,6 +201,6 @@ func v0MachineRuntimeInstanceDeleted(
 	r *controller.Reconciler,
 	machineRuntimeInstance *v0.MachineRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }

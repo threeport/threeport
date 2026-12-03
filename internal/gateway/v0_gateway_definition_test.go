@@ -112,9 +112,9 @@ func TestGatewayDefinitionUpdated_UnchangedWritesNothing(t *testing.T) {
 
 	f.wd.YAMLDocument = util.Ptr(f.generated())
 
-	result := v0GatewayDefinitionUpdated(f.r, f.gd, &log)
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := v0GatewayDefinitionUpdated(f.r, f.gd, &log)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 
 	assert.Empty(t, f.writtenObjects(), "an unchanged definition should write nothing")
 }
@@ -127,8 +127,8 @@ func TestGatewayDefinitionUpdated_ChangedWritesBoth(t *testing.T) {
 
 	f.wd.YAMLDocument = util.Ptr("kind: VirtualService\n# something else entirely\n")
 
-	result := v0GatewayDefinitionUpdated(f.r, f.gd, &log)
-	require.NoError(t, result.Err())
+	_, err := v0GatewayDefinitionUpdated(f.r, f.gd, &log)
+	require.NoError(t, err)
 
 	assert.Equal(
 		t,
@@ -144,8 +144,8 @@ func TestGatewayDefinitionUpdated_AbsentDocumentWrites(t *testing.T) {
 
 	f.wd.YAMLDocument = nil
 
-	result := v0GatewayDefinitionUpdated(f.r, f.gd, &log)
-	require.NoError(t, result.Err())
+	_, err := v0GatewayDefinitionUpdated(f.r, f.gd, &log)
+	require.NoError(t, err)
 
 	assert.Contains(t, f.writtenObjects(), "kubernetes-workload-definition")
 }

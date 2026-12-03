@@ -50,7 +50,7 @@ func v0HelmWorkloadInstanceCreated(
 	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get helm workload definition
 	helmWorkloadDefinition, err := client.GetHelmWorkloadDefinitionByID(
 		r.APIClient,
@@ -242,7 +242,7 @@ func v0HelmWorkloadInstanceUpdated(
 	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get helm workload definition
 	helmWorkloadDefinition, err := client.GetHelmWorkloadDefinitionByID(
 		r.APIClient,
@@ -415,7 +415,7 @@ func v0HelmWorkloadInstanceDeleted(
 	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// If ReleaseNamespace was never persisted (install failed before
 	// UpdateHelmWorkloadInstance was reached), we cannot look up the exact Helm
 	// storage namespace. Fall back to the controller default so we can still

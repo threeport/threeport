@@ -20,7 +20,7 @@ func v0LoggingInstanceCreated(
 	r *controller.Reconciler,
 	loggingInstance *v0.LoggingInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get logging definition
 	loggingDefinition, err := client.GetLoggingDefinitionByID(
 		r.APIClient,
@@ -88,7 +88,7 @@ func v0LoggingInstanceUpdated(
 	r *controller.Reconciler,
 	loggingInstance *v0.LoggingInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -98,7 +98,7 @@ func v0LoggingInstanceDeleted(
 	r *controller.Reconciler,
 	loggingInstance *v0.LoggingInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// create logging instance config
 	c := &LoggingInstanceConfig{
 		r:                 r,

@@ -14,7 +14,7 @@ func v0TerraformDefinitionCreated(
 	r *controller.Reconciler,
 	terraformDefinition *v0.TerraformDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -24,7 +24,7 @@ func v0TerraformDefinitionUpdated(
 	r *controller.Reconciler,
 	terraformDefinition *v0.TerraformDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -34,6 +34,6 @@ func v0TerraformDefinitionDeleted(
 	r *controller.Reconciler,
 	terraformDefinition *v0.TerraformDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }

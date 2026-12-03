@@ -176,7 +176,6 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch gatewayInstance.GetVersion() {
 				case "v0":
 					// install the shared components this object requires
@@ -216,18 +215,13 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 						}
 					}
 					if operationErr == nil {
-						result := v0GatewayInstanceCreated(
+						requeueDelay, err := v0GatewayInstanceCreated(
 							r,
 							gatewayInstance.(*api_v0.GatewayInstance),
 							&log,
 						)
-						switch result.Kind() {
-						case controller.KindRetry:
-							operationErr = result.Err()
-						case controller.KindRequeue:
-							handlerRequeue = true
-							customRequeueDelay = result.Delay()
-						}
+						customRequeueDelay = requeueDelay
+						operationErr = err
 					}
 				default:
 					operationErr = errors.New("unrecognized version of gateway instance encountered for create operation")
@@ -254,7 +248,7 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						gatewayInstance,
@@ -285,7 +279,6 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch gatewayInstance.GetVersion() {
 				case "v0":
 					// install the shared components this object requires
@@ -325,18 +318,13 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 						}
 					}
 					if operationErr == nil {
-						result := v0GatewayInstanceUpdated(
+						requeueDelay, err := v0GatewayInstanceUpdated(
 							r,
 							gatewayInstance.(*api_v0.GatewayInstance),
 							&log,
 						)
-						switch result.Kind() {
-						case controller.KindRetry:
-							operationErr = result.Err()
-						case controller.KindRequeue:
-							handlerRequeue = true
-							customRequeueDelay = result.Delay()
-						}
+						customRequeueDelay = requeueDelay
+						operationErr = err
 					}
 				default:
 					operationErr = errors.New("unrecognized version of gateway instance encountered for update operation")
@@ -363,7 +351,7 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						gatewayInstance,
@@ -393,21 +381,15 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch gatewayInstance.GetVersion() {
 				case "v0":
-					result := v0GatewayInstanceDeleted(
+					requeueDelay, err := v0GatewayInstanceDeleted(
 						r,
 						gatewayInstance.(*api_v0.GatewayInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 					if operationErr == nil {
 						// release the shared components this object required
 						componentObject := gatewayInstance.(*api_v0.GatewayInstance)
@@ -479,7 +461,7 @@ func GatewayInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						gatewayInstance,

@@ -50,11 +50,11 @@ func TestMachineRuntimeInstanceCreated_HappyPath(t *testing.T) {
 	}
 
 	// reconcile create
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
 	// check success with no requeue, and one stamp of creation confirmed
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, int64(1), atomic.LoadInt64(patches), "a reachable instance with no creation stamp is patched once")
 
 	// check the handler records no event
@@ -104,10 +104,10 @@ func TestMachineRuntimeInstanceCreated_NoHostname_RequeuesWithoutDialing(t *test
 			}
 
 			// run created
-			result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+			delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 			// assert requeue without error, event, or patch
-			require.NoError(t, result.Err(), "an unpopulated instance must requeue without erroring")
-			assert.Equal(t, int64(3), result.Delay(), "an unpopulated instance requeues with the unpopulated delay")
+			require.NoError(t, err, "an unpopulated instance must requeue without erroring")
+			assert.Equal(t, int64(3), delay, "an unpopulated instance requeues with the unpopulated delay")
 			assert.Empty(t, recorder.GetReasons(), "no event may be recorded before the machine is reachable")
 			assert.Equal(t, int64(0), atomic.LoadInt64(patchCount), "no update may be persisted, so Reconciled stays unset")
 		})
@@ -156,11 +156,11 @@ func TestMachineRuntimeInstanceCreated_HostKeyCaptured(t *testing.T) {
 	}
 
 	// reconcile create
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
 	// check success with no requeue
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 
 	// check the handler records no event
 	assert.Empty(t, recorder.GetReasons(), "reconciler no longer emits boot-noise events on the create path")
@@ -191,15 +191,14 @@ func TestMachineRuntimeInstanceCreated_NetworkError(t *testing.T) {
 	}
 
 	// reconcile create
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
 	// check the connect failure retries
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 
 	// check the error carries a connect-failed event
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
+	require.ErrorAs(t, err, &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHConnectFailed", *errWithEvent.Event.Reason)
 
@@ -231,15 +230,14 @@ func TestMachineRuntimeInstanceCreated_HostKeyMismatch(t *testing.T) {
 	}
 
 	// reconcile create
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
 	// check the mismatch retries so a corrected key can succeed
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 
 	// check the error carries a connect-failed event
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
+	require.ErrorAs(t, err, &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHConnectFailed", *errWithEvent.Event.Reason)
 
@@ -310,9 +308,9 @@ func TestMachineRuntimeInstanceCreated_IdempotentOnDoubleCall(t *testing.T) {
 		EventsRecorder: firstRecorder,
 	}
 
-	result1 := v0MachineRuntimeInstanceCreated(r, first, &log)
-	require.NoError(t, result1.Err())
-	assert.Equal(t, int64(0), result1.Delay())
+	delay1, err1 := v0MachineRuntimeInstanceCreated(r, first, &log)
+	require.NoError(t, err1)
+	assert.Equal(t, int64(0), delay1)
 	assert.Empty(t, firstRecorder.GetReasons(), "host key capture is a log line, not a recorded event")
 	require.Equal(t, int64(1), atomic.LoadInt64(patchCount), "first reconcile persists the captured host key with one PATCH")
 
@@ -325,10 +323,10 @@ func TestMachineRuntimeInstanceCreated_IdempotentOnDoubleCall(t *testing.T) {
 	secondRecorder := machinetest.NewFakeRecorder()
 	r.EventsRecorder = secondRecorder
 
-	result2 := v0MachineRuntimeInstanceCreated(r, second, &log)
+	delay2, err2 := v0MachineRuntimeInstanceCreated(r, second, &log)
 	// assert no second host-key patch
-	require.NoError(t, result2.Err())
-	assert.Equal(t, int64(0), result2.Delay())
+	require.NoError(t, err2)
+	assert.Equal(t, int64(0), delay2)
 	assert.Empty(t, secondRecorder.GetReasons(), "reachability is a log line, not a recorded event")
 	assert.Equal(t, int64(1), atomic.LoadInt64(patchCount), "second reconcile must not patch once the host key and creation stamp are stored")
 }
@@ -356,22 +354,20 @@ func TestMachineRuntimeInstanceCreated_SSHPingFails_Retries(t *testing.T) {
 		EventsRecorder: recorder,
 	}
 
-	result1 := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err1 := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	// assert SSHPingFailed and no patch
-	require.Error(t, result1.Err())
-	assert.Equal(t, controller.KindRetry, result1.Kind())
+	require.Error(t, err1)
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result1.Err(), &errWithEvent)
+	require.ErrorAs(t, err1, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *errWithEvent.Event.Reason)
 	assert.Empty(t, recorder.GetReasons(), "the wrapper records the event from the returned error")
 	assert.Equal(t, int64(0), atomic.LoadInt64(patchCount), "no update may be persisted on ping failure")
 
 	// an update of an unreachable machine must not report success
-	result2 := v0MachineRuntimeInstanceUpdated(r, mri, &log)
-	require.Error(t, result2.Err())
-	assert.Equal(t, controller.KindRetry, result2.Kind())
-	require.ErrorAs(t, result2.Err(), &errWithEvent)
+	_, err2 := v0MachineRuntimeInstanceUpdated(r, mri, &log)
+	require.Error(t, err2)
+	require.ErrorAs(t, err2, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *errWithEvent.Event.Reason)
 }
@@ -414,13 +410,12 @@ func TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey(t *test
 		EventsRecorder: recorder,
 	}
 
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
 	// assert the ping failure still retries
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent)
+	require.ErrorAs(t, err, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *errWithEvent.Event.Reason)
 	assert.Empty(t, recorder.GetReasons())
@@ -456,10 +451,9 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchFails(t *testing.T) {
 		EventsRecorder: recorder,
 	}
 
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	// check the patch failure retries
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 	assert.Empty(t, recorder.GetReasons(), "no events may be recorded when the capture PATCH fails")
 }
 
@@ -486,10 +480,9 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500(t *testing.T) {
 		EventsRecorder: recorder,
 	}
 
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	// check the HTTP 500 retries
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 	assert.Empty(t, recorder.GetReasons())
 }
 
@@ -517,10 +510,10 @@ func TestMachineRuntimeInstanceCreated_EventRecordingFailure_Continues(t *testin
 		EventsRecorder: recorder,
 	}
 
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	// assert created still succeeds
-	require.NoError(t, result.Err(), "a failing recorder must not block reconciliation")
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err, "a failing recorder must not block reconciliation")
+	assert.Equal(t, int64(0), delay)
 	assert.Empty(t, recorder.GetReasons(), "the success path does not record an event")
 }
 
@@ -557,17 +550,16 @@ func TestMachineRuntimeInstanceCreated_ContextCancellation_AbortsSSH(t *testing.
 	}
 
 	start := time.Now()
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	elapsed := time.Since(start)
 
 	// assert canceled error and a prompt return
-	require.Error(t, result.Err())
-	assert.Contains(t, result.Err().Error(), context.Canceled.Error())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), context.Canceled.Error())
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent)
+	require.ErrorAs(t, err, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHConnectFailed", *errWithEvent.Event.Reason)
-	assert.Equal(t, controller.KindRetry, result.Kind())
 	assert.Less(t, elapsed, 5*time.Second, "an already-canceled context must abort the reconcile promptly")
 	assert.Empty(t, recorder.GetReasons())
 
@@ -601,17 +593,16 @@ func TestMachineRuntimeInstanceCreated_SSHOperationTimeout_ReturnsErrorWithDelay
 	}
 
 	start := time.Now()
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	elapsed := time.Since(start)
 
 	// assert deadline exceeded and a retry before the hold ends
-	require.Error(t, result.Err())
-	assert.Contains(t, result.Err().Error(), context.DeadlineExceeded.Error())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), context.DeadlineExceeded.Error())
 	var pingEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &pingEvent)
+	require.ErrorAs(t, err, &pingEvent)
 	require.NotNil(t, pingEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *pingEvent.Event.Reason)
-	assert.Equal(t, controller.KindRetry, result.Kind())
 	assert.Less(t, elapsed, 5*time.Second, "timeout must fire well before the held session would release")
 	assert.Empty(t, recorder.GetReasons())
 }
@@ -639,17 +630,16 @@ func TestMachineRuntimeInstanceCreated_SSHConnectTimeout_ReturnsErrorWithDelay(t
 	}
 
 	start := time.Now()
-	result := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	elapsed := time.Since(start)
 
 	// assert deadline exceeded and a retry before the hold ends
-	require.Error(t, result.Err())
-	assert.Contains(t, result.Err().Error(), context.DeadlineExceeded.Error())
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), context.DeadlineExceeded.Error())
 	var connectEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &connectEvent)
+	require.ErrorAs(t, err, &connectEvent)
 	require.NotNil(t, connectEvent.Event.Reason)
 	assert.Equal(t, "SSHConnectFailed", *connectEvent.Event.Reason)
-	assert.Equal(t, controller.KindRetry, result.Kind())
 	assert.Less(t, elapsed, 5*time.Second, "timeout must fire well before the held handshake would release")
 	assert.Empty(t, recorder.GetReasons())
 }
@@ -691,9 +681,9 @@ func TestMachineRuntimeInstanceCreated_ConcurrentReconciles_NoRace(t *testing.T)
 				EncryptionKey:  key,
 				EventsRecorder: recorders[i],
 			}
-			result := v0MachineRuntimeInstanceCreated(r, mris[i], &log)
-			delays[i] = result.Delay()
-			errs[i] = result.Err()
+			delay, err := v0MachineRuntimeInstanceCreated(r, mris[i], &log)
+			delays[i] = delay
+			errs[i] = err
 		}(i)
 	}
 	wg.Wait()
@@ -746,8 +736,8 @@ func TestMachineRuntimeInstanceCreated_ManyConcurrent_NoConnLeak(t *testing.T) {
 				EncryptionKey:  key,
 				EventsRecorder: recorders[i],
 			}
-			result := v0MachineRuntimeInstanceCreated(r, mris[i], &log)
-			errs[i] = result.Err()
+			_, err := v0MachineRuntimeInstanceCreated(r, mris[i], &log)
+			errs[i] = err
 		}(i)
 	}
 	wg.Wait()

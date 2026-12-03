@@ -62,7 +62,7 @@ func v0LoggingDefinitionCreated(
 	r *controller.Reconciler,
 	loggingDefinition *v0.LoggingDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	var err error
 
 	// create logging definition config
@@ -115,7 +115,7 @@ func v0LoggingDefinitionUpdated(
 	r *controller.Reconciler,
 	loggingDefinition *v0.LoggingDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -125,7 +125,7 @@ func v0LoggingDefinitionDeleted(
 	r *controller.Reconciler,
 	loggingDefinition *v0.LoggingDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// create logging definition config
 	c := &LoggingDefinitionConfig{
 		r:                 r,

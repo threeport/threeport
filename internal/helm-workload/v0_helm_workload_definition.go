@@ -14,7 +14,7 @@ func v0HelmWorkloadDefinitionCreated(
 	r *controller.Reconciler,
 	helmWorkloadDefinition *v0.HelmWorkloadDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -24,7 +24,7 @@ func v0HelmWorkloadDefinitionUpdated(
 	r *controller.Reconciler,
 	helmWorkloadDefinition *v0.HelmWorkloadDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -34,6 +34,6 @@ func v0HelmWorkloadDefinitionDeleted(
 	r *controller.Reconciler,
 	helmWorkloadDefinition *v0.HelmWorkloadDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }

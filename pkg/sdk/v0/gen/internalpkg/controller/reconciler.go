@@ -648,7 +648,6 @@ func operationCase(
 		emitInProgressEvent(h, op, varObjectName)
 		h.Var().Id("operationErr").Error()
 		h.Var().Id("customRequeueDelay").Int64()
-		h.Var().Id("handlerRequeue").Bool()
 		h.Switch(Id(varObjectName).Dot("GetVersion").Call()).BlockFunc(func(j *Group) {
 			for _, version := range obj.Versions {
 				j.Case(Lit(version)).BlockFunc(func(b *Group) {
@@ -664,7 +663,7 @@ func operationCase(
 							modulePath,
 						)
 					}
-					handler := Id("result").Op(":=").Id(fmt.Sprintf(
+					handler := List(Id("requeueDelay"), Id("err")).Op(":=").Id(fmt.Sprintf(
 						"%s%s%s",
 						version,
 						obj.Name,
@@ -680,15 +679,8 @@ func operationCase(
 					)
 					record := []Code{
 						handler,
-						Switch(Id("result").Dot("Kind").Call()).Block(
-							Case(Id("controller").Dot("KindRetry")).Block(
-								Id("operationErr").Op("=").Id("result").Dot("Err").Call(),
-							),
-							Case(Id("controller").Dot("KindRequeue")).Block(
-								Id("handlerRequeue").Op("=").True(),
-								Id("customRequeueDelay").Op("=").Id("result").Dot("Delay").Call(),
-							),
-						),
+						Id("customRequeueDelay").Op("=").Id("requeueDelay"),
+						Id("operationErr").Op("=").Id("err"),
 					}
 					if len(components) > 0 && op != "delete" {
 						b.If(Id("operationErr").Op("==").Nil()).Block(record...)
@@ -775,7 +767,7 @@ func operationCase(
 			)
 			k.Continue()
 		})
-		h.If(Id("handlerRequeue")).Block(
+		h.If(Id("customRequeueDelay").Op("!=").Id("controller").Dot("Done")).Block(
 			Id("log").Dot("Info").Call(
 				Lit(fmt.Sprintf(
 					"%s requeued for future reconciliation",

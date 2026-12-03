@@ -17,7 +17,7 @@ func v0SecretDefinitionCreated(
 	r *controller.Reconciler,
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// configure secret definition config
 	secretDefinitionConfig := &SecretDefinitionConfig{
 		r:                r,
@@ -39,7 +39,7 @@ func v0SecretDefinitionUpdated(
 	r *controller.Reconciler,
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -49,7 +49,7 @@ func v0SecretDefinitionDeleted(
 	r *controller.Reconciler,
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// configure secret definition config
 	secretDefinitionConfig := &SecretDefinitionConfig{
 		r:                r,

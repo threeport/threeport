@@ -288,7 +288,7 @@ type DeletionGuard interface {
 // HandleInfraCreate implements the create state machine for any infrastructure
 // provider. It checks reconciliation state, manages ack/confirm transitions,
 // and launches the create goroutine when needed.
-func HandleInfraCreate(p InfraLifecycleProvider, log *logr.Logger) controller.Result {
+func HandleInfraCreate(p InfraLifecycleProvider, log *logr.Logger) (int64, error) {
 	// fetch latest state from API
 	snap, err := p.GetReconciliation()
 	if err != nil {
@@ -412,7 +412,7 @@ const createUnconfirmedRequeueSeconds = 120
 // instance reconciled when a handler returns with no requeue, and an update
 // notification arrives with every acknowledgement and streamed state write,
 // long before the create has run.
-func HandleInfraUpdate(p InfraLifecycleProvider, log *logr.Logger) controller.Result {
+func HandleInfraUpdate(p InfraLifecycleProvider, log *logr.Logger) (int64, error) {
 	snap, err := p.GetReconciliation()
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to get reconciliation state: %w", err))
@@ -438,7 +438,7 @@ func HandleInfraUpdate(p InfraLifecycleProvider, log *logr.Logger) controller.Re
 // HandleInfraDelete implements the delete state machine for any infrastructure
 // provider. It checks reconciliation state, manages ack/confirm transitions,
 // handles cross-replica safety, and launches the delete goroutine when needed.
-func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) controller.Result {
+func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error) {
 	// fetch latest state from API
 	snap, err := p.GetReconciliation()
 	if err != nil {
@@ -484,7 +484,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) controller.Re
 	}
 
 	// requeue and record the warning here so the wrapper does not add its own
-	hold := func(cause error) controller.Result {
+	hold := func(cause error) (int64, error) {
 		log.Info("delete held", "reason", cause.Error())
 		warn(event.ReasonDeleteFailed, cause.Error())
 		return controller.Requeue(deleteHoldRequeueSeconds)
@@ -695,7 +695,7 @@ func checkStaleAck(ackTimestamp time.Time) bool {
 // launchInfraCreate acquires the concurrency semaphore, then launches
 // executeInfraCreate in a background goroutine. Returns a requeue delay
 // for the reconciler.
-func launchInfraCreate(config infraConfig) controller.Result {
+func launchInfraCreate(config infraConfig) (int64, error) {
 	// capture the semaphore channel
 	sem := currentSemaphore()
 	select {
@@ -724,7 +724,7 @@ func launchInfraCreate(config infraConfig) controller.Result {
 // launchInfraDelete acquires the concurrency semaphore, then launches
 // executeInfraDelete in a background goroutine. Returns a requeue delay
 // for the reconciler.
-func launchInfraDelete(config infraConfig) controller.Result {
+func launchInfraDelete(config infraConfig) (int64, error) {
 	// capture the semaphore channel
 	sem := currentSemaphore()
 	select {

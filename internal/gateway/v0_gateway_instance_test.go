@@ -469,15 +469,15 @@ func TestV0GatewayInstanceDeletedSchedulesOwnedResourcesWithoutService(t *testin
 			}
 
 			// delete the gateway while its service cannot be read
-			result := v0GatewayInstanceDeleted(reconciler, gateway, nil)
+			_, err := v0GatewayInstanceDeleted(reconciler, gateway, nil)
 			// a lookup failure schedules nothing
 			if testCase.wantErr {
-				require.Error(t, result.Err())
+				require.Error(t, err)
 				require.Empty(t, patches)
 				require.False(t, woken)
 				return
 			}
-			require.NoError(t, result.Err())
+			require.NoError(t, err)
 
 			// the delete schedules the ingress, the certificate, and the issuer
 			require.True(t, woken)

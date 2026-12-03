@@ -16,7 +16,7 @@ func v0OciOkeKubernetesRuntimeInstanceCreated(
 	r *controller.Reconciler,
 	ociOkeKubernetesRuntimeInstance *v0.OciOkeKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"ociOkeKubernetesRuntimeInstanceID", *ociOkeKubernetesRuntimeInstance.ID,
 		"ociOkeKubernetesRuntimeInstanceName", *ociOkeKubernetesRuntimeInstance.Name,
@@ -32,7 +32,7 @@ func v0OciOkeKubernetesRuntimeInstanceUpdated(
 	r *controller.Reconciler,
 	ociOkeKubernetesRuntimeInstance *v0.OciOkeKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -42,7 +42,7 @@ func v0OciOkeKubernetesRuntimeInstanceDeleted(
 	r *controller.Reconciler,
 	ociOkeKubernetesRuntimeInstance *v0.OciOkeKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"ociOkeKubernetesRuntimeInstanceID", *ociOkeKubernetesRuntimeInstance.ID,
 		"ociOkeKubernetesRuntimeInstanceName", *ociOkeKubernetesRuntimeInstance.Name,

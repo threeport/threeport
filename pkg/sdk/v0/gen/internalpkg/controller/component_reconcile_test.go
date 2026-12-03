@@ -116,7 +116,7 @@ func TestOperationCaseSeparatesHandlerStatements(t *testing.T) {
 
 	// delete runs the handler before it releases the components
 	deleted := renderOperation(t, "delete", obj, modulePath, components)
-	if !strings.Contains(deleted, "customRequeueDelay = result.Delay()\n") {
+	if !strings.Contains(deleted, "customRequeueDelay = requeueDelay\n") {
 		t.Fatalf("delete handler statements were joined:\n%s", deleted)
 	}
 	if strings.Index(deleted, "v0ReconcilerTestInstanceDeleted") > strings.Index(deleted, "ReleaseIngressComponent") {
@@ -131,7 +131,7 @@ func TestOperationCaseSeparatesHandlerStatements(t *testing.T) {
 
 	// an object with no component fields keeps the three handler statements
 	plain := renderOperation(t, "update", obj, modulePath, nil)
-	if !strings.Contains(plain, "customRequeueDelay = result.Delay()\n") {
+	if !strings.Contains(plain, "customRequeueDelay = requeueDelay\n") {
 		t.Fatalf("plain handler statements were joined:\n%s", plain)
 	}
 	if strings.Contains(plain, "EnsureIngressComponent") {

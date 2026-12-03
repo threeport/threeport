@@ -35,7 +35,7 @@ func v0KubernetesRuntimeInstanceCreated(
 	r *controller.Reconciler,
 	kubernetesRuntimeInstance *v0.KubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// if a cluster instance is created by another mechanism and being
 	// registered in the system with Reconciled=true, there's no need to do
 	// anything - return immediately without error
@@ -177,7 +177,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 	r *controller.Reconciler,
 	kubernetesRuntimeInstance *v0.KubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// wait while the endpoint is unset, and fail a stored endpoint with no host
 	host, err := runtimeAPIHost(kubernetesRuntimeInstance.APIEndpoint)
 	if err != nil {
@@ -529,7 +529,7 @@ func v0KubernetesRuntimeInstanceDeleted(
 	r *controller.Reconciler,
 	kubernetesRuntimeInstance *v0.KubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if kubernetesRuntimeInstance.DeletionScheduled == nil {
 		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))

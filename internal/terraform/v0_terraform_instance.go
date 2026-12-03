@@ -24,7 +24,7 @@ func v0TerraformInstanceCreated(
 	r *controller.Reconciler,
 	terraformInstance *v0.TerraformInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// set up terraform
 	tfDirName, awsConfig, err := setupTerraform(
 		r,
@@ -76,7 +76,7 @@ func v0TerraformInstanceUpdated(
 	r *controller.Reconciler,
 	terraformInstance *v0.TerraformInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -86,7 +86,7 @@ func v0TerraformInstanceDeleted(
 	r *controller.Reconciler,
 	terraformInstance *v0.TerraformInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// set up terraform
 	tfDirName, awsConfig, err := setupTerraform(
 		r,

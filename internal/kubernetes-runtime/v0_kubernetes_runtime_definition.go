@@ -20,7 +20,7 @@ func v0KubernetesRuntimeDefinitionCreated(
 	r *controller.Reconciler,
 	kubernetesRuntimeDefinition *v0.KubernetesRuntimeDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// if a cluster definition is created by another mechanism and being
 	// registered in the system with Reconciled=true, there's no need to do
 	// anything - return immediately without error
@@ -131,7 +131,7 @@ func v0KubernetesRuntimeDefinitionUpdated(
 	r *controller.Reconciler,
 	kubernetesRuntimeDefinition *v0.KubernetesRuntimeDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -141,7 +141,7 @@ func v0KubernetesRuntimeDefinitionDeleted(
 	r *controller.Reconciler,
 	kubernetesRuntimeDefinition *v0.KubernetesRuntimeDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if kubernetesRuntimeDefinition.DeletionScheduled == nil {
 		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))

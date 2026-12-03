@@ -46,7 +46,7 @@ func v0ObservabilityDashboardDefinitionCreated(
 	r *controller.Reconciler,
 	observabilityDashboardDefinition *v0.ObservabilityDashboardDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// merge grafana helm values
 	grafanaHelmValuesDocument, err := helmworkload.MergeHelmValuesString(
 		grafanaValues,
@@ -95,7 +95,7 @@ func v0ObservabilityDashboardDefinitionUpdated(
 	r *controller.Reconciler,
 	observabilityDashboardDefinition *v0.ObservabilityDashboardDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -105,7 +105,7 @@ func v0ObservabilityDashboardDefinitionDeleted(
 	r *controller.Reconciler,
 	observabilityDashboardDefinition *v0.ObservabilityDashboardDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// read the id the create stored on the dashboard definition
 	if observabilityDashboardDefinition.GrafanaHelmWorkloadDefinitionID == nil {
 		current, err := client.GetObservabilityDashboardDefinitionByID(r.APIClient, r.APIServer, *observabilityDashboardDefinition.ID)

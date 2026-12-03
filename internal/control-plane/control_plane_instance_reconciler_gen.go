@@ -175,21 +175,15 @@ func ControlPlaneInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch controlPlaneInstance.GetVersion() {
 				case "v0":
-					result := v0ControlPlaneInstanceCreated(
+					requeueDelay, err := v0ControlPlaneInstanceCreated(
 						r,
 						controlPlaneInstance.(*api_v0.ControlPlaneInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of control plane instance encountered for create operation")
 				}
@@ -215,7 +209,7 @@ func ControlPlaneInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						controlPlaneInstance,
@@ -246,21 +240,15 @@ func ControlPlaneInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch controlPlaneInstance.GetVersion() {
 				case "v0":
-					result := v0ControlPlaneInstanceUpdated(
+					requeueDelay, err := v0ControlPlaneInstanceUpdated(
 						r,
 						controlPlaneInstance.(*api_v0.ControlPlaneInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of control plane instance encountered for update operation")
 				}
@@ -286,7 +274,7 @@ func ControlPlaneInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						controlPlaneInstance,
@@ -316,21 +304,15 @@ func ControlPlaneInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch controlPlaneInstance.GetVersion() {
 				case "v0":
-					result := v0ControlPlaneInstanceDeleted(
+					requeueDelay, err := v0ControlPlaneInstanceDeleted(
 						r,
 						controlPlaneInstance.(*api_v0.ControlPlaneInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of control plane instance encountered for delete operation")
 				}
@@ -370,7 +352,7 @@ func ControlPlaneInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						controlPlaneInstance,

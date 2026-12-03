@@ -119,7 +119,7 @@ func v0ControlPlaneInstanceCreated(
 	r *controller.Reconciler,
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	log *logr.Logger,
-) (result controller.Result) {
+) (requeueDelay int64, installErr error) {
 	// track the source writers and whether the new API answers
 	var resumeSource func() error
 	apiServing := false
@@ -134,11 +134,11 @@ func v0ControlPlaneInstanceCreated(
 		if resumeErr == nil {
 			return
 		}
-		if result != nil && result.Err() != nil {
-			result = controller.Retry(fmt.Errorf("%w (resuming source writers: %v)", result.Err(), resumeErr))
+		if installErr != nil {
+			requeueDelay, installErr = controller.Retry(fmt.Errorf("%w (resuming source writers: %v)", installErr, resumeErr))
 			return
 		}
-		result = controller.Retry(fmt.Errorf("failed to resume source writers: %w", resumeErr))
+		requeueDelay, installErr = controller.Retry(fmt.Errorf("failed to resume source writers: %w", resumeErr))
 	}()
 
 	var notFirstRun bool
@@ -1640,7 +1640,7 @@ func v0ControlPlaneInstanceUpdated(
 	r *controller.Reconciler,
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// reconcile a managed child, a root, or a child create left without a parent
 	if !appliesControlPlane(controlPlaneInstance) && !unfinishedChild(controlPlaneInstance) {
 		return controller.Complete()
@@ -2214,7 +2214,7 @@ func v0ControlPlaneInstanceDeleted(
 	r *controller.Reconciler,
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get kubernetes runtime instance info
 	kubernetesRuntimeInstance, err := client.GetKubernetesRuntimeInstanceByID(
 		r.APIClient,

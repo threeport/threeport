@@ -16,7 +16,7 @@ func v0GcpGkeKubernetesRuntimeInstanceCreated(
 	r *controller.Reconciler,
 	gcpGkeKubernetesRuntimeInstance *v0.GcpGkeKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"gcpGkeKubernetesRuntimeInstanceID", *gcpGkeKubernetesRuntimeInstance.ID,
 		"gcpGkeKubernetesRuntimeInstanceName", *gcpGkeKubernetesRuntimeInstance.Name,
@@ -32,7 +32,7 @@ func v0GcpGkeKubernetesRuntimeInstanceUpdated(
 	r *controller.Reconciler,
 	gcpGkeKubernetesRuntimeInstance *v0.GcpGkeKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"gcpGkeKubernetesRuntimeInstanceID", *gcpGkeKubernetesRuntimeInstance.ID,
 		"gcpGkeKubernetesRuntimeInstanceName", *gcpGkeKubernetesRuntimeInstance.Name,
@@ -50,7 +50,7 @@ func v0GcpGkeKubernetesRuntimeInstanceDeleted(
 	r *controller.Reconciler,
 	gcpGkeKubernetesRuntimeInstance *v0.GcpGkeKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"gcpGkeKubernetesRuntimeInstanceID", *gcpGkeKubernetesRuntimeInstance.ID,
 		"gcpGkeKubernetesRuntimeInstanceName", *gcpGkeKubernetesRuntimeInstance.Name,

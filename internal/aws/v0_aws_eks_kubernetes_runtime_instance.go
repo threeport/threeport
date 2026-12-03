@@ -16,7 +16,7 @@ func v0AwsEksKubernetesRuntimeInstanceCreated(
 	r *controller.Reconciler,
 	awsEksKubernetesRuntimeInstance *v0.AwsEksKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"awsEksKubernetesRuntimeInstanceID", *awsEksKubernetesRuntimeInstance.ID,
 		"awsEksKubernetesRuntimeInstanceName", *awsEksKubernetesRuntimeInstance.Name,
@@ -33,7 +33,7 @@ func v0AwsEksKubernetesRuntimeInstanceUpdated(
 	r *controller.Reconciler,
 	awsEksKubernetesRuntimeInstance *v0.AwsEksKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"awsEksKubernetesRuntimeInstanceID", *awsEksKubernetesRuntimeInstance.ID,
 		"awsEksKubernetesRuntimeInstanceName", *awsEksKubernetesRuntimeInstance.Name,
@@ -50,7 +50,7 @@ func v0AwsEksKubernetesRuntimeInstanceDeleted(
 	r *controller.Reconciler,
 	awsEksKubernetesRuntimeInstance *v0.AwsEksKubernetesRuntimeInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	reconLog := log.WithValues(
 		"awsEksKubernetesRuntimeInstanceID", *awsEksKubernetesRuntimeInstance.ID,
 		"awsEksKubernetesRuntimeInstanceName", *awsEksKubernetesRuntimeInstance.Name,

@@ -22,7 +22,7 @@ func v0MetricsInstanceCreated(
 	r *controller.Reconciler,
 	metricsInstance *v0.MetricsInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get metrics definition
 	metricsDefinition, err := client.GetMetricsDefinitionByID(
 		r.APIClient,
@@ -84,7 +84,7 @@ func v0MetricsInstanceUpdated(
 	r *controller.Reconciler,
 	metricsInstance *v0.MetricsInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -94,7 +94,7 @@ func v0MetricsInstanceDeleted(
 	r *controller.Reconciler,
 	metricsInstance *v0.MetricsInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// read the id the create stored on the metrics instance
 	if metricsInstance.KubePrometheusStackHelmWorkloadInstanceID == nil {
 		current, err := client.GetMetricsInstanceByID(r.APIClient, r.APIServer, *metricsInstance.ID)

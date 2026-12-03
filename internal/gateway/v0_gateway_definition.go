@@ -19,7 +19,7 @@ func v0GatewayDefinitionCreated(
 	r *controller.Reconciler,
 	gatewayDefinition *v0.GatewayDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// create gateway kubernetes manifests
 	yamlDocument, err := createGatewayDefinitionYamlDocument(r, gatewayDefinition)
 	if err != nil {
@@ -66,7 +66,7 @@ func v0GatewayDefinitionUpdated(
 	r *controller.Reconciler,
 	gatewayDefinition *v0.GatewayDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// create gateway kubernetes manifests
 	yamlDocument, err := createGatewayDefinitionYamlDocument(r, gatewayDefinition)
 	if err != nil {
@@ -138,7 +138,7 @@ func v0GatewayDefinitionDeleted(
 	r *controller.Reconciler,
 	gatewayDefinition *v0.GatewayDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if gatewayDefinition.DeletionScheduled == nil {
 		return controller.Complete()

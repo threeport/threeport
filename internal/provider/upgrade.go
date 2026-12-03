@@ -152,7 +152,7 @@ func (e *UpgradeRefusedError) Error() string {
 // confirmed to its definition's KubernetesVersion, one minor version per
 // step.  Each step runs in the background; the instance update it records
 // starts the next one.
-func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log *logr.Logger) controller.Result {
+func handleUpgrade(p UpgradeLifecycleProvider, snap *ReconciliationSnapshot, log *logr.Logger) (int64, error) {
 	upgrade, err := p.GetUpgrade()
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to get upgrade state: %w", err))
@@ -361,7 +361,7 @@ func upgradedStatus(from, version string) string {
 // launchInfraUpgrade acquires the concurrency semaphore, then launches
 // executeInfraUpgrade in a background goroutine.  It returns a requeue delay
 // for the reconciler.
-func launchInfraUpgrade(config upgradeConfig) controller.Result {
+func launchInfraUpgrade(config upgradeConfig) (int64, error) {
 	sem := currentSemaphore()
 	select {
 	case sem <- struct{}{}:

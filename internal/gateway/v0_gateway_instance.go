@@ -22,7 +22,7 @@ func v0GatewayInstanceCreated(
 	r *controller.Reconciler,
 	gatewayInstance *v0.GatewayInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// initialize threeport object references
 	kubernetesRuntimeInstance, gatewayDefinition, workloadInstance, err := getThreeportObjects(r, gatewayInstance)
 	if err != nil {
@@ -77,7 +77,7 @@ func v0GatewayInstanceUpdated(
 	r *controller.Reconciler,
 	gatewayInstance *v0.GatewayInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// initialize threeport object references
 	kubernetesRuntimeInstance, gatewayDefinition, workloadInstance, err := getThreeportObjects(r, gatewayInstance)
 	if err != nil {
@@ -170,7 +170,7 @@ func v0GatewayInstanceDeleted(
 	r *controller.Reconciler,
 	gatewayInstance *v0.GatewayInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if gatewayInstance.DeletionScheduled == nil {
 		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))

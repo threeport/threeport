@@ -55,7 +55,7 @@ func (s *Spy) Calls() []string {
 
 // record notes a dispatch and returns the outcome SetResult installed.
 // An error retries, a delay requeues, and neither finishes the pass.
-func (s *Spy) record(operation string) controller.Result {
+func (s *Spy) record(operation string) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -91,7 +91,7 @@ func v0ReconcilerTestInstanceCreated(
 	r *controller.Reconciler,
 	reconcilerTestInstance *api.ReconcilerTestInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return activeSpy.record("create")
 }
 
@@ -101,7 +101,7 @@ func v0ReconcilerTestInstanceUpdated(
 	r *controller.Reconciler,
 	reconcilerTestInstance *api.ReconcilerTestInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return activeSpy.record("update")
 }
 
@@ -111,6 +111,6 @@ func v0ReconcilerTestInstanceDeleted(
 	r *controller.Reconciler,
 	reconcilerTestInstance *api.ReconcilerTestInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return activeSpy.record("delete")
 }

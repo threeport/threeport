@@ -190,14 +190,14 @@ func TestAClusterOnItsDefinitionsVersionIsLeftAsItIs(t *testing.T) {
 	infra := newFakeUpgradeInfra("1.36")
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
-	assert.Equal(t, int64(0), result1.Delay())
+	delay1, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
+	assert.Equal(t, int64(0), delay1)
 	assert.Equal(t, 1, fl.callCount("RecordUpgradeStatus"), "the version it runs is recorded")
 	assert.Equal(t, 0, fl.callCount("AckUpgrade"))
 
-	result2 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result2.Err())
+	_, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
 	assert.Equal(t, 1, fl.callCount("RecordUpgradeStatus"), "a write that changes nothing would notify again")
 	assert.Empty(t, infra.upgrades())
 }
@@ -209,9 +209,9 @@ func TestAClusterTheProviderUpgradedIsntDowngraded(t *testing.T) {
 	infra := newFakeUpgradeInfra("1.36")
 	fl := newFakeUpgradeLifecycle(infra, "1.35")
 
-	result := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 	snapshot, err := fl.GetUpgrade()
 	require.NoError(t, err)
 	assert.Equal(t, "1.36", snapshot.RecordedVersion)
@@ -227,9 +227,9 @@ func TestAnOlderClusterIsUpgradedOneMinorVersion(t *testing.T) {
 	infra := newFakeUpgradeInfra("1.35")
 	fl := newFakeUpgradeLifecycle(infra, "1.37")
 
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
-	assert.Equal(t, int64(upgradeRequeueSeconds), result1.Delay())
+	delay1, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
+	assert.Equal(t, int64(upgradeRequeueSeconds), delay1)
 	assert.Equal(t, []string{"upgrading from Kubernetes 1.35 to 1.36"}, fl.acked)
 
 	outcome := fl.waitFinished(t)
@@ -241,15 +241,15 @@ func TestAnOlderClusterIsUpgradedOneMinorVersion(t *testing.T) {
 	assert.Empty(t, fl.recordedWarnings())
 
 	// the instance update the step recorded starts the next one
-	result2 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result2.Err())
-	assert.Equal(t, int64(upgradeRequeueSeconds), result2.Delay())
+	delay2, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
+	assert.Equal(t, int64(upgradeRequeueSeconds), delay2)
 	require.Eventually(t, func() bool { return len(fl.finishedOutcomes()) == 2 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, []string{"1.36", "1.37"}, infra.upgrades())
 
-	result3 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result3.Err())
-	assert.Equal(t, int64(0), result3.Delay())
+	delay3, err3 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err3)
+	assert.Equal(t, int64(0), delay3)
 	assert.Len(t, infra.upgrades(), 2, "done once it runs the definition's version")
 }
 
@@ -261,8 +261,8 @@ func TestAnUpgradeThatWouldReplaceResourcesIsRefused(t *testing.T) {
 	infra.upgradeErr = &UpgradeRefusedError{Steps: []string{"replace aws:eks/nodeGroup:NodeGroup workers"}}
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
+	_, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
 	outcome := fl.waitFinished(t)
 	assert.True(t, outcome.Refused)
 	assert.False(t, outcome.Failed)
@@ -273,9 +273,9 @@ func TestAnUpgradeThatWouldReplaceResourcesIsRefused(t *testing.T) {
 	require.Len(t, fl.recordedWarnings(), 1)
 	assert.Equal(t, event.ReasonUpgradeRefused, fl.recordedWarnings()[0].reason)
 
-	result2 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result2.Err())
-	assert.Equal(t, int64(0), result2.Delay())
+	delay2, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
+	assert.Equal(t, int64(0), delay2)
 	assert.Len(t, infra.upgrades(), 1, "a refused upgrade waits for another version to be asked for")
 }
 
@@ -290,8 +290,8 @@ func TestAFailedUpgradeIsTriedAgainAfterAWait(t *testing.T) {
 	infra.upgradeErr = errors.New("the control plane update failed")
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
+	_, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
 	outcome := fl.waitFinished(t)
 	assert.True(t, outcome.Failed)
 	assert.Equal(t, "failed to upgrade from Kubernetes 1.35 to 1.36: the control plane update failed", outcome.Status)
@@ -299,17 +299,17 @@ func TestAFailedUpgradeIsTriedAgainAfterAWait(t *testing.T) {
 	assert.Equal(t, event.ReasonUpgradeFailed, fl.recordedWarnings()[0].reason)
 
 	clock.Advance(5 * time.Minute)
-	result2 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result2.Err())
-	assert.Equal(t, int64(10*60+1), result2.Delay(), "the rest of the wait")
+	delay2, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
+	assert.Equal(t, int64(10*60+1), delay2, "the rest of the wait")
 	assert.Len(t, infra.upgrades(), 1)
 
 	clock.Advance(10 * time.Minute)
 	infra.versionMu.Lock()
 	infra.upgradeErr = nil
 	infra.versionMu.Unlock()
-	result3 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result3.Err())
+	_, err3 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err3)
 	require.Eventually(t, func() bool { return len(fl.finishedOutcomes()) == 2 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, "upgraded from Kubernetes 1.35 to 1.36", fl.finishedOutcomes()[1].Status)
 }
@@ -321,8 +321,8 @@ func TestAnUpgradeTheClusterDidntTakeFails(t *testing.T) {
 	infra.upgradeIgnored = true
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 
-	result := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result.Err())
+	_, err := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err)
 	outcome := fl.waitFinished(t)
 	assert.True(t, outcome.Failed)
 	assert.Contains(t, outcome.Status, "the cluster still runs Kubernetes 1.35 after the upgrade")
@@ -337,9 +337,9 @@ func TestAClusterThreeportDidntCreateIsntUpgraded(t *testing.T) {
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 	fl.snaps = []*ReconciliationSnapshot{{CreationConfirmed: util.Ptr(time.Now())}}
 
-	result := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 	require.Len(t, fl.finishedOutcomes(), 1)
 	assert.True(t, fl.finishedOutcomes()[0].Refused)
 	assert.Contains(t, fl.finishedOutcomes()[0].Status, "Threeport didn't create this cluster")
@@ -358,15 +358,15 @@ func TestARunningUpgradeIsLeftToFinish(t *testing.T) {
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 	fl.setUpgrade(UpgradeSnapshot{Upgrading: true, Acknowledged: util.Ptr(clock.Now())})
 
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
-	assert.Equal(t, int64(upgradeRequeueSeconds), result1.Delay())
+	delay1, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
+	assert.Equal(t, int64(upgradeRequeueSeconds), delay1)
 	assert.Equal(t, 0, fl.callCount("BuildInfra"))
 
 	// an acknowledgement nobody refreshes is an interrupted upgrade
 	clock.Advance(currentConfig().StaleAckThreshold + time.Second)
-	result2 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result2.Err())
+	_, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
 	fl.waitFinished(t)
 	assert.Equal(t, []string{"1.36"}, infra.upgrades())
 }
@@ -383,15 +383,15 @@ func TestADeleteWaitsForARunningUpgrade(t *testing.T) {
 	}}
 	fl.setUpgrade(UpgradeSnapshot{Upgrading: true, Acknowledged: util.Ptr(time.Now().UTC())})
 
-	result1 := HandleInfraDelete(fl, newTestLogger())
-	require.NoError(t, result1.Err())
-	assert.Equal(t, int64(60), result1.Delay())
+	delay1, err1 := HandleInfraDelete(fl, newTestLogger())
+	require.NoError(t, err1)
+	assert.Equal(t, int64(60), delay1)
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
 
 	// once it is done, the delete goes ahead
 	fl.setUpgrade(UpgradeSnapshot{Acknowledged: util.Ptr(time.Now().UTC())})
-	result2 := HandleInfraDelete(fl, newTestLogger())
-	require.NoError(t, result2.Err())
+	_, err2 := HandleInfraDelete(fl, newTestLogger())
+	require.NoError(t, err2)
 	assert.Equal(t, 1, fl.callCount("AckDeletion"))
 	require.Eventually(t, func() bool { return infra.destroyCallCount() == 1 }, 5*time.Second, 5*time.Millisecond)
 	require.Eventually(t, func() bool { return lifecycleGoroutinesRemaining(0) == 0 }, 5*time.Second, 5*time.Millisecond)
@@ -466,8 +466,8 @@ func TestAnUpgradeThatReachedItsVersionFinishesItsStep(t *testing.T) {
 			fl := newFakeUpgradeLifecycle(infra, "1.36")
 			fl.setUpgrade(snapshot)
 
-			result1 := HandleInfraUpdate(fl, newTestLogger())
-			require.NoError(t, result1.Err())
+			_, err1 := HandleInfraUpdate(fl, newTestLogger())
+			require.NoError(t, err1)
 			assert.Equal(t, []string{"finishing the upgrade to Kubernetes 1.36"}, fl.acked)
 			assert.Equal(t, UpgradeOutcome{Version: "1.36", Status: "upgraded to Kubernetes 1.36"}, fl.waitFinished(t))
 			assert.Equal(t, []string{"1.36"}, infra.upgrades(), "the step again, on the version the cluster runs")
@@ -478,8 +478,8 @@ func TestAnUpgradeThatReachedItsVersionFinishesItsStep(t *testing.T) {
 			assert.False(t, upgrade.Upgrading || upgrade.Failed || upgrade.Refused)
 
 			// and then the cluster is left as it is
-			result2 := HandleInfraUpdate(fl, newTestLogger())
-			require.NoError(t, result2.Err())
+			_, err2 := HandleInfraUpdate(fl, newTestLogger())
+			require.NoError(t, err2)
 			assert.Len(t, infra.upgrades(), 1)
 		})
 	}
@@ -489,8 +489,8 @@ func TestAnUpgradeThatReachedItsVersionFinishesItsStep(t *testing.T) {
 	infra.upgradeErr = errors.New("the coredns add-on update failed")
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 	fl.setUpgrade(UpgradeSnapshot{Failed: true, Acknowledged: stale, RecordedVersion: "1.35"})
-	result := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result.Err())
+	_, err := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err)
 	outcome := fl.waitFinished(t)
 	assert.True(t, outcome.Failed)
 	assert.Equal(t, "failed to upgrade to Kubernetes 1.36: the coredns add-on update failed", outcome.Status)
@@ -511,8 +511,8 @@ func TestARefusedRepairRunsOnceTheRefusalIsCleared(t *testing.T) {
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 	fl.setUpgrade(UpgradeSnapshot{Failed: true, Acknowledged: util.Ptr(clock.Now().Add(-time.Hour)), RecordedVersion: "1.35"})
 
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
+	_, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
 	outcome := fl.waitFinished(t)
 	assert.Equal(t, UpgradeOutcome{
 		Version: "1.36",
@@ -526,9 +526,9 @@ func TestARefusedRepairRunsOnceTheRefusalIsCleared(t *testing.T) {
 	// wait to try it again after
 	for _, advance := range []time.Duration{0, time.Hour} {
 		clock.Advance(advance)
-		result2 := HandleInfraUpdate(fl, newTestLogger())
-		require.NoError(t, result2.Err())
-		assert.Equal(t, int64(0), result2.Delay(), "after %s", advance)
+		delay2, err2 := HandleInfraUpdate(fl, newTestLogger())
+		require.NoError(t, err2)
+		assert.Equal(t, int64(0), delay2, "after %s", advance)
 	}
 	assert.Len(t, infra.upgrades(), 1)
 	assert.Len(t, fl.finishedOutcomes(), 1, "not taken for an upgrade the provider made")
@@ -542,8 +542,8 @@ func TestARefusedRepairRunsOnceTheRefusalIsCleared(t *testing.T) {
 	upgrade.Refused = false
 	fl.setUpgrade(*upgrade)
 
-	result3 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result3.Err())
+	_, err3 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err3)
 	require.Eventually(t, func() bool { return len(fl.finishedOutcomes()) == 2 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, UpgradeOutcome{Version: "1.36", Status: "upgraded to Kubernetes 1.36"}, fl.finishedOutcomes()[1])
 	assert.Equal(t, []string{"1.36", "1.36"}, infra.upgrades())
@@ -559,9 +559,9 @@ func TestAnUpgradeTheProviderFinishedIsRecorded(t *testing.T) {
 	infra := newFakeUpgradeInfra("1.36")
 	fl := newFakeUpgradeLifecycle(infra, "1.36")
 	fl.setUpgrade(UpgradeSnapshot{Refused: true, RecordedVersion: "1.35", Status: "refused to upgrade"})
-	result1 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result1.Err())
-	assert.Equal(t, int64(0), result1.Delay())
+	delay1, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
+	assert.Equal(t, int64(0), delay1)
 	require.Len(t, fl.finishedOutcomes(), 1)
 	assert.Equal(t, UpgradeOutcome{Version: "1.36", Status: "upgraded to Kubernetes 1.36"}, fl.finishedOutcomes()[0])
 	assert.Equal(t, 1, fl.callCount("OnUpgraded"))
@@ -573,8 +573,8 @@ func TestAnUpgradeTheProviderFinishedIsRecorded(t *testing.T) {
 	infra = newFakeUpgradeInfra("1.36")
 	fl = newFakeUpgradeLifecycle(infra, "1.36")
 	fl.setUpgrade(UpgradeSnapshot{Refused: true, RecordedVersion: "1.36", Status: "refused to upgrade to Kubernetes 1.36"})
-	result2 := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, result2.Err())
+	_, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
 	assert.Empty(t, fl.finishedOutcomes())
 	assert.Empty(t, infra.upgrades())
 	upgrade, err = fl.GetUpgrade()
@@ -590,8 +590,8 @@ func TestAnUpgradeTheProviderFinishedIsRecorded(t *testing.T) {
 			infra := newFakeUpgradeInfra("1.37")
 			fl := newFakeUpgradeLifecycle(infra, "1.36")
 			fl.setUpgrade(snapshot)
-			result := HandleInfraUpdate(fl, newTestLogger())
-			require.NoError(t, result.Err())
+			_, err := HandleInfraUpdate(fl, newTestLogger())
+			require.NoError(t, err)
 			require.Len(t, fl.finishedOutcomes(), 1)
 			assert.Equal(t, "1.37", fl.finishedOutcomes()[0].Version)
 			assert.Contains(t, fl.finishedOutcomes()[0].Status, "newer than its definition's 1.36")

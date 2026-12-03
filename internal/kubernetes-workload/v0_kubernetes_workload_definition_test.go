@@ -404,15 +404,15 @@ func newDefinitionUpdateFixture(t *testing.T, yaml *string) *definitionUpdateFix
 // update runs the definition update reconciler against the fixture with the
 // definition's YAML document replaced.
 func (f *definitionUpdateFixture) update(yaml *string) error {
-	result := f.updateRequeued(yaml)
-	if result.Err() == nil && result.Delay() != 0 {
-		return fmt.Errorf("update requeued for %d seconds", result.Delay())
+	delay, err := f.updateRequeued(yaml)
+	if err == nil && delay != 0 {
+		return fmt.Errorf("update requeued for %d seconds", delay)
 	}
-	return result.Err()
+	return err
 }
 
 // updateRequeued runs the update and returns its reconcile result.
-func (f *definitionUpdateFixture) updateRequeued(yaml *string) controller.Result {
+func (f *definitionUpdateFixture) updateRequeued(yaml *string) (int64, error) {
 	f.definition.YAMLDocument = yaml
 	log := logr.Discard()
 	return v0KubernetesWorkloadDefinitionUpdated(f.reconciler, f.definition, &log)
@@ -650,9 +650,9 @@ func TestDefinitionUpdateWaitsForTheInstanceReconciler(t *testing.T) {
 	plainResources := fixture.resources(t, fixture.plain)
 
 	fixture.locked[fixture.plain] = true
-	result := fixture.updateRequeued(updated)
-	require.NoError(t, result.Err(), "waiting is no failure")
-	assert.NotZero(t, result.Delay(), "the update is tried again")
+	delay, err := fixture.updateRequeued(updated)
+	require.NoError(t, err, "waiting is no failure")
+	assert.NotZero(t, delay, "the update is tried again")
 
 	assert.Equal(t, plainResources, fixture.resources(t, fixture.plain), "nothing written for the locked instance")
 	assert.Empty(t, fixture.writesFor(t, fixture.plain))
@@ -690,9 +690,9 @@ func TestDefinitionUpdateWaitsForAResourceToBeDeletedBeforeDeclaringItAgain(t *t
 		// a second resource instance for the same object would be applied
 		// and deleted in one pass, in whichever order they are listed
 		fixture.api.instances[fixture.plain].Reconciled = util.Ptr(true)
-		result := fixture.updateRequeued(withService)
-		require.NoError(t, result.Err())
-		assert.NotZero(t, result.Delay())
+		delay, err := fixture.updateRequeued(withService)
+		require.NoError(t, err)
+		assert.NotZero(t, delay)
 		assert.Equal(t, 1, countServices(), "no second resource instance for the Service")
 		assert.False(t, *fixture.api.instances[fixture.plain].Reconciled, "the instance is marked so the deletion goes ahead")
 	})
@@ -703,9 +703,9 @@ func TestDefinitionUpdateWaitsForAResourceToBeDeletedBeforeDeclaringItAgain(t *t
 	t.Run("while a finalizer holds the deleted object in the cluster", func(t *testing.T) {
 		// the replacement would be applied to the object being deleted, and go with it
 		fixture.terminating["/Service/web"] = true
-		result := fixture.updateRequeued(withService)
-		require.NoError(t, result.Err())
-		assert.NotZero(t, result.Delay())
+		delay, err := fixture.updateRequeued(withService)
+		require.NoError(t, err)
+		assert.NotZero(t, delay)
 		assert.Equal(t, 0, countServices())
 	})
 

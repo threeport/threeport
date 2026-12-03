@@ -389,11 +389,11 @@ func TestMachineWorkloadInstanceCreated_HappyPath(t *testing.T) {
 	log := logr.Discard()
 
 	// drive the Created reconciler with a script that exits zero
-	result := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
+	delay, err := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
 
 	// success path returns (0, nil): no requeue and no error
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 
 	// status persists as Healthy so consumers see the current state
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusHealthy)}, f.patchedStatuses())
@@ -419,9 +419,9 @@ func TestMachineWorkloadInstanceCreated_RuntimeNotReconciled(t *testing.T) {
 	f.mri.Reconciled = util.Ptr(false)
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(30), result.Delay(), "should requeue after 30s while runtime is unreconciled")
+	delay, err := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
+	require.NoError(t, err)
+	assert.Equal(t, int64(30), delay, "should requeue after 30s while runtime is unreconciled")
 	assert.Empty(t, f.patchedStatuses(), "should not have PATCHed any status")
 	assert.Empty(t, f.recorder.GetReasons(), "should not have recorded any events")
 }
@@ -435,11 +435,10 @@ func TestMachineWorkloadInstanceCreated_ScriptFails(t *testing.T) {
 	log := logr.Discard()
 
 	// drive the Created reconciler with a script that exits non-zero
-	result := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
+	_, err := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
 
 	// reconciler surfaces the failure for retry
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 
 	// status persists as Unhealthy so consumers see the last-known state
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusUnhealthy)}, f.patchedStatuses())
@@ -453,7 +452,7 @@ func TestMachineWorkloadInstanceCreated_ScriptFails(t *testing.T) {
 	// error carries the specific-reason event the wrapper will substitute
 	// for the generic FailedCreate row
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
+	require.ErrorAs(t, err, &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "ScriptFailed", *errWithEvent.Event.Reason)
 
@@ -479,9 +478,9 @@ func TestMachineWorkloadInstanceCreated_GetDefinitionFails(t *testing.T) {
 	f.mwi.MachineWorkloadDefinitionID = util.Ptr(uint(999))
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
-	require.Error(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
+	require.Error(t, err)
+	assert.Equal(t, int64(0), delay)
 	assert.Empty(t, f.patchedStatuses())
 	assert.Empty(t, f.recorder.GetReasons())
 }
@@ -496,11 +495,11 @@ func TestMachineWorkloadInstanceUpdated_HappyPath(t *testing.T) {
 	log := logr.Discard()
 
 	// drive the Updated reconciler with a script that exits zero
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	delay, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
 
 	// success path returns (0, nil): no requeue and no error
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 
 	// status persists as Healthy so consumers see the current state
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusHealthy)}, f.patchedStatuses())
@@ -528,11 +527,10 @@ func TestMachineWorkloadInstanceUpdated_ScriptFails(t *testing.T) {
 	log := logr.Discard()
 
 	// drive the Updated reconciler with a script that exits non-zero
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
 
 	// reconciler surfaces the failure for retry
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 
 	// status persists as Unhealthy so consumers see the last-known state
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusUnhealthy)}, f.patchedStatuses())
@@ -546,7 +544,7 @@ func TestMachineWorkloadInstanceUpdated_ScriptFails(t *testing.T) {
 	// error carries the specific-reason event the wrapper will substitute
 	// for the generic FailedUpdate row
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
+	require.ErrorAs(t, err, &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "ScriptFailed", *errWithEvent.Event.Reason)
 
@@ -563,9 +561,9 @@ func TestMachineWorkloadInstanceUpdated_NoUpdateScript(t *testing.T) {
 	f.mwd.UpdateScript = nil
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 	assert.Empty(t, f.patchedStatuses())
 	assert.Empty(t, f.recorder.GetReasons())
 }
@@ -580,11 +578,11 @@ func TestMachineWorkloadInstanceDeleted_HappyPath(t *testing.T) {
 	log := logr.Discard()
 
 	// drive the Deleted reconciler with a script that exits zero
-	result := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	delay, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
 
 	// success path returns (0, nil): no requeue and no error
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 
 	// Deleted does not PATCH the MWI; the generated reconciler removes
 	// the row
@@ -605,16 +603,15 @@ func TestMachineWorkloadInstanceDeleted_ScriptFails(t *testing.T) {
 	log := logr.Discard()
 
 	// drive the Deleted reconciler with a script that exits non-zero
-	result := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	_, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
 
 	// reconciler surfaces the failure for retry
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	require.Error(t, err)
 
 	// error carries the specific-reason event the wrapper will substitute
 	// for the generic FailedDelete row
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, result.Err(), &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
+	require.ErrorAs(t, err, &errWithEvent, "reconciler should return *tp_errors.ErrWithEvent so the wrapper can substitute the specific reason")
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "ScriptFailed", *errWithEvent.Event.Reason)
 
@@ -636,10 +633,10 @@ func TestMachineWorkloadInstanceDeleted_ScriptFailsPastGracePeriod(t *testing.T)
 	f.mwi.DeletionScheduled = util.Ptr(time.Now().Add(-2 * unreachableDeleteGracePeriod))
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	delay, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
 	// past the grace period the failing delete confirms rather than requeues
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 	// the script ran and failed before the grace cap fired, so both reasons land
 	assert.Equal(t, []string{"ScriptFailed", "DeleteScriptFailedGraceExceeded"}, f.recorder.GetReasons())
 }
@@ -686,9 +683,8 @@ func TestMachineWorkloadInstanceDeleted_AuthFailPastGracePeriod(t *testing.T) {
 	f.mwi.DeletionScheduled = util.Ptr(time.Now().Add(-2 * unreachableDeleteGracePeriod))
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
-	require.Error(t, result.Err())
-	assert.Equal(t, controller.KindRetry, result.Kind())
+	_, err = v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	require.Error(t, err)
 	assert.NotContains(t, f.recorder.GetReasons(), "DeleteScriptSkipped")
 }
 
@@ -701,9 +697,9 @@ func TestMachineWorkloadInstanceDeleted_EventRecordFailsPastGrace(t *testing.T) 
 	f.mwi.DeletionScheduled = util.Ptr(time.Now().Add(-2 * unreachableDeleteGracePeriod))
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 }
 
 // patchedDigests returns the UpdateScriptDigest sent in every PATCH body
@@ -731,8 +727,8 @@ func TestMachineWorkloadInstanceUpdated_RecordsWhatItRanWith(t *testing.T) {
 	f := newFixture(t, machinetest.SSHOpts{ExitCode: 0})
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.NoError(t, err)
 
 	digests := f.patchedDigests()
 	require.Len(t, digests, 1)
@@ -750,9 +746,9 @@ func TestMachineWorkloadInstanceUpdated_SameInputsDoNotRerun(t *testing.T) {
 	// the instance carries the digest of the inputs it last ran with
 	f.mwi.UpdateScriptDigest = util.Ptr(f.digest())
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
-	assert.Equal(t, int64(0), result.Delay())
+	delay, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.NoError(t, err)
+	assert.Equal(t, int64(0), delay)
 
 	// nothing was written, because nothing was run
 	assert.Empty(t, f.patchedStatuses(), "an unchanged instance should not be patched")
@@ -766,8 +762,8 @@ func TestMachineWorkloadInstanceUpdated_ChangedEnvReruns(t *testing.T) {
 	f.mwi.UpdateScriptDigest = util.Ptr(f.digest())
 	f.mwi.Env = f.encryptedEnv("MODE=maintenance")
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusHealthy)}, f.patchedStatuses())
 }
@@ -780,8 +776,8 @@ func TestMachineWorkloadInstanceUpdated_ChangedScriptReruns(t *testing.T) {
 	f.mwi.UpdateScriptDigest = util.Ptr(f.digest())
 	f.mwd.UpdateScript = util.Ptr("echo something else")
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.NoError(t, err)
 
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusHealthy)}, f.patchedStatuses())
 }
@@ -792,8 +788,8 @@ func TestMachineWorkloadInstanceUpdated_FailedRunRecordsNothing(t *testing.T) {
 	f := newFixture(t, machinetest.SSHOpts{ExitCode: 1})
 	log := logr.Discard()
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.Error(t, result.Err())
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.Error(t, err)
 
 	digests := f.patchedDigests()
 	require.Len(t, digests, 1)
@@ -905,8 +901,8 @@ func TestMachineWorkloadInstanceUpdated_MovedRuntimeReruns(t *testing.T) {
 	)
 	f.mwi.MachineRuntimeInstanceID = util.Ptr(movedTo)
 
-	result := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
-	require.NoError(t, result.Err())
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	require.NoError(t, err)
 
 	// the script ran on the machine it moved to
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusHealthy)}, f.patchedStatuses())

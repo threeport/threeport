@@ -175,21 +175,15 @@ func ObservabilityDashboardInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch observabilityDashboardInstance.GetVersion() {
 				case "v0":
-					result := v0ObservabilityDashboardInstanceCreated(
+					requeueDelay, err := v0ObservabilityDashboardInstanceCreated(
 						r,
 						observabilityDashboardInstance.(*api_v0.ObservabilityDashboardInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of observability dashboard instance encountered for create operation")
 				}
@@ -215,7 +209,7 @@ func ObservabilityDashboardInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						observabilityDashboardInstance,
@@ -246,21 +240,15 @@ func ObservabilityDashboardInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch observabilityDashboardInstance.GetVersion() {
 				case "v0":
-					result := v0ObservabilityDashboardInstanceUpdated(
+					requeueDelay, err := v0ObservabilityDashboardInstanceUpdated(
 						r,
 						observabilityDashboardInstance.(*api_v0.ObservabilityDashboardInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of observability dashboard instance encountered for update operation")
 				}
@@ -286,7 +274,7 @@ func ObservabilityDashboardInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						observabilityDashboardInstance,
@@ -316,21 +304,15 @@ func ObservabilityDashboardInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch observabilityDashboardInstance.GetVersion() {
 				case "v0":
-					result := v0ObservabilityDashboardInstanceDeleted(
+					requeueDelay, err := v0ObservabilityDashboardInstanceDeleted(
 						r,
 						observabilityDashboardInstance.(*api_v0.ObservabilityDashboardInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of observability dashboard instance encountered for delete operation")
 				}
@@ -370,7 +352,7 @@ func ObservabilityDashboardInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						observabilityDashboardInstance,

@@ -22,7 +22,7 @@ func v0ObservabilityDashboardInstanceCreated(
 	r *controller.Reconciler,
 	observabilityDashboardInstance *v0.ObservabilityDashboardInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get observability dashboard definition
 	observabilityDashboardDefinition, err := client.GetObservabilityDashboardDefinitionByID(
 		r.APIClient,
@@ -84,7 +84,7 @@ func v0ObservabilityDashboardInstanceUpdated(
 	r *controller.Reconciler,
 	observabilityDashboardInstance *v0.ObservabilityDashboardInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -94,7 +94,7 @@ func v0ObservabilityDashboardInstanceDeleted(
 	r *controller.Reconciler,
 	observabilityDashboardInstance *v0.ObservabilityDashboardInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// read the id the create stored on the dashboard
 	if observabilityDashboardInstance.GrafanaHelmWorkloadInstanceID == nil {
 		current, err := client.GetObservabilityDashboardInstanceByID(r.APIClient, r.APIServer, *observabilityDashboardInstance.ID)

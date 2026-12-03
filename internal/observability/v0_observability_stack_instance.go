@@ -35,7 +35,7 @@ func v0ObservabilityStackInstanceCreated(
 	r *controller.Reconciler,
 	observabilityStackInstance *v0.ObservabilityStackInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get observability stack definition
 	observabilityStackDefinition, err := client.GetObservabilityStackDefinitionByID(
 		r.APIClient,
@@ -86,7 +86,7 @@ func v0ObservabilityStackInstanceUpdated(
 	r *controller.Reconciler,
 	observabilityStackInstance *v0.ObservabilityStackInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -96,7 +96,7 @@ func v0ObservabilityStackInstanceDeleted(
 	r *controller.Reconciler,
 	observabilityStackInstance *v0.ObservabilityStackInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// create observability stack instance config
 	c := &ObservabilityStackInstanceConfig{
 		r:                            r,

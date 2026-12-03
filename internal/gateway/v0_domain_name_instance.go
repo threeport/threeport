@@ -20,7 +20,7 @@ func v0DomainNameInstanceCreated(
 	r *controller.Reconciler,
 	domainNameInstance *v0.DomainNameInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// validate threeport state
 	err := validateThreeportStateExternalDns(r, domainNameInstance, log)
 	if err != nil {
@@ -36,7 +36,7 @@ func v0DomainNameInstanceUpdated(
 	r *controller.Reconciler,
 	domainNameInstance *v0.DomainNameInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// validate threeport state
 	err := validateThreeportStateExternalDns(r, domainNameInstance, log)
 	if err != nil {
@@ -52,7 +52,7 @@ func v0DomainNameInstanceDeleted(
 	r *controller.Reconciler,
 	domainNameInstance *v0.DomainNameInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 

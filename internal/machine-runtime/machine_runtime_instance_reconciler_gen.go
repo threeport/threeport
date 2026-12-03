@@ -175,21 +175,15 @@ func MachineRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch machineRuntimeInstance.GetVersion() {
 				case "v0":
-					result := v0MachineRuntimeInstanceCreated(
+					requeueDelay, err := v0MachineRuntimeInstanceCreated(
 						r,
 						machineRuntimeInstance.(*api_v0.MachineRuntimeInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of machine runtime instance encountered for create operation")
 				}
@@ -215,7 +209,7 @@ func MachineRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						machineRuntimeInstance,
@@ -246,21 +240,15 @@ func MachineRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch machineRuntimeInstance.GetVersion() {
 				case "v0":
-					result := v0MachineRuntimeInstanceUpdated(
+					requeueDelay, err := v0MachineRuntimeInstanceUpdated(
 						r,
 						machineRuntimeInstance.(*api_v0.MachineRuntimeInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of machine runtime instance encountered for update operation")
 				}
@@ -286,7 +274,7 @@ func MachineRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						machineRuntimeInstance,
@@ -316,21 +304,15 @@ func MachineRuntimeInstanceReconciler(r *controller.Reconciler) {
 				}
 				var operationErr error
 				var customRequeueDelay int64
-				var handlerRequeue bool
 				switch machineRuntimeInstance.GetVersion() {
 				case "v0":
-					result := v0MachineRuntimeInstanceDeleted(
+					requeueDelay, err := v0MachineRuntimeInstanceDeleted(
 						r,
 						machineRuntimeInstance.(*api_v0.MachineRuntimeInstance),
 						&log,
 					)
-					switch result.Kind() {
-					case controller.KindRetry:
-						operationErr = result.Err()
-					case controller.KindRequeue:
-						handlerRequeue = true
-						customRequeueDelay = result.Delay()
-					}
+					customRequeueDelay = requeueDelay
+					operationErr = err
 				default:
 					operationErr = errors.New("unrecognized version of machine runtime instance encountered for delete operation")
 				}
@@ -370,7 +352,7 @@ func MachineRuntimeInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				if handlerRequeue {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						machineRuntimeInstance,

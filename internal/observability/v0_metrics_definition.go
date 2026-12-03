@@ -37,7 +37,7 @@ func v0MetricsDefinitionCreated(
 	r *controller.Reconciler,
 	metricsDefinition *v0.MetricsDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// merge kube-prometheus-stack helm values if they are provided
 	kubePrometheusStackHelmWorkloadDefinitionValues, err := helmworkload.MergeHelmValuesString(
 		kubePrometheusStackValues,
@@ -86,7 +86,7 @@ func v0MetricsDefinitionUpdated(
 	r *controller.Reconciler,
 	metricsDefinition *v0.MetricsDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -96,7 +96,7 @@ func v0MetricsDefinitionDeleted(
 	r *controller.Reconciler,
 	metricsDefinition *v0.MetricsDefinition,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// read the id the create stored on the metrics definition
 	if metricsDefinition.KubePrometheusStackHelmWorkloadDefinitionID == nil {
 		current, err := client.GetMetricsDefinitionByID(r.APIClient, r.APIServer, *metricsDefinition.ID)

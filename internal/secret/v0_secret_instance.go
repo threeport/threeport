@@ -19,7 +19,7 @@ func v0SecretInstanceCreated(
 	r *controller.Reconciler,
 	secretInstance *v0.SecretInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// configure secret instance config
 	c := &SecretInstanceConfig{
 		r:              r,
@@ -51,7 +51,7 @@ func v0SecretInstanceUpdated(
 	r *controller.Reconciler,
 	secretInstance *v0.SecretInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	return controller.Complete()
 }
 
@@ -61,7 +61,7 @@ func v0SecretInstanceDeleted(
 	r *controller.Reconciler,
 	secretInstance *v0.SecretInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if secretInstance.DeletionScheduled == nil {
 		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))

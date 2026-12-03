@@ -31,7 +31,7 @@ func v0KubernetesWorkloadInstanceCreated(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 
 	// ensure kubernetes workload definition is reconciled before working on an instance
 	// for it
@@ -253,7 +253,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get kubernetes runtime instance info
 	kubernetesRuntimeInstance, err := client.GetKubernetesRuntimeInstanceByID(
 		r.APIClient,
@@ -417,7 +417,7 @@ func v0KubernetesWorkloadInstanceDeleted(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if k8sWorkloadInstance.DeletionScheduled == nil {
 		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))

@@ -52,7 +52,7 @@ func v0MachineWorkloadInstanceCreated(
 	r *controller.Reconciler,
 	machineWorkloadInstance *v0.MachineWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get related machine workload definition
 	mwd, err := client.GetMachineWorkloadDefinitionByID(
 		r.APIClient,
@@ -107,7 +107,7 @@ func v0MachineWorkloadInstanceUpdated(
 	r *controller.Reconciler,
 	machineWorkloadInstance *v0.MachineWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get related machine workload definition
 	mwd, err := client.GetMachineWorkloadDefinitionByID(
 		r.APIClient,
@@ -201,7 +201,7 @@ func v0MachineWorkloadInstanceDeleted(
 	r *controller.Reconciler,
 	machineWorkloadInstance *v0.MachineWorkloadInstance,
 	log *logr.Logger,
-) controller.Result {
+) (int64, error) {
 	// get related machine workload definition
 	mwd, err := client.GetMachineWorkloadDefinitionByID(
 		r.APIClient,
