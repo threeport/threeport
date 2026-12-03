@@ -2111,7 +2111,14 @@ func restoreInstalledDatabase(
 	}
 }
 
-// grantInstalledDatabaseBackup gives the database account access to the runtime backup bucket, and leaves any other runtime unchanged.
+// grantInstalledDatabaseBackup gives the database account of a control plane
+// restored from a backup access to the runtime backup bucket, and leaves a
+// fresh install and any other runtime unchanged.
+//
+// Only a restore uses the bucket: it sets GcpBackupBucket, which the backup
+// schedule and the restored database check depend on.  A fresh install has no
+// schedule, and on a development-tier GKE runtime there is no bucket to grant
+// access to, since tptctl up only provisions one for production.
 func grantInstalledDatabaseBackup(
 	r *controller.Reconciler,
 	cpi *threeport.ControlPlaneInstaller,
@@ -2119,6 +2126,11 @@ func grantInstalledDatabaseBackup(
 	runtimeInstance *v0.KubernetesRuntimeInstance,
 	runtimeDefinition *v0.KubernetesRuntimeDefinition,
 ) error {
+	// a fresh install doesn't back up to the bucket
+	if cpi == nil || cpi.Opts.FromNamespace == "" {
+		return nil
+	}
+
 	// grant the database account for this provider
 	providerName := ""
 	if runtimeDefinition != nil {
