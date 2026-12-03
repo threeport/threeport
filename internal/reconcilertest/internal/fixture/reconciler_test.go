@@ -639,9 +639,8 @@ func TestFailingOperationKeepsRetrying(t *testing.T) {
 	}
 }
 
-// TestStaleNotificationIsRetriedAfterItsFirstFailure covers a notification
-// that sat in the queue for longer than an hour. The reconciler requeues
-// the first failure.
+// TestStaleNotificationIsRetriedAfterItsFirstFailure covers a notification that sat in the queue for longer than an hour.
+// The reconciler requeues the first failure.
 func TestStaleNotificationIsRetriedAfterItsFirstFailure(t *testing.T) {
 	h := newHarness(t)
 	h.spy.SetResult("update", Result{Err: fmt.Errorf("update handler failed")})
@@ -657,8 +656,8 @@ func TestStaleNotificationIsRetriedAfterItsFirstFailure(t *testing.T) {
 		time.Second, 50*time.Millisecond, "the reconciler must requeue the first failure")
 }
 
-// TestSuccessAcknowledgesAndALaterFailureRequeues covers a successful pass
-// acknowledging its message. A later failure requeues the new message.
+// TestSuccessAcknowledgesAndALaterFailureRequeues covers a successful pass acknowledging its message.
+// A later failure requeues the new message.
 func TestSuccessAcknowledgesAndALaterFailureRequeues(t *testing.T) {
 	h := newHarness(t)
 
@@ -677,8 +676,8 @@ func TestSuccessAcknowledgesAndALaterFailureRequeues(t *testing.T) {
 		time.Second, 50*time.Millisecond, "the reconciler must requeue the new failure")
 }
 
-// TestFailingOperationIsRequeued covers a failing reconcile. The reconciler
-// delivers the message again.
+// TestFailingOperationIsRequeued covers a failing reconcile.
+// The reconciler delivers the message again.
 func TestFailingOperationIsRequeued(t *testing.T) {
 	h := newHarness(t)
 	h.spy.SetResult("update", Result{Err: fmt.Errorf("update handler failed")})
@@ -686,6 +685,7 @@ func TestFailingOperationIsRequeued(t *testing.T) {
 	// publish a failing update
 	h.publish(notifications.NotificationOperationUpdated)
 
+	// check the reconciler delivers the message again
 	require.Eventually(t, func() bool { return len(h.spy.Calls()) >= 2 }, 10*time.Second, 100*time.Millisecond,
 		"the reconciler must deliver the failing message again")
 }

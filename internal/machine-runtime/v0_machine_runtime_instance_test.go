@@ -445,7 +445,7 @@ func TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey(t *test
 }
 
 // TestMachineRuntimeInstanceCreated_HostKeyPatchFails covers a host-key PATCH that returns an error.
-// The wrapper requeues any error from this pass.
+// The handler returns that error and asks for no extra wait.
 func TestMachineRuntimeInstanceCreated_HostKeyPatchFails(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
@@ -475,7 +475,7 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchFails(t *testing.T) {
 }
 
 // TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500 covers an HTTP 500 from the host-key PATCH.
-// The wrapper requeues that error.
+// The handler returns that error and asks for no extra wait.
 func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
