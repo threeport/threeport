@@ -652,29 +652,37 @@ func failUntilGivingUp(t *testing.T, h *harness, operation notifications.Notific
 		10*time.Second, 50*time.Millisecond, "the notification must be acknowledged, not requeued")
 }
 
-// TestFailingOperationGivesUpAfterRetryBound covers an operation that has been
-// failing for longer than the retry bound being dropped rather than requeued.
-// Without the bound a failure that cannot resolve itself - a permission that is
-// never granted - is redelivered for as long as the object exists.
-func TestFailingOperationGivesUpAfterRetryBound(t *testing.T) {
+// TestFailingOperationKeepsRetryingPastTheOldBound covers a reconcile that
+// keeps failing for longer than an hour. The reconciler delivers the message
+// again and leaves it unacknowledged.
+func TestFailingOperationKeepsRetryingPastTheOldBound(t *testing.T) {
 	for _, op := range []struct {
-		name         string
-		operation    notifications.NotificationOperation
-		handler      string
-		failedReason string
+		name      string
+		operation notifications.NotificationOperation
+		handler   string
 	}{
-		{"create", notifications.NotificationOperationCreated, "create", event.ReasonCreateFailed},
-		{"update", notifications.NotificationOperationUpdated, "update", event.ReasonUpdateFailed},
-		{"delete", notifications.NotificationOperationDeleted, "delete", event.ReasonDeleteFailed},
+		{"create", notifications.NotificationOperationCreated, "create"},
+		{"update", notifications.NotificationOperationUpdated, "update"},
+		{"delete", notifications.NotificationOperationDeleted, "delete"},
 	} {
 		t.Run(op.name, func(t *testing.T) {
 			h := newHarness(t)
 			h.spy.SetResult(op.handler, Result{Err: fmt.Errorf("%s handler failed", op.handler)})
 
-			failUntilGivingUp(t, h, op.operation)
+			// publish a failing operation and wait for the first attempt
+			h.publish(op.operation)
+			require.Len(t, h.spy.Calls(), 1)
 
-			assert.False(t, h.locked(instanceReconciler), "giving up must release the lock")
-			assertGaveUp(t, h, op.failedReason)
+			// advance the failure clock past one hour
+			h.advanceClock(controller.DefaultMaxReconcileDuration + time.Minute)
+
+			// wait until the reconciler has run the operation three times
+			require.Eventually(t, func() bool { return len(h.spy.Calls()) >= 3 },
+				15*time.Second, 100*time.Millisecond,
+				"the reconciler must deliver the failing message again")
+			assert.NotEqual(t, 0, h.outstanding(instanceReconciler),
+				"the reconciler must leave the failing message unacknowledged")
+			assert.Empty(t, gaveUpEvents(h))
 		})
 	}
 }
