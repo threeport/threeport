@@ -52,6 +52,54 @@ func (k *KubernetesWorkloadDefinition) AfterDelete(tx *gorm.DB) error {
 	return ProcessCoreTaggedFieldsAfterDelete(tx, k)
 }
 
+// BeforeCreate is the GORM before-create hook for KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) BeforeCreate(tx *gorm.DB) error {
+	if err := k.beforeCreate(tx); err != nil {
+		return err
+	}
+	return ProcessCoreTaggedFieldsBeforeCreate(tx, k)
+}
+
+// BeforeUpdate is the GORM before-update hook for KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) BeforeUpdate(tx *gorm.DB) error {
+	if err := k.beforeUpdate(tx); err != nil {
+		return err
+	}
+	return ProcessCoreTaggedFieldsBeforeUpdate(tx, k)
+}
+
+// BeforeDelete is the GORM before-delete hook for KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) BeforeDelete(tx *gorm.DB) error {
+	if err := k.beforeDelete(tx); err != nil {
+		return err
+	}
+	return ProcessCoreTaggedFieldsBeforeDelete(tx, k)
+}
+
+// AfterCreate is the GORM after-create hook for KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) AfterCreate(tx *gorm.DB) error {
+	if err := k.afterCreate(tx); err != nil {
+		return err
+	}
+	return ProcessCoreTaggedFieldsAfterCreate(tx, k)
+}
+
+// AfterUpdate is the GORM after-update hook for KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) AfterUpdate(tx *gorm.DB) error {
+	if err := k.afterUpdate(tx); err != nil {
+		return err
+	}
+	return ProcessCoreTaggedFieldsAfterUpdate(tx, k)
+}
+
+// AfterDelete is the GORM after-delete hook for KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) AfterDelete(tx *gorm.DB) error {
+	if err := k.afterDelete(tx); err != nil {
+		return err
+	}
+	return ProcessCoreTaggedFieldsAfterDelete(tx, k)
+}
+
 // BeforeCreate is the GORM before-create hook for KubernetesWorkloadInstance.
 func (k *KubernetesWorkloadInstance) BeforeCreate(tx *gorm.DB) error {
 	if err := k.beforeCreate(tx); err != nil {

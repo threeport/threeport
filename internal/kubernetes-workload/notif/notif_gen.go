@@ -14,6 +14,11 @@ const (
 	KubernetesWorkloadInstanceCreateSubject = "kubernetesWorkloadInstance.create"
 	KubernetesWorkloadInstanceUpdateSubject = "kubernetesWorkloadInstance.update"
 	KubernetesWorkloadInstanceDeleteSubject = "kubernetesWorkloadInstance.delete"
+
+	KubernetesWorkloadDiffSubject       = "kubernetesWorkloadDiff.*"
+	KubernetesWorkloadDiffCreateSubject = "kubernetesWorkloadDiff.create"
+	KubernetesWorkloadDiffUpdateSubject = "kubernetesWorkloadDiff.update"
+	KubernetesWorkloadDiffDeleteSubject = "kubernetesWorkloadDiff.delete"
 )
 
 // GetKubernetesWorkloadDefinitionSubjects returns the NATS subjects
@@ -36,6 +41,16 @@ func GetKubernetesWorkloadInstanceSubjects() []string {
 	}
 }
 
+// GetKubernetesWorkloadDiffSubjects returns the NATS subjects
+// for kubernetes workload diffs.
+func GetKubernetesWorkloadDiffSubjects() []string {
+	return []string{
+		KubernetesWorkloadDiffCreateSubject,
+		KubernetesWorkloadDiffUpdateSubject,
+		KubernetesWorkloadDiffDeleteSubject,
+	}
+}
+
 // GetKubernetesWorkloadSubjects returns the NATS subjects
 // for all kubernetes workload objects.
 func GetKubernetesWorkloadSubjects() []string {
@@ -43,6 +58,7 @@ func GetKubernetesWorkloadSubjects() []string {
 
 	kubernetesWorkloadSubjects = append(kubernetesWorkloadSubjects, GetKubernetesWorkloadDefinitionSubjects()...)
 	kubernetesWorkloadSubjects = append(kubernetesWorkloadSubjects, GetKubernetesWorkloadInstanceSubjects()...)
+	kubernetesWorkloadSubjects = append(kubernetesWorkloadSubjects, GetKubernetesWorkloadDiffSubjects()...)
 
 	return kubernetesWorkloadSubjects
 }

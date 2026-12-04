@@ -24,6 +24,7 @@ func AddVersions() {
 	AddKubernetesRuntimeDefinitionVersions()
 	AddKubernetesRuntimeInstanceVersions()
 	AddKubernetesWorkloadDefinitionVersions()
+	AddKubernetesWorkloadDiffVersions()
 	AddKubernetesWorkloadInstanceVersions()
 	AddKubernetesWorkloadResourceDefinitionVersions()
 	AddKubernetesWorkloadResourceInstanceVersions()

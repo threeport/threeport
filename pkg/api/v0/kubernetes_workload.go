@@ -97,3 +97,28 @@ type KubernetesWorkloadResourceInstance struct {
 	// Whether another controller has scheduled this resource for deletion
 	ScheduledForDeletion *time.Time `validate:"optional"`
 }
+
+// KubernetesWorkloadDiff is a comparison of proposed workload objects to the
+// objects currently in a kubernetes runtime. An empty Diff changes nothing.
+type KubernetesWorkloadDiff struct {
+	Common         `swaggerignore:"true" mapstructure:",squash"`
+	Reconciliation `mapstructure:",squash"`
+
+	// The kubernetes runtime whose live objects are read.
+	KubernetesRuntimeInstanceID *uint `validate:"required" gorm:"not null" relationship:"requires"`
+
+	// The kubernetes workload instance the proposed objects belong to.
+	KubernetesWorkloadInstanceID *uint `validate:"optional" relationship:"requires"`
+
+	// The proposed workload manifests.
+	YAMLDocument *string `validate:"optional"`
+
+	// The version the live objects were deployed from.
+	CurrentVersion *string `validate:"optional"`
+
+	// The version the proposed manifests were rendered from.
+	NewVersion *string `validate:"optional"`
+
+	// The comparison of the proposed objects to the live objects.
+	Diff *string `validate:"optional"`
+}

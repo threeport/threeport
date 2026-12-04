@@ -222,3 +222,37 @@ func (w *KubernetesWorkloadResourceInstance) afterUpdate(tx *gorm.DB) error {
 func (w *KubernetesWorkloadResourceInstance) afterDelete(tx *gorm.DB) error {
 	return nil
 }
+
+// beforeCreate runs before the KubernetesWorkloadDiff is created.
+func (w *KubernetesWorkloadDiff) beforeCreate(tx *gorm.DB) error {
+	// reject a diff that names neither a document nor an instance
+	if w.YAMLDocument == nil && w.KubernetesWorkloadInstanceID == nil {
+		return util.NewBadRequestError("YAMLDocument or KubernetesWorkloadInstanceID must be set")
+	}
+	return nil
+}
+
+// beforeUpdate runs before the KubernetesWorkloadDiff is updated.
+func (w *KubernetesWorkloadDiff) beforeUpdate(tx *gorm.DB) error {
+	return nil
+}
+
+// beforeDelete runs before the KubernetesWorkloadDiff is deleted.
+func (w *KubernetesWorkloadDiff) beforeDelete(tx *gorm.DB) error {
+	return nil
+}
+
+// afterCreate runs after the KubernetesWorkloadDiff is created.
+func (w *KubernetesWorkloadDiff) afterCreate(tx *gorm.DB) error {
+	return nil
+}
+
+// afterUpdate runs after the KubernetesWorkloadDiff is updated.
+func (w *KubernetesWorkloadDiff) afterUpdate(tx *gorm.DB) error {
+	return nil
+}
+
+// afterDelete runs after the KubernetesWorkloadDiff is deleted.
+func (w *KubernetesWorkloadDiff) afterDelete(tx *gorm.DB) error {
+	return nil
+}

@@ -20,6 +20,18 @@ func KubernetesWorkloadDefinitionRoutes(e *echo.Echo, h *handlers.Handler) {
 	e.DELETE(v0.PathKubernetesWorkloadDefinitions+"/:id", h.DeleteKubernetesWorkloadDefinition)
 }
 
+// KubernetesWorkloadDiffRoutes sets up all routes for the KubernetesWorkloadDiff handlers.
+func KubernetesWorkloadDiffRoutes(e *echo.Echo, h *handlers.Handler) {
+	e.GET(v0.PathKubernetesWorkloadDiffVersions, h.GetKubernetesWorkloadDiffVersions)
+
+	e.POST(v0.PathKubernetesWorkloadDiffs, h.AddKubernetesWorkloadDiff)
+	e.GET(v0.PathKubernetesWorkloadDiffs, h.GetKubernetesWorkloadDiffs)
+	e.GET(v0.PathKubernetesWorkloadDiffs+"/:id", h.GetKubernetesWorkloadDiff)
+	e.PATCH(v0.PathKubernetesWorkloadDiffs+"/:id", h.UpdateKubernetesWorkloadDiff)
+	e.PUT(v0.PathKubernetesWorkloadDiffs+"/:id", h.ReplaceKubernetesWorkloadDiff)
+	e.DELETE(v0.PathKubernetesWorkloadDiffs+"/:id", h.DeleteKubernetesWorkloadDiff)
+}
+
 // KubernetesWorkloadInstanceRoutes sets up all routes for the KubernetesWorkloadInstance handlers.
 func KubernetesWorkloadInstanceRoutes(e *echo.Echo, h *handlers.Handler) {
 	e.GET(v0.PathKubernetesWorkloadInstanceVersions, h.GetKubernetesWorkloadInstanceVersions)

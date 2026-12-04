@@ -442,8 +442,7 @@ var lockInstance = func(r *controller.Reconciler, instanceID uint) (func(), bool
 	}, true
 }
 
-// runtimeAccess is what a definition update asks of the runtime an instance
-// runs on.
+// runtimeAccess is what a reconcile asks of the runtime an instance runs on.
 type runtimeAccess struct {
 	// isNamespaced reports whether the cluster serves a resource's kind as
 	// namespaced
@@ -452,6 +451,9 @@ type runtimeAccess struct {
 	// terminating reports whether a resource's object is in the cluster and
 	// being deleted
 	terminating func(jsonDef []byte) (bool, error)
+
+	// get reads one object and does not write it
+	get func(object *unstructured.Unstructured) (*unstructured.Unstructured, error)
 }
 
 // connectToRuntime returns the runtimeAccess for the runtime an instance runs
@@ -516,6 +518,19 @@ var connectToRuntime = func(
 				return false, fmt.Errorf("failed to get kubernetes resource: %w", err)
 			}
 			return current.GetDeletionTimestamp() != nil, nil
+		},
+		get: func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			// read the live object
+			gvk := object.GroupVersionKind()
+			return kube.GetResource(
+				gvk.Group,
+				gvk.Version,
+				object.GetKind(),
+				object.GetNamespace(),
+				object.GetName(),
+				dynamicKubeClient,
+				*mapper,
+			)
 		},
 	}, nil
 }
