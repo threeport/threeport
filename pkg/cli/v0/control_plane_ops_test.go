@@ -118,6 +118,19 @@ func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
 	}
 	require.True(t, childAddressReady(old, moved))
 	require.True(t, childAddressReady("", moved))
+
+	// a deployment with no address is not finished
+	require.False(t, childAddressReady(old, nil))
+	unnamed := &api.ControlPlaneInstance{
+		Namespace:         util.Ptr("primary-13"),
+		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
+	}
+	require.False(t, childAddressReady(old, unnamed))
+	noAddress := &api.ControlPlaneInstance{
+		Instance:  api.Instance{Name: util.Ptr("primary-13")},
+		Namespace: util.Ptr("primary-13"),
+	}
+	require.False(t, childAddressReady(old, noAddress))
 }
 
 // TestChildBlueGreenUpdateStoresTheNewName covers the patch a child blue-green records.
