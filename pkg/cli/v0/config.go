@@ -361,14 +361,18 @@ func (cfg *ThreeportConfig) GetControlPlaneInstance(requestedControlPlane string
 	return nil, fmt.Errorf("failed to retrieve current control plane instance")
 }
 
-// GetControlPlaneConfig returns the requested control plane config.
+// errControlPlaneConfigNotFound is a name absent from the local config.
+var errControlPlaneConfigNotFound = errors.New("not found")
+
+// GetControlPlaneConfig returns the control plane config for name.
 func (cfg *ThreeportConfig) GetControlPlaneConfig(name string) (*ControlPlane, error) {
+	// return the entry whose name matches
 	for _, controlPlane := range cfg.ControlPlanes {
 		if controlPlane.Name == name {
 			return &controlPlane, nil
 		}
 	}
-	return nil, fmt.Errorf("control plane %s not found", name)
+	return nil, fmt.Errorf("control plane %s %w", name, errControlPlaneConfigNotFound)
 }
 
 // GetAwsConfigs returns AWS configs for the user and resource manager.

@@ -89,6 +89,45 @@ func TestFinishedChildConfigRecordsTheNewAddress(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestLocalBlueGreenEntryAllowsAMissingName covers an unsaved source.
+func TestLocalBlueGreenEntryAllowsAMissingName(t *testing.T) {
+	// assert a saved name is copied
+	config := &ThreeportConfig{
+		ControlPlanes: []ControlPlane{{
+			Name:      "primary-12",
+			APIServer: "10.0.0.1:443",
+		}},
+	}
+	entry, err := localBlueGreenEntry(config, "primary-12")
+	require.NoError(t, err)
+	require.Equal(t, "primary-12", entry.Name)
+	require.Equal(t, "10.0.0.1:443", entry.APIServer)
+
+	// assert the copy does not change the saved entry
+	entry.Name = "changed"
+	require.Equal(t, "primary-12", config.ControlPlanes[0].Name)
+
+	// assert a missing name is not an error
+	missing, err := localBlueGreenEntry(config, "primary-18")
+	require.NoError(t, err)
+	require.Nil(t, missing)
+}
+
+// TestChildPreviousEndpointUsesTheSavedAddress covers the compared host.
+func TestChildPreviousEndpointUsesTheSavedAddress(t *testing.T) {
+	// assert a saved address wins
+	inst := &api.ControlPlaneInstance{ApiServerEndpoint: util.Ptr("10.0.0.2:443")}
+	require.Equal(
+		t,
+		"10.0.0.1:443",
+		childPreviousEndpoint(&ControlPlane{APIServer: "10.0.0.1:443"}, inst),
+	)
+
+	// assert the instance address is used when nothing is saved
+	require.Equal(t, "10.0.0.2:443", childPreviousEndpoint(nil, inst))
+	require.Equal(t, "10.0.0.2:443", childPreviousEndpoint(&ControlPlane{}, inst))
+}
+
 // TestChildAddressReadyWaitsForTheNewAddress covers the wait for a moved address.
 func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
 	// assert a pending name is not finished

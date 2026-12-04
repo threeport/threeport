@@ -900,7 +900,7 @@ func runBlueGreen(
 }
 
 // delegateBlueGreen records a child blue-green for the control plane controller.
-// When the controller finishes, the client entry takes the new name and address.
+// A saved client entry takes the new name and address when the controller finishes.
 func delegateBlueGreen(
 	threeportConfig *ThreeportConfig,
 	local *ControlPlane,
@@ -913,15 +913,14 @@ func delegateBlueGreen(
 	imageTag string,
 	moduleInstall string,
 ) error {
-	// read the saved entry before storing the request
+	// read a saved entry when one exists
 	if threeportConfig == nil {
 		return fmt.Errorf("control plane config is unset")
 	}
-	stored, err := threeportConfig.GetControlPlaneConfig(sourceName)
+	entry, err := localBlueGreenEntry(threeportConfig, sourceName)
 	if err != nil {
 		return err
 	}
-	entry := *stored
 
 	// load the child from the API this command is connected to
 	inst, err := client.GetControlPlaneInstanceByName(currentClient, currentEndpoint, sourceName)
@@ -1000,9 +999,14 @@ func delegateBlueGreen(
 		currentEndpoint,
 		*inst.ID,
 		util.DerefString(inst.Name),
-		entry.APIServer,
+		childPreviousEndpoint(entry, inst),
 	); err != nil {
 		return err
+	}
+
+	// leave the local file unchanged when the source was not saved
+	if entry == nil {
+		return nil
 	}
 
 	// record the name and address the controller stored
@@ -1010,7 +1014,7 @@ func delegateBlueGreen(
 	if err != nil {
 		return fmt.Errorf("failed to get control plane %s: %w", sourceName, err)
 	}
-	updated, err := finishedChildConfig(&entry, finished)
+	updated, err := finishedChildConfig(entry, finished)
 	if err != nil {
 		return err
 	}
@@ -1052,6 +1056,37 @@ func decryptedProviderCredentials(key string, stored *string) (string, error) {
 		return "", fmt.Errorf("failed to decrypt gcp provider credentials: %w", err)
 	}
 	return decrypted, nil
+}
+
+// localBlueGreenEntry returns the saved client entry for a control plane name.
+// A missing entry leaves the upgrade to run and the local file unchanged.
+func localBlueGreenEntry(
+	threeportConfig *ThreeportConfig,
+	sourceName string,
+) (*ControlPlane, error) {
+	// a missing name is not an error
+	stored, err := threeportConfig.GetControlPlaneConfig(sourceName)
+	if errors.Is(err, errControlPlaneConfigNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// copy the saved entry
+	copied := *stored
+	return &copied, nil
+}
+
+// childPreviousEndpoint is the host the wait treats as still old.
+// A saved entry supplies it, and the instance address supplies it otherwise.
+func childPreviousEndpoint(entry *ControlPlane, inst *api.ControlPlaneInstance) string {
+	// prefer the address the operator last saved
+	if entry != nil &&
+		entry.APIServer != "" {
+		return entry.APIServer
+	}
+	return util.DerefString(inst.ApiServerEndpoint)
 }
 
 // childBlueGreenWait matches how long the controller keeps retrying one reconcile.
