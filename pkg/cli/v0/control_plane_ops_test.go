@@ -82,7 +82,7 @@ func TestFinishedChildConfigRecordsTheNewAddress(t *testing.T) {
 	require.Equal(t, "primary-12", entry.Name)
 	require.Equal(t, "10.0.0.1:443", entry.APIServer)
 
-	// an instance with no address is refused
+	// assert an instance with no address is refused
 	_, err = finishedChildConfig(entry, &api.ControlPlaneInstance{
 		Instance: api.Instance{Name: util.Ptr("primary-13")},
 	})
@@ -91,7 +91,7 @@ func TestFinishedChildConfigRecordsTheNewAddress(t *testing.T) {
 
 // TestChildAddressReadyWaitsForTheNewAddress covers the wait for a moved address.
 func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
-	// a pending request keeps the old name, so a new address is not finished
+	// assert a pending name is not finished
 	old := "10.0.0.1:443"
 	pending := &api.ControlPlaneInstance{
 		Instance:          api.Instance{Name: util.Ptr("primary-12")},
@@ -101,7 +101,7 @@ func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
 	}
 	require.False(t, childAddressReady(old, pending))
 
-	// the previous host is not finished
+	// assert the previous host is not finished
 	same := &api.ControlPlaneInstance{
 		Instance:          api.Instance{Name: util.Ptr("primary-13")},
 		Namespace:         util.Ptr("primary-13"),
@@ -109,7 +109,7 @@ func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
 	}
 	require.False(t, childAddressReady(old, same))
 
-	// a different host is finished while the source namespace is still recorded
+	// assert a different host is finished
 	moved := &api.ControlPlaneInstance{
 		Instance:          api.Instance{Name: util.Ptr("primary-13")},
 		Namespace:         util.Ptr("primary-13"),
@@ -119,7 +119,7 @@ func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
 	require.True(t, childAddressReady(old, moved))
 	require.True(t, childAddressReady("", moved))
 
-	// a deployment with no address is not finished
+	// assert a deployment with no address is not finished
 	require.False(t, childAddressReady(old, nil))
 	unnamed := &api.ControlPlaneInstance{
 		Namespace:         util.Ptr("primary-13"),

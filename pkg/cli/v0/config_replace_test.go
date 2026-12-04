@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/spf13/viper"
+	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
 
@@ -14,14 +15,12 @@ import (
 func TestReplaceThreeportConfigRenamesTheCurrentEntry(t *testing.T) {
 	// start from a current entry and a stale entry that already has the new name
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	err := os.WriteFile(path, []byte("{}\n"), 0o600)
+	require.NoError(t, err)
 	viper.SetConfigFile(path)
 	viper.SetConfigType("yaml")
-	if err := viper.ReadInConfig(); err != nil {
-		t.Fatal(err)
-	}
+	err = viper.ReadInConfig()
+	require.NoError(t, err)
 	threeportConfig := &ThreeportConfig{
 		ControlPlanes: []ControlPlane{
 			{Name: "genesis-04"},
@@ -31,35 +30,23 @@ func TestReplaceThreeportConfigRenamesTheCurrentEntry(t *testing.T) {
 	}
 
 	// rename the current entry and drop the stale copy of the new name
-	err := replaceThreeportConfig(threeportConfig, "genesis-05", &ControlPlane{
+	err = replaceThreeportConfig(threeportConfig, "genesis-05", &ControlPlane{
 		Name:      "genesis-06",
 		APIServer: "https://new",
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
-	// the file has the renamed entry and the unrelated one
-	if len(threeportConfig.ControlPlanes) != 2 {
-		t.Fatalf("entries %d", len(threeportConfig.ControlPlanes))
-	}
-	if threeportConfig.ControlPlanes[0].Name != "genesis-04" {
-		t.Fatalf("first %s", threeportConfig.ControlPlanes[0].Name)
-	}
-	if threeportConfig.ControlPlanes[1].Name != "genesis-06" || threeportConfig.ControlPlanes[1].APIServer != "https://new" {
-		t.Fatalf("renamed %+v", threeportConfig.ControlPlanes[1])
-	}
+	// assert the file has the renamed entry and the unrelated one
+	require.Len(t, threeportConfig.ControlPlanes, 2)
+	require.Equal(t, "genesis-04", threeportConfig.ControlPlanes[0].Name)
+	require.Equal(t, "genesis-06", threeportConfig.ControlPlanes[1].Name)
+	require.Equal(t, "https://new", threeportConfig.ControlPlanes[1].APIServer)
 	saved, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	var written struct {
 		CurrentControlPlane string `yaml:"currentcontrolplane"`
 	}
-	if err := yaml.Unmarshal(saved, &written); err != nil {
-		t.Fatal(err)
-	}
-	if written.CurrentControlPlane != "genesis-06" {
-		t.Fatalf("current %s", written.CurrentControlPlane)
-	}
+	err = yaml.Unmarshal(saved, &written)
+	require.NoError(t, err)
+	require.Equal(t, "genesis-06", written.CurrentControlPlane)
 }

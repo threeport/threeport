@@ -517,9 +517,9 @@ func UpdateThreeportConfig(
 }
 
 // replaceThreeportConfig writes entry over the control plane named fromName.
-// The current control plane becomes entry's name. An entry that already uses that name is dropped.
+// The current control plane becomes entry's name.
 func replaceThreeportConfig(threeportConfig *ThreeportConfig, fromName string, entry *ControlPlane) error {
-	// write the new entry where the current name is, and drop a stale copy of the new name
+	// write the new entry over the named one, and drop a stale copy of the new name
 	replaced := false
 	kept := make([]ControlPlane, 0, len(threeportConfig.ControlPlanes))
 	for _, instance := range threeportConfig.ControlPlanes {
@@ -534,7 +534,7 @@ func replaceThreeportConfig(threeportConfig *ThreeportConfig, fromName string, e
 		kept = append(kept, instance)
 	}
 	if !replaced {
-		return fmt.Errorf("control plane %s is not in the config", fromName)
+		return fmt.Errorf("control plane %s not found", fromName)
 	}
 
 	// record the renamed entry as the current control plane

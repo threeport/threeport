@@ -913,7 +913,7 @@ func delegateBlueGreen(
 	imageTag string,
 	moduleInstall string,
 ) error {
-	// the client entry renamed at the end has to exist before the request is stored
+	// read the saved entry before storing the request
 	if threeportConfig == nil {
 		return fmt.Errorf("control plane config is unset")
 	}
@@ -1059,7 +1059,7 @@ const childBlueGreenWait = time.Hour
 
 // childAddressReady reports the new deployment's address is stored.
 func childAddressReady(previousEndpoint string, inst *api.ControlPlaneInstance) bool {
-	// an install still using the old name is not finished
+	// return while the deployment name is still the old one
 	if inst == nil {
 		return false
 	}
@@ -1070,7 +1070,7 @@ func childAddressReady(previousEndpoint string, inst *api.ControlPlaneInstance) 
 		return false
 	}
 
-	// an address still on the old host is not finished
+	// return while the address is still the old host
 	endpoint := util.DerefString(inst.ApiServerEndpoint)
 	if endpoint == "" {
 		return false
@@ -1083,16 +1083,20 @@ func childAddressReady(previousEndpoint string, inst *api.ControlPlaneInstance) 
 
 // finishedChildConfig copies the client entry onto the finished name and address.
 func finishedChildConfig(entry *ControlPlane, finished *api.ControlPlaneInstance) (*ControlPlane, error) {
-	// the controller's row names the deployment and its load balancer
-	if entry == nil || finished == nil {
-		return nil, fmt.Errorf("control plane config is unset")
+	// read the deployment name and load balancer address
+	if entry == nil {
+		return nil, errors.New("control plane config must be set")
+	}
+	if finished == nil {
+		return nil, errors.New("control plane instance must be set")
 	}
 	name := util.DerefString(finished.Name)
 	if name == "" {
 		name = util.DerefString(finished.Namespace)
 	}
 	endpoint := util.DerefString(finished.ApiServerEndpoint)
-	if name == "" || endpoint == "" {
+	if name == "" ||
+		endpoint == "" {
 		return nil, fmt.Errorf("control plane %s has no name or api address", name)
 	}
 	return blueGreenControlPlane(entry, name, endpoint), nil
