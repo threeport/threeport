@@ -53,14 +53,24 @@ func (s *Spy) Calls() []string {
 	return append([]string(nil), s.calls...)
 }
 
-// record notes a dispatch and returns whatever SetResult installed for that
-// operation, or a success with no requeue when nothing was installed.
+// record notes a dispatch and returns the outcome SetResult installed.
+// An error retries, a delay requeues, and neither finishes the pass.
 func (s *Spy) record(operation string) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// note the dispatch
 	s.calls = append(s.calls, operation)
-	result := s.results[operation]
-	return result.RequeueDelay, result.Err
+	stored := s.results[operation]
+
+	// an error retries and a delay requeues
+	if stored.Err != nil {
+		return controller.Retry(stored.Err)
+	}
+	if stored.RequeueDelay != 0 {
+		return controller.Requeue(stored.RequeueDelay)
+	}
+	return controller.Complete()
 }
 
 // activeSpy is the spy the handlers below report to. A test installs its own

@@ -17650,10 +17650,7 @@ const docTemplate = `{
                 },
                 "ResourceInventory": {
                     "description": "An inventory of all AWS resources for the EKS cluster.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
@@ -17749,21 +17746,21 @@ const docTemplate = `{
                     "description": "The additional env reference to be added to the environment variables of the component.",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "AdditionalVolumeMounts": {
                     "description": "The additional volume mounts to be added to the deployment spec of the component.",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "AdditionalVolumes": {
                     "description": "The additional volumes to be added to the deployment spec of the component.",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "BinaryName": {
@@ -18435,7 +18432,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "AllowedCidrs": {
-                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's\nAllowedCidrs.",
+                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's\nAllowedCidrs when the definition is created.  An update of it is applied\nto the clusters in place.  GKE admits up to 50 blocks, or 100 with\nPrivateApi.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -18513,7 +18510,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "PrivateApi": {
-                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nSet from the KubernetesRuntimeDefinition's PrivateApi.",
+                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nSet from the KubernetesRuntimeDefinition's PrivateApi when the\ndefinition is created.  An update of it is applied to the clusters in\nplace: the public IP endpoint of each is turned off or on, and its\nKubernetes API is briefly unavailable to clients that use the old\naddress.  Threeport reaches a private cluster through its DNS endpoint,\nso the control plane's controllers are granted container.clusters.connect\nfirst.",
                     "type": "boolean"
                 },
                 "ProfileID": {
@@ -18554,6 +18551,13 @@ const docTemplate = `{
                 "AbandonInfrastructure": {
                     "description": "Set by an operator to allow this instance to be deleted even though its\ncreation was confirmed and no resource inventory is recorded, or the\nrecorded inventory cannot be restored. The controller refuses that delete\notherwise, because cloud resources may still exist. Setting this orphans\nany resources the controller cannot find: they keep running and are no\nlonger tracked by Threeport. Resources it has recorded and can restore are\nstill destroyed. It is rejected on create, and once set it stays set until\nchanged, so tptctl sets it back to false if the delete fails.",
                     "type": "boolean"
+                },
+                "AllowedCidrs": {
+                    "description": "The CIDR blocks allowed to reach the cluster's Kubernetes API, as the\ncontroller last applied the definition's AllowedCidrs.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "BootDiskKmsKey": {
                     "description": "The Cloud KMS key of the nodes' boot disks the controller last\napplied, \"\" for none.",
@@ -18619,6 +18623,10 @@ const docTemplate = `{
                     "description": "An arbitrary name the instance",
                     "type": "string"
                 },
+                "PrivateApi": {
+                    "description": "Whether the cluster's Kubernetes API has no public IP endpoint, as the\ncontroller last applied the definition's PrivateApi.",
+                    "type": "boolean"
+                },
                 "Reconciled": {
                     "description": "Indicates if object is considered to be reconciled by the object's controller.",
                     "type": "boolean"
@@ -18633,10 +18641,7 @@ const docTemplate = `{
                 },
                 "ResourceInventory": {
                     "description": "An inventory of all GCP resources for the GKE cluster.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "SecretsEncryptionKey": {
                     "description": "The Cloud KMS key the cluster's Secrets are encrypted with, \"\" for\nnone, as the controller last applied the definition's\nSecretsEncryptionKey.  The definition holds what was asked for, and\nthese applied settings hold what the cluster runs, so the controller\napplies what differs.  Each is unset on a cluster none was applied to.",
@@ -18725,10 +18730,7 @@ const docTemplate = `{
                     "description": "Complete kubernetes resources that will be appended to the provided\nhelm chart.",
                     "type": "array",
                     "items": {
-                        "type": "array",
-                        "items": {
-                            "type": "integer"
-                        }
+                        "type": "object"
                     }
                 },
                 "Chart": {
@@ -18812,10 +18814,7 @@ const docTemplate = `{
                     "description": "Complete kubernetes resources that will be appended to the provided\nhelm chart.",
                     "type": "array",
                     "items": {
-                        "type": "array",
-                        "items": {
-                            "type": "integer"
-                        }
+                        "type": "object"
                     }
                 },
                 "CreationAcknowledged": {
@@ -18884,7 +18883,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "AllowedCidrs": {
-                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  With PrivateApi false, this restricts the public\nendpoint.  With PrivateApi true, it lists the private networks, such as\na VPN or a peered network, that may reach the private endpoint.  Empty\nmeans no restriction beyond PrivateApi.  EKS admits up to 40 blocks,\nGKE up to 50 (100 with PrivateApi) and OKE up to 120.  Cannot be\nchanged after creation.",
+                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  With PrivateApi false, this restricts the public\nendpoint.  With PrivateApi true, it lists the private networks, such as\na VPN or a peered network, that may reach the private endpoint.  Empty\nmeans no restriction beyond PrivateApi.  EKS admits up to 40 blocks,\nGKE up to 50 (100 with PrivateApi) and OKE up to 120.  It records the\nvalue asked for at creation and can't be changed afterwards: the GKE\ndefinition's AllowedCidrs is changed to change a running GKE cluster's.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -18966,7 +18965,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "PrivateApi": {
-                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nIt is reachable only from the cluster's own network, from networks\nconnected to it and, on GKE, through the IAM-authorized DNS endpoint.\nSupported on GKE only.  Cannot be changed after creation.",
+                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nIt is reachable only from the cluster's own network, from networks\nconnected to it and, on GKE, through the IAM-authorized DNS endpoint.\nSupported on GKE only.  It records the value asked for at creation and\ncan't be changed afterwards: the GKE definition's PrivateApi is changed\nto make the clusters' Kubernetes API private or public in place.",
                     "type": "boolean"
                 },
                 "ProfileID": {
@@ -19107,6 +19106,10 @@ const docTemplate = `{
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
                     "type": "string"
+                },
+                "StorageComponentInstanceID": {
+                    "description": "The workload that provides object storage for this runtime.",
+                    "type": "integer"
                 },
                 "ThreeportAgentImage": {
                     "description": "An alternate threeport image to use when deploying threeport agent to\nmanaged Kubernetes runtime clusters.  If not supplied, the official image\nwith the correct version will be used.",
@@ -19267,10 +19270,7 @@ const docTemplate = `{
             "properties": {
                 "JSONDefinition": {
                     "description": "The individual manifest in JSON format.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "KubernetesWorkloadDefinitionID": {
                     "description": "The kubernetes workload definition this resource belongs to.",
@@ -19287,10 +19287,7 @@ const docTemplate = `{
             "properties": {
                 "JSONDefinition": {
                     "description": "The individual manifest in JSON format.  This field is a superset of\nKubernetesWorkloadResourceDefinition.JSONDefinition in that it has\nnamespace management and other configuration — such as resource\nallocation management — added.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "KubernetesWorkloadInstanceID": {
                     "description": "The kubernetes workload instance this resource belongs to.",
@@ -19306,10 +19303,7 @@ const docTemplate = `{
                 },
                 "RuntimeDefinition": {
                     "description": "The JSON definition of a Kubernetes resource as stored in etcd in the\nkubernetes runtime.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "ScheduledForDeletion": {
                     "description": "Whether another controller has scheduled this resource for deletion",
@@ -20581,10 +20575,7 @@ const docTemplate = `{
                 },
                 "ResourceInventory": {
                     "description": "An inventory of all OCI resources for the OKE cluster.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
@@ -20753,10 +20744,7 @@ const docTemplate = `{
                 },
                 "Data": {
                     "description": "The secret value to be stored in the provider.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "DeletionAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
@@ -21045,7 +21033,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "v0.7.0-rc.6",
+	Version:          "v0.7.0-rc.10",
 	Host:             "",
 	BasePath:         "/",
 	Schemes:          []string{},

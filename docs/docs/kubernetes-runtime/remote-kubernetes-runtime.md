@@ -81,7 +81,10 @@ To limit which networks can reach the cluster's Kubernetes API, add
 
 Without it the Kubernetes API accepts connections from any address, though
 requests still need credentials. Include any address you run `kubectl` from.
-The list can't be changed once the runtime has been created.
+On EKS and OKE the list can't be changed once the runtime has been created. On
+GKE it is changed on the GKE definition, which applies it to the running
+cluster: see [GKE Encryption and Boot
+Settings](kubernetes-intro.md#gke-encryption-and-boot-settings).
 
 The Threeport control plane manages the cluster through its Kubernetes API.
 Threeport records the public addresses that each cluster it provisions sends
@@ -111,8 +114,9 @@ The cluster then has no public IP endpoint. The control plane reaches it through
 GKE's DNS-based endpoint, which Google authorizes with IAM rather than by
 address, so the control plane's addresses aren't added. `AllowedCidrs` then
 lists the private networks, such as a VPN, that may reach the internal
-endpoint, up to 100. `PrivateApi` can't be changed once the runtime has been
-created, and EKS and OKE runtimes don't accept it yet.
+endpoint, up to 100. `PrivateApi` can be changed on a running cluster through the
+GKE definition, as the page above describes. EKS and OKE runtimes don't accept
+it yet.
 
 Create a `KubernetesRuntime` instance:
 ```bash

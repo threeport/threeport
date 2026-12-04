@@ -135,9 +135,9 @@ func TestSemaphoreBackpressure_Requeue30(t *testing.T) {
 	// launch five creates against the capacity-2 pool
 	var requeues [5]int64
 	for i := range fls {
-		requeue, err := HandleInfraCreate(fls[i], log)
-		require.NoError(t, err)
-		requeues[i] = requeue
+		delay1, err1 := HandleInfraCreate(fls[i], log)
+		require.NoError(t, err1)
+		requeues[i] = delay1
 	}
 
 	// first two acquire a slot and requeue 120, the rest requeue 30
@@ -166,9 +166,9 @@ func TestSemaphoreBackpressure_Requeue30(t *testing.T) {
 
 	// a later create acquires a slot and requeues 120
 	fl := newFakeLifecycle()
-	requeue, err := HandleInfraCreate(fl, log)
-	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	delay2, err2 := HandleInfraCreate(fl, log)
+	require.NoError(t, err2)
+	require.Equal(t, int64(120), delay2)
 }
 
 // TestSemaphoreReleaseOnPanic covers a create panic releasing its semaphore
@@ -185,9 +185,9 @@ func TestSemaphoreReleaseOnPanic(t *testing.T) {
 	fl.setInfra(fi)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
-	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	delay1, err1 := HandleInfraCreate(fl, log)
+	require.NoError(t, err1)
+	require.Equal(t, int64(120), delay1)
 
 	// wait for the panicked create to drain
 	waitForSemaphoreDrain(t)
@@ -198,9 +198,9 @@ func TestSemaphoreReleaseOnPanic(t *testing.T) {
 
 	// a later create on the one-slot pool acquires the released slot
 	fl2 := newFakeLifecycle()
-	requeue, err = HandleInfraCreate(fl2, log)
-	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	delay2, err2 := HandleInfraCreate(fl2, log)
+	require.NoError(t, err2)
+	require.Equal(t, int64(120), delay2)
 }
 
 // TestSemaphoreReleaseOnPanic_Delete covers a delete panic releasing its
@@ -219,9 +219,9 @@ func TestSemaphoreReleaseOnPanic_Delete(t *testing.T) {
 	fl.setInfra(fi)
 
 	// launch delete
-	requeue, err := HandleInfraDelete(fl, log)
-	require.NoError(t, err)
-	require.Equal(t, int64(300), requeue)
+	delay1, err1 := HandleInfraDelete(fl, log)
+	require.NoError(t, err1)
+	require.Equal(t, int64(300), delay1)
 
 	// wait for the panicked delete to drain
 	waitForSemaphoreDrain(t)
@@ -235,9 +235,9 @@ func TestSemaphoreReleaseOnPanic_Delete(t *testing.T) {
 	fl2 := newFakeLifecycle(&ReconciliationSnapshot{
 		DeletionScheduled: util.Ptr(time.Now().UTC()),
 	})
-	requeue, err = HandleInfraDelete(fl2, log)
-	require.NoError(t, err)
-	require.Equal(t, int64(300), requeue)
+	delay2, err2 := HandleInfraDelete(fl2, log)
+	require.NoError(t, err2)
+	require.Equal(t, int64(300), delay2)
 }
 
 // TestExecuteInfraCreate_RestoreThenRefreshThenDeploy covers create restoring
@@ -256,9 +256,9 @@ func TestExecuteInfraCreate_RestoreThenRefreshThenDeploy(t *testing.T) {
 	fl.setInfra(oi)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -291,9 +291,9 @@ func TestExecuteInfraCreate_NonStreamable_NoWatcher(t *testing.T) {
 	fl.setInfra(fi)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -325,9 +325,9 @@ func TestExecuteInfraCreate_DeployError_CapturesStateAndPersistsFailure(t *testi
 	fl.setInfra(fi)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -358,9 +358,9 @@ func TestExecuteInfraCreate_VerifyStateFails_PersistsFailure(t *testing.T) {
 	fl.setInfra(fi)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -391,9 +391,9 @@ func TestExecuteInfraDelete_InvalidExistingStateJSON_RefusesDestroy(t *testing.T
 	fl.setInfra(fi)
 
 	// launch delete
-	requeue, err := HandleInfraDelete(fl, log)
+	delay, err := HandleInfraDelete(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(300), requeue)
+	require.Equal(t, int64(300), delay)
 
 	// wait for delete to finish
 	waitForSemaphoreDrain(t)
@@ -431,9 +431,9 @@ func TestExecuteInfraDelete_RestoreError_RefusesDestroy(t *testing.T) {
 	fl.setInfra(fi)
 
 	// launch delete
-	requeue, err := HandleInfraDelete(fl, log)
+	delay, err := HandleInfraDelete(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(300), requeue)
+	require.Equal(t, int64(300), delay)
 
 	// wait for delete to finish
 	waitForSemaphoreDrain(t)
@@ -471,9 +471,9 @@ func TestExecuteInfraDelete_DestroyError_CapturesRemainingState(t *testing.T) {
 	fl.setInfra(fi)
 
 	// launch delete
-	requeue, err := HandleInfraDelete(fl, log)
+	delay, err := HandleInfraDelete(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(300), requeue)
+	require.Equal(t, int64(300), delay)
 
 	// wait for delete to finish
 	waitForSemaphoreDrain(t)
@@ -506,9 +506,9 @@ func TestExecuteInfraCreate_RestoreError_PersistsFailureWithoutDeploying(t *test
 	fl.setInfra(fi)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -537,9 +537,9 @@ func TestExecuteInfraCreate_RefreshError_PersistsFailureWithoutDeploying(t *test
 	fl.setInfra(ri)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -594,9 +594,9 @@ func TestExecuteInfraCreate_SaveOutputsFailsThenSucceeds_NoFailure(t *testing.T)
 	fl.failCreateOutputs(2)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -623,9 +623,9 @@ func TestExecuteInfraCreate_SaveOutputsExhausted_PersistsFailure(t *testing.T) {
 	fl.failCreateOutputs(100)
 
 	// launch create
-	requeue, err := HandleInfraCreate(fl, log)
+	delay, err := HandleInfraCreate(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(120), requeue)
+	require.Equal(t, int64(120), delay)
 
 	// wait for create to finish
 	waitForSemaphoreDrain(t)
@@ -682,9 +682,9 @@ func TestExecuteInfraDelete_Unrestorable_Abandon_DestroysWithoutState(t *testing
 			fl.setInfra(fi)
 
 			// launch delete
-			requeue, err := HandleInfraDelete(fl, log)
+			delay, err := HandleInfraDelete(fl, log)
 			require.NoError(t, err)
-			require.Equal(t, int64(300), requeue)
+			require.Equal(t, int64(300), delay)
 
 			// wait for delete to finish
 			waitForSemaphoreDrain(t)
@@ -753,9 +753,9 @@ func TestExecuteInfraDelete_Unrestorable_Abandon_CorruptWorkspace_FinishesOnClea
 	fl.setInfra(fi)
 
 	// launch delete
-	requeue, err := HandleInfraDelete(fl, log)
+	delay, err := HandleInfraDelete(fl, log)
 	require.NoError(t, err)
-	require.Equal(t, int64(300), requeue)
+	require.Equal(t, int64(300), delay)
 
 	// wait for delete to finish
 	waitForSemaphoreDrain(t)

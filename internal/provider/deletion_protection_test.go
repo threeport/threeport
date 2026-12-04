@@ -297,14 +297,14 @@ func TestADeleteWaitsWhileTheClusterIsProtected(t *testing.T) {
 	protected := &api_v0.DeletionProtectedError{DefinitionType: "aws-eks-kubernetes-runtime-definition", DefinitionName: "prod"}
 
 	held := &guardedLifecycle{fakeLifecycle: newFakeLifecycle(snapshot()), refusal: protected}
-	requeue, err := HandleInfraDelete(held, newTestLogger())
-	assertHeld(t, held.fakeLifecycle, requeue, err, protected)
+	delay1, err1 := HandleInfraDelete(held, newTestLogger())
+	assertHeld(t, held.fakeLifecycle, delay1, err1, protected)
 	assert.Equal(t, 0, held.callCount("AckDeletion"))
 	assert.Equal(t, 0, held.callCount("BuildInfra"))
 
 	unreadable := &guardedLifecycle{fakeLifecycle: newFakeLifecycle(snapshot()), refusal: errors.New("api down")}
-	_, err = HandleInfraDelete(unreadable, newTestLogger())
-	assert.ErrorContains(t, err, "api down")
+	_, err2 := HandleInfraDelete(unreadable, newTestLogger())
+	assert.ErrorContains(t, err2, "api down")
 	assert.Equal(t, 0, unreadable.callCount("AckDeletion"))
 
 	cfg := testLifecycleConfig()
@@ -314,8 +314,8 @@ func TestADeleteWaitsWhileTheClusterIsProtected(t *testing.T) {
 	fi.setDestroy(infraBlock, nil)
 	unprotected := &guardedLifecycle{fakeLifecycle: newFakeLifecycle(snapshot())}
 	unprotected.setInfra(fi)
-	_, err = HandleInfraDelete(unprotected, newTestLogger())
-	require.NoError(t, err)
+	_, err3 := HandleInfraDelete(unprotected, newTestLogger())
+	require.NoError(t, err3)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")

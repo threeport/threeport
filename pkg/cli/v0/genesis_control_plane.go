@@ -1,7 +1,6 @@
 package v0
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1052,7 +1051,8 @@ func CreateGenesisControlPlane(customInstaller *threeport.ControlPlaneInstaller)
 		dynamicKubeClient,
 		mapper,
 		threeport.SupportServicesCloud(controlPlane.InfraProvider),
-		cpi.Opts.Namespace,
+		threeport.RuntimeNamespace,
+		cpi.Opts.ControlPlaneName,
 	)
 	if err != nil {
 		return uninstaller.cleanOnCreateError("failed to install threeport support services operator", err)
@@ -1076,7 +1076,8 @@ func CreateGenesisControlPlane(customInstaller *threeport.ControlPlaneInstaller)
 			*callerIdentity.Account,
 			awsConfigUser.Region,
 			kubernetesVersion,
-			cpi.Opts.Namespace,
+			threeport.RuntimeNamespace,
+			cpi.Opts.ControlPlaneName,
 		); err != nil {
 			return uninstaller.cleanOnCreateError("failed to install system services", err)
 		}
@@ -2016,22 +2017,14 @@ func ensureBootstrapKubernetesRuntime(
 	return def, inst, nil
 }
 
-// WaitForThreeportAPI retries a version request until the api returns 200.
-// A ready rest-api deployment does not mean that endpoint answers.
+// WaitForThreeportAPI retries a version request until the api answers with a
+// version.  A ready rest-api deployment does not mean that endpoint answers.
 func WaitForThreeportAPI(apiClient *http.Client, apiEndpoint string) error {
 	// retry the version request for up to five minutes
 	attemptsMax := 60
 	waitDurationSeconds := 5
 	if err := util.Retry(attemptsMax, waitDurationSeconds, func() error {
-		_, err := client_lib.GetResponse(
-			apiClient,
-			fmt.Sprintf("%s/version", apiEndpoint),
-			http.MethodGet,
-			new(bytes.Buffer),
-			map[string]string{},
-			http.StatusOK,
-		)
-		if err != nil {
+		if _, err := client.GetRestApiVersion(apiClient, apiEndpoint); err != nil {
 			Info(fmt.Sprintf("Connection attempt result: %s", err))
 			return fmt.Errorf("failed to get threeport API version: %w", err)
 		}

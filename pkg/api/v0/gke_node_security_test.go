@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -270,4 +271,44 @@ func TestGkePendingSettingsAreThoseAClusterDoesntRun(t *testing.T) {
 
 	assert.Equal(t, []string{"BootDiskType", "BootDiskSizeGb"}, GkePendingSettings(same, &GcpGkeKubernetesRuntimeInstance{}),
 		"an older cluster's disk isn't known, and its keys, Secure Boot and intranode visibility are GKE's defaults")
+}
+
+// TestGkePendingSettingsIncludeTheKubernetesApiAccess covers PrivateApi and
+// AllowedCidrs: a definition that leaves them unset is public with no blocks,
+// as a cluster that records none runs, the same blocks in another order are
+// not a change, and any other pair is pending, each by its own name.
+func TestGkePendingSettingsIncludeTheKubernetesApiAccess(t *testing.T) {
+	definition := func(privateApi *bool, cidrs *datatypes.JSON) *GcpGkeKubernetesRuntimeDefinition {
+		return newGkeDefinition("gke", func(g *GcpGkeKubernetesRuntimeDefinition) {
+			g.PrivateApi, g.AllowedCidrs = privateApi, cidrs
+		})
+	}
+	instance := func(privateApi *bool, cidrs *datatypes.JSON) *GcpGkeKubernetesRuntimeInstance {
+		return &GcpGkeKubernetesRuntimeInstance{PrivateApi: privateApi, AllowedCidrs: cidrs}
+	}
+	blocks := rawJSON(`["203.0.113.0/24","198.51.100.0/24"]`)
+
+	cases := []struct {
+		name       string
+		definition *GcpGkeKubernetesRuntimeDefinition
+		instance   *GcpGkeKubernetesRuntimeInstance
+		want       []string
+	}{
+		{"both unset", definition(nil, nil), instance(nil, nil), nil},
+		{"unset and an empty list", definition(nil, nil), instance(util.Ptr(false), rawJSON(`[]`)), nil},
+		{"private as applied", definition(util.Ptr(true), nil), instance(util.Ptr(true), nil), nil},
+		{"made private", definition(util.Ptr(true), nil), instance(util.Ptr(false), nil), []string{"PrivateApi"}},
+		{"made private on a cluster recording none", definition(util.Ptr(true), nil), instance(nil, nil), []string{"PrivateApi"}},
+		{"made public", definition(util.Ptr(false), nil), instance(util.Ptr(true), nil), []string{"PrivateApi"}},
+		{"the same blocks in another order", definition(nil, blocks), instance(nil, rawJSON(`["198.51.100.0/24","203.0.113.0/24"]`)), nil},
+		{"blocks added", definition(nil, blocks), instance(nil, nil), []string{"AllowedCidrs"}},
+		{"blocks cleared", definition(nil, rawJSON(`[]`)), instance(nil, blocks), []string{"AllowedCidrs"}},
+		{"a block changed", definition(nil, blocks), instance(nil, rawJSON(`["203.0.113.0/24","192.0.2.0/24"]`)), []string{"AllowedCidrs"}},
+		{"both", definition(util.Ptr(true), blocks), instance(util.Ptr(false), nil), []string{"PrivateApi", "AllowedCidrs"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, GkePendingSettings(c.definition, c.instance))
+		})
+	}
 }
