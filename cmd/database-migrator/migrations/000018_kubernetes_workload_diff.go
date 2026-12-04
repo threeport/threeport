@@ -84,11 +84,16 @@ func createWorkloadDiffTable(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("failed to run %q: %w", statement, err)
 	}
 
-	// index the soft-delete column the models declare
-	index := "CREATE INDEX IF NOT EXISTS idx_v0_kubernetes_workload_diffs_deleted_at ON " +
-		kubernetesWorkloadDiffTable + " (deleted_at)"
-	if _, err := db.ExecContext(ctx, index); err != nil {
-		return fmt.Errorf("failed to run %q: %w", index, err)
+	// index the soft-delete column and the name the models declare
+	for _, index := range []string{
+		"CREATE INDEX IF NOT EXISTS idx_v0_kubernetes_workload_diffs_deleted_at ON " +
+			kubernetesWorkloadDiffTable + " (deleted_at)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS idx_v0_kubernetes_workload_diffs_name ON " +
+			kubernetesWorkloadDiffTable + " (name) WHERE deleted_at IS NULL",
+	} {
+		if _, err := db.ExecContext(ctx, index); err != nil {
+			return fmt.Errorf("failed to run %q: %w", index, err)
+		}
 	}
 
 	return nil
@@ -116,6 +121,7 @@ CREATE TABLE v0_kubernetes_workload_diffs (
   deletion_acknowledged TIMESTAMPTZ NULL,
   deletion_confirmed TIMESTAMPTZ NULL,
   interrupt_reconciliation BOOL NULL DEFAULT false,
+  name STRING NOT NULL,
   kubernetes_runtime_instance_id INT8 NOT NULL,
   kubernetes_workload_instance_id INT8 NULL,
   yaml_document STRING NULL,
@@ -138,6 +144,7 @@ CREATE TABLE v0_kubernetes_workload_diffs (
   deletion_acknowledged DATETIME NULL,
   deletion_confirmed DATETIME NULL,
   interrupt_reconciliation NUMERIC NULL DEFAULT 0,
+  name TEXT NOT NULL,
   kubernetes_runtime_instance_id INTEGER NOT NULL,
   kubernetes_workload_instance_id INTEGER NULL,
   yaml_document TEXT NULL,
