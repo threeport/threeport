@@ -182,7 +182,20 @@ func kubernetesWorkloadDiffObjects(
 		}
 	}
 	if kubernetesWorkloadDiff.YAMLDocument != nil && workloadInstance != nil {
-		removed, err = removedWorkloadObjects(objects, stored)
+		// report a deletion only for a resource the definition would remove
+		definitions, err := client.GetKubernetesWorkloadResourceDefinitionsByID(
+			r.APIClient,
+			r.APIServer,
+			*workloadInstance.KubernetesWorkloadDefinitionID,
+		)
+		if err != nil {
+			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload resource definitions: %w", err)
+		}
+		declared, err := instanceResources(workloadInstance, *definitions)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+		removed, err = removedWorkloadObjects(objects, declared, stored)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}

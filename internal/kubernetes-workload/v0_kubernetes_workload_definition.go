@@ -543,8 +543,8 @@ var connectToRuntime = func(
 	}, nil
 }
 
-// previewWorkloadObject returns the object after the apiserver adds its defaults.
-// The apply is a dry run and writes nothing.
+// previewWorkloadObject returns the object a dry-run create or update would store.
+// The call writes nothing.
 func previewWorkloadObject(
 	object *unstructured.Unstructured,
 	kubeClient dynamic.Interface,
@@ -556,26 +556,32 @@ func previewWorkloadObject(
 	if err != nil {
 		return nil, fmt.Errorf("failed to map kubernetes API version and kind: %w", err)
 	}
-	var resourceClient dynamic.ResourceInterface
-	if object.GetNamespace() == "" {
-		resourceClient = kubeClient.Resource(mapping.Resource)
-	} else {
-		resourceClient = kubeClient.Resource(mapping.Resource).Namespace(object.GetNamespace())
+	resourceClient := kubeClient.Resource(mapping.Resource).Namespace(object.GetNamespace())
+
+	// read the live object so an update can name its resource version
+	live, err := resourceClient.Get(context.Background(), object.GetName(), metav1.GetOptions{})
+	if kubeerr.IsNotFound(err) {
+		preview, err := resourceClient.Create(
+			context.Background(),
+			object.DeepCopy(),
+			metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}},
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to preview %s: %w", workloadObjectLabel(object), err)
+		}
+		return preview, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get %s: %w", workloadObjectLabel(object), err)
 	}
 
-	// apply the object without writing it
-	// the client rejects an apply that already carries managed fields
+	// replace the live object without writing it
 	proposed := object.DeepCopy()
-	unstructured.RemoveNestedField(proposed.Object, "metadata", "managedFields")
-	preview, err := resourceClient.Apply(
+	proposed.SetResourceVersion(live.GetResourceVersion())
+	preview, err := resourceClient.Update(
 		context.Background(),
-		proposed.GetName(),
 		proposed,
-		metav1.ApplyOptions{
-			DryRun:       []string{metav1.DryRunAll},
-			Force:        true,
-			FieldManager: workloadDiffFieldManager,
-		},
+		metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}},
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to preview %s: %w", workloadObjectLabel(object), err)

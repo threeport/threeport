@@ -6,8 +6,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/datatypes"
 	kubeerr "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	fakedynamic "k8s.io/client-go/dynamic/fake"
+	kubetesting "k8s.io/client-go/testing"
 
 	"github.com/threeport/threeport/internal/agent"
 	api "github.com/threeport/threeport/pkg/api/v0"
@@ -307,6 +312,75 @@ func TestCompareLiveObjects_CoversAnApiserverDefault(t *testing.T) {
 	require.Contains(t, text, "two")
 }
 
+// TestCompareLiveObjects_AcceptsAProposedNamespace covers an object in a namespace the proposal also creates.
+func TestCompareLiveObjects_AcceptsAProposedNamespace(t *testing.T) {
+	// the proposal creates the namespace and one object in it
+	namespace := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Namespace",
+		"metadata":   map[string]interface{}{"name": "app"},
+	}}
+	object := configMap("one")
+	object.SetNamespace("app")
+
+	// the cluster has neither yet
+	text, err := compareLiveObjects(
+		[]*unstructured.Unstructured{namespace, object},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "app")
+		},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			if object.GetKind() == namespaceKind {
+				return object, nil
+			}
+			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "namespaces"}, object.GetNamespace())
+		},
+	)
+	require.NoError(t, err)
+	require.Contains(t, text, "ConfigMap/app/app")
+}
+
+// TestCompareLiveObjects_RejectsAMissingNamespace covers a missing namespace the proposal does not create.
+func TestCompareLiveObjects_RejectsAMissingNamespace(t *testing.T) {
+	// the object names a namespace that is not in the proposal
+	object := configMap("one")
+	object.SetNamespace("app")
+	_, err := compareLiveObjects(
+		[]*unstructured.Unstructured{object},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, nil
+		},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "namespaces"}, object.GetNamespace())
+		},
+	)
+	require.Error(t, err)
+}
+
+// TestPreviewWorkloadObject_CoversARemovedKey covers a dry-run update that drops a key.
+func TestPreviewWorkloadObject_CoversARemovedKey(t *testing.T) {
+	// the cluster holds two keys
+	live := configMap("one")
+	require.NoError(t, unstructured.SetNestedField(live.Object, "extra", "data", "other"))
+	client := fakedynamic.NewSimpleDynamicClient(runtime.NewScheme(), live)
+	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{{Version: "v1"}})
+	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, meta.RESTScopeNamespace)
+
+	// the proposal drops one key
+	preview, err := previewWorkloadObject(configMap("one"), client, mapper)
+	require.NoError(t, err)
+	_, found, err := unstructured.NestedString(preview.Object, "data", "other")
+	require.NoError(t, err)
+	require.False(t, found)
+
+	// the call is a dry-run update
+	actions := client.Actions()
+	require.NotEmpty(t, actions)
+	update, ok := actions[len(actions)-1].(kubetesting.UpdateActionImpl)
+	require.True(t, ok)
+	require.Equal(t, []string{metav1.DryRunAll}, update.GetUpdateOptions().DryRun)
+}
+
 // TestCompareRemovedObjects_CoversADeletion covers a stored object the proposal drops.
 func TestCompareRemovedObjects_CoversADeletion(t *testing.T) {
 	// the cluster still has the object
@@ -347,28 +421,33 @@ func TestCompareRemovedObjects_CoversASecretDeletion(t *testing.T) {
 	require.Equal(t, "s3cret", value)
 }
 
-// TestRemovedWorkloadObjects_CoversADroppedObject covers a stored object absent from the proposal.
+// TestRemovedWorkloadObjects_CoversADroppedObject covers a stored object the definition declares and the proposal drops.
 func TestRemovedWorkloadObjects_CoversADroppedObject(t *testing.T) {
-	// the proposal keeps app and drops extra, including the same name in another namespace
+	// the definition declares app, extra, and its namespace. the proposal keeps app
 	kept := configMap("one")
 	dropped := configMap("one")
 	dropped.SetName("extra")
-	otherNamespace := configMap("one")
-	otherNamespace.SetNamespace("other")
+	namespace := configMap("one")
+	namespace.SetKind(namespaceKind)
+	namespace.SetName("app")
+	namespace.SetNamespace("")
+	elsewhere := configMap("one")
+	elsewhere.SetName("route")
+	declared := []api.KubernetesWorkloadResourceInstance{
+		resourceInstance(t, kept),
+		resourceInstance(t, dropped),
+		resourceInstance(t, namespace),
+	}
 	removed, err := removedWorkloadObjects(
 		[]*unstructured.Unstructured{kept},
-		[]api.KubernetesWorkloadResourceInstance{
-			resourceInstance(t, kept),
-			resourceInstance(t, dropped),
-			resourceInstance(t, otherNamespace),
-		},
+		declared,
+		append(declared, resourceInstance(t, elsewhere)),
 	)
 	require.NoError(t, err)
 
-	// both omitted objects come back
-	require.Len(t, removed, 2)
-	names := []string{removed[0].GetName() + "/" + removed[0].GetNamespace(), removed[1].GetName() + "/" + removed[1].GetNamespace()}
-	require.ElementsMatch(t, []string{"extra/default", "app/other"}, names)
+	// only the declared object the proposal drops comes back
+	require.Len(t, removed, 1)
+	require.Equal(t, "extra", removed[0].GetName())
 }
 
 // resourceInstance wraps an object as a stored resource instance.

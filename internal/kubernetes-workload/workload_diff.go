@@ -22,10 +22,6 @@ const (
 	// redactedSecretChanged is the text of a proposed secret value that differs from the live value.
 	redactedSecretChanged = "redacted (changed)"
 
-	// workloadDiffFieldManager is the field manager named on a dry-run apply.
-	// The apiserver adds its defaults to that result and writes nothing.
-	workloadDiffFieldManager = "threeport-workload-diff"
-
 	// documentNamespace is the namespace a namespaced manifest gets when it sets none.
 	documentNamespace = "default"
 )
@@ -91,6 +87,15 @@ func compareLiveObjects(
 	get func(*unstructured.Unstructured) (*unstructured.Unstructured, error),
 	preview func(*unstructured.Unstructured) (*unstructured.Unstructured, error),
 ) (string, error) {
+	// record each namespace this proposal creates
+	namespaces := map[string]struct{}{}
+	for _, object := range desired {
+		if object.GetKind() != namespaceKind || object.GetName() == "" {
+			continue
+		}
+		namespaces[object.GetName()] = struct{}{}
+	}
+
 	// compare each object to what the cluster has
 	var parts []string
 	for _, object := range desired {
@@ -98,6 +103,13 @@ func compareLiveObjects(
 		if preview != nil {
 			var err error
 			proposed, err = preview(object)
+			// compare an object whose namespace this proposal also creates
+			if err != nil && proposedNamespaceMissing(err, object.GetNamespace()) {
+				if _, found := namespaces[object.GetNamespace()]; found {
+					proposed = object
+					err = nil
+				}
+			}
 			if err != nil {
 				return "", err
 			}
@@ -405,28 +417,64 @@ func compareRemovedObjects(
 	return strings.Join(parts, "\n"), nil
 }
 
-// removedWorkloadObjects returns stored objects the proposal does not name.
+// removedWorkloadObjects returns stored objects a definition update would delete.
+// A resource the definition does not declare, and a namespace, stay.
 func removedWorkloadObjects(
 	proposed []*unstructured.Unstructured,
+	declared []api.KubernetesWorkloadResourceInstance,
 	stored []api.KubernetesWorkloadResourceInstance,
 ) ([]*unstructured.Unstructured, error) {
-	// index the proposal by group, kind, namespace, and name
+	// index the proposal and the resources the definition declares
 	proposedKeys := map[string]struct{}{}
 	for _, object := range proposed {
-		proposedKeys[workloadObjectIdentity(object)] = struct{}{}
+		key, err := workloadResourceKey(object)
+		if err != nil {
+			return nil, err
+		}
+		if key == "" {
+			continue
+		}
+		proposedKeys[key] = struct{}{}
+	}
+	declaredKeys := map[string]struct{}{}
+	for _, resourceInstance := range declared {
+		if resourceInstance.JSONDefinition == nil {
+			continue
+		}
+		key, isResource, err := instanceResourceKey(*resourceInstance.JSONDefinition)
+		if err != nil {
+			return nil, fmt.Errorf("failed to identify declared workload object: %w", err)
+		}
+		if !isResource {
+			continue
+		}
+		declaredKeys[key] = struct{}{}
 	}
 
-	// keep a stored object the proposal omits
+	// keep a declared object the proposal drops
 	var removed []*unstructured.Unstructured
 	for _, resourceInstance := range stored {
-		if resourceInstance.JSONDefinition == nil {
+		if resourceInstance.JSONDefinition == nil || resourceInstance.ScheduledForDeletion != nil {
+			continue
+		}
+		key, isResource, err := instanceResourceKey(*resourceInstance.JSONDefinition)
+		if err != nil {
+			return nil, fmt.Errorf("failed to identify stored workload object: %w", err)
+		}
+		if !isResource {
+			continue
+		}
+		if _, found := declaredKeys[key]; !found {
+			continue
+		}
+		if _, found := proposedKeys[key]; found {
 			continue
 		}
 		object := &unstructured.Unstructured{}
 		if err := object.UnmarshalJSON(*resourceInstance.JSONDefinition); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal stored workload object: %w", err)
 		}
-		if _, found := proposedKeys[workloadObjectIdentity(object)]; found {
+		if object.GetKind() == namespaceKind {
 			continue
 		}
 		removed = append(removed, object)
@@ -435,14 +483,32 @@ func removedWorkloadObjects(
 	return removed, nil
 }
 
-// workloadObjectIdentity returns the group, kind, namespace, and name of an object.
-func workloadObjectIdentity(object *unstructured.Unstructured) string {
-	return strings.Join([]string{
-		object.GroupVersionKind().Group,
-		object.GetKind(),
-		object.GetNamespace(),
-		object.GetName(),
-	}, "/")
+// workloadResourceKey returns the group, kind, and name an instance matches on.
+func workloadResourceKey(object *unstructured.Unstructured) (string, error) {
+	// marshal so the key matches a stored resource
+	encoded, err := object.MarshalJSON()
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal %s: %w", workloadObjectLabel(object), err)
+	}
+	key, isResource, err := instanceResourceKey(encoded)
+	if err != nil {
+		return "", err
+	}
+	if !isResource {
+		return "", nil
+	}
+
+	return key, nil
+}
+
+// proposedNamespaceMissing reports whether the apiserver has no namespace of that name.
+func proposedNamespaceMissing(err error, namespace string) bool {
+	// an empty namespace is cluster-scoped
+	if namespace == "" || err == nil || !kubeerr.IsNotFound(err) {
+		return false
+	}
+
+	return strings.Contains(err.Error(), fmt.Sprintf("namespaces %q not found", namespace))
 }
 
 // placeDocumentNamespaces sets the default namespace on a namespaced manifest that sets none.
