@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 )
 
 // v0KubernetesWorkloadDefinitionCreated performs reconciliation when a v0 kubernetes workload definition
@@ -454,6 +455,9 @@ type runtimeAccess struct {
 
 	// get reads one object and does not write it
 	get func(object *unstructured.Unstructured) (*unstructured.Unstructured, error)
+
+	// preview asks the apiserver for the object with its defaults and writes nothing
+	preview func(object *unstructured.Unstructured) (*unstructured.Unstructured, error)
 }
 
 // connectToRuntime returns the runtimeAccess for the runtime an instance runs
@@ -532,7 +536,52 @@ var connectToRuntime = func(
 				*mapper,
 			)
 		},
+		preview: func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			// ask the apiserver for the object with its defaults
+			return previewWorkloadObject(object, dynamicKubeClient, *mapper)
+		},
 	}, nil
+}
+
+// previewWorkloadObject returns the object after the apiserver adds its defaults.
+// The apply is a dry run and writes nothing.
+func previewWorkloadObject(
+	object *unstructured.Unstructured,
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+) (*unstructured.Unstructured, error) {
+	// map the kind to a resource
+	gvk := object.GroupVersionKind()
+	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+	if err != nil {
+		return nil, fmt.Errorf("failed to map kubernetes API version and kind: %w", err)
+	}
+	var resourceClient dynamic.ResourceInterface
+	if object.GetNamespace() == "" {
+		resourceClient = kubeClient.Resource(mapping.Resource)
+	} else {
+		resourceClient = kubeClient.Resource(mapping.Resource).Namespace(object.GetNamespace())
+	}
+
+	// apply the object without writing it
+	// the client rejects an apply that already carries managed fields
+	proposed := object.DeepCopy()
+	unstructured.RemoveNestedField(proposed.Object, "metadata", "managedFields")
+	preview, err := resourceClient.Apply(
+		context.Background(),
+		proposed.GetName(),
+		proposed,
+		metav1.ApplyOptions{
+			DryRun:       []string{metav1.DryRunAll},
+			Force:        true,
+			FieldManager: workloadDiffFieldManager,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to preview %s: %w", workloadObjectLabel(object), err)
+	}
+
+	return preview, nil
 }
 
 // namespaceDescription names a namespace for a message, "" being the one

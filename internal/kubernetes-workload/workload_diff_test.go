@@ -10,7 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/threeport/threeport/internal/agent"
-	v0 "github.com/threeport/threeport/pkg/api/v0"
+	api "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -62,7 +62,7 @@ func TestCompareLiveObjects_ReportsAMissingObject(t *testing.T) {
 	// the getter finds nothing
 	text, err := compareLiveObjects([]*unstructured.Unstructured{configMap("one")}, func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
 		return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "app")
-	})
+	}, nil)
 	require.NoError(t, err)
 
 	// the whole object is an addition
@@ -76,7 +76,7 @@ func TestCompareLiveObjects_EmptyWhenNothingChanges(t *testing.T) {
 	desired := configMap("one")
 	text, err := compareLiveObjects([]*unstructured.Unstructured{desired}, func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
 		return desired, nil
-	})
+	}, nil)
 	require.NoError(t, err)
 	require.Empty(t, text)
 }
@@ -109,17 +109,17 @@ func clusterIgnoresNamespacing(string) (bool, error) {
 }
 
 // diffInstance returns an instance the proposed-object tests label.
-func diffInstance() *v0.KubernetesWorkloadInstance {
-	return &v0.KubernetesWorkloadInstance{
-		Common:   v0.Common{ID: util.Ptr(uint(7))},
-		Instance: v0.Instance{Name: util.Ptr("appinst")},
+func diffInstance() *api.KubernetesWorkloadInstance {
+	return &api.KubernetesWorkloadInstance{
+		Common:   api.Common{ID: util.Ptr(uint(7))},
+		Instance: api.Instance{Name: util.Ptr("appinst")},
 	}
 }
 
 // diffDefinition returns the definition those tests label from.
-func diffDefinition() *v0.KubernetesWorkloadDefinition {
-	return &v0.KubernetesWorkloadDefinition{
-		Definition: v0.Definition{Name: util.Ptr("appdef")},
+func diffDefinition() *api.KubernetesWorkloadDefinition {
+	return &api.KubernetesWorkloadDefinition{
+		Definition: api.Definition{Name: util.Ptr("appdef")},
 	}
 }
 
@@ -190,7 +190,7 @@ func TestProposedWorkloadObjects_UsesStoredResources(t *testing.T) {
 		nil,
 		diffInstance(),
 		diffDefinition(),
-		[]v0.KubernetesWorkloadResourceInstance{{JSONDefinition: &jsonDefinition}},
+		[]api.KubernetesWorkloadResourceInstance{{JSONDefinition: &jsonDefinition}},
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)
@@ -200,4 +200,261 @@ func TestProposedWorkloadObjects_UsesStoredResources(t *testing.T) {
 	value, _, _ := unstructured.NestedString(objects[0].Object, "data", "key")
 	require.Equal(t, "one", value)
 	require.Equal(t, "7", objects[0].GetLabels()[agent.KubernetesWorkloadInstanceLabelKey])
+}
+
+// secretObject returns a Secret whose data and stringData are the values under test.
+func secretObject(data, stringData map[string]string) *unstructured.Unstructured {
+	// build a secret with the supplied values
+	object := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata": map[string]interface{}{
+			"name":      "app",
+			"namespace": "default",
+		},
+	}}
+	if data != nil {
+		encoded := map[string]interface{}{}
+		for key, value := range data {
+			encoded[key] = value
+		}
+		object.Object["data"] = encoded
+	}
+	if stringData != nil {
+		encoded := map[string]interface{}{}
+		for key, value := range stringData {
+			encoded[key] = value
+		}
+		object.Object["stringData"] = encoded
+	}
+
+	return object
+}
+
+// TestCompareWorkloadObjects_CoversAnUnchangedSecret covers a secret whose values match.
+func TestCompareWorkloadObjects_CoversAnUnchangedSecret(t *testing.T) {
+	// both sides carry the same token
+	proposed := secretObject(map[string]string{"token": "same"}, map[string]string{"note": "same"})
+	live := secretObject(map[string]string{"token": "same"}, map[string]string{"note": "same"})
+
+	// equal secret values are not a change and the caller's objects stay intact
+	text, err := compareWorkloadObjects(proposed, live)
+	require.NoError(t, err)
+	require.Empty(t, text)
+	require.NotContains(t, text, "same")
+	value, _, _ := unstructured.NestedString(proposed.Object, "data", "token")
+	require.Equal(t, "same", value)
+}
+
+// TestCompareWorkloadObjects_CoversAChangedSecret covers a secret whose values differ.
+func TestCompareWorkloadObjects_CoversAChangedSecret(t *testing.T) {
+	// data and stringData both differ
+	text, err := compareWorkloadObjects(
+		secretObject(map[string]string{"token": "new-token"}, map[string]string{"note": "new-note"}),
+		secretObject(map[string]string{"token": "old-token"}, map[string]string{"note": "old-note"}),
+	)
+	require.NoError(t, err)
+
+	// the diff marks the change and omits both plaintext values
+	require.Contains(t, text, redactedSecret)
+	require.Contains(t, text, redactedSecretChanged)
+	require.NotContains(t, text, "new-token")
+	require.NotContains(t, text, "old-token")
+	require.NotContains(t, text, "new-note")
+	require.NotContains(t, text, "old-note")
+}
+
+// TestCompareWorkloadObjects_CoversASecretKeyOnOneSide covers a key only one secret has.
+func TestCompareWorkloadObjects_CoversASecretKeyOnOneSide(t *testing.T) {
+	// the proposal adds extra and drops stale
+	text, err := compareWorkloadObjects(
+		secretObject(map[string]string{"token": "same", "extra": "added-value"}, nil),
+		secretObject(map[string]string{"token": "same", "stale": "removed-value"}, nil),
+	)
+	require.NoError(t, err)
+
+	// the keys show and the values do not
+	require.Contains(t, text, "extra")
+	require.Contains(t, text, "stale")
+	require.Contains(t, text, redactedSecret)
+	require.NotContains(t, text, "added-value")
+	require.NotContains(t, text, "removed-value")
+	require.NotContains(t, text, redactedSecretChanged)
+}
+
+// TestCompareLiveObjects_CoversAnApiserverDefault covers a field the apiserver adds on both sides.
+func TestCompareLiveObjects_CoversAnApiserverDefault(t *testing.T) {
+	// the preview and the live object both carry a default the proposal omits
+	proposed := configMap("two")
+	previewed := configMap("two")
+	require.NoError(t, unstructured.SetNestedField(previewed.Object, int64(1), "spec", "replicas"))
+	live := configMap("one")
+	require.NoError(t, unstructured.SetNestedField(live.Object, int64(1), "spec", "replicas"))
+
+	// the default is absent from the diff and the data change remains
+	text, err := compareLiveObjects(
+		[]*unstructured.Unstructured{proposed},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return live, nil
+		},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return previewed, nil
+		},
+	)
+	require.NoError(t, err)
+	require.NotContains(t, text, "replicas")
+	require.Contains(t, text, "one")
+	require.Contains(t, text, "two")
+}
+
+// TestCompareRemovedObjects_CoversADeletion covers a stored object the proposal drops.
+func TestCompareRemovedObjects_CoversADeletion(t *testing.T) {
+	// the cluster still has the object
+	live := configMap("one")
+	text, err := compareRemovedObjects([]*unstructured.Unstructured{live}, func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+		return live, nil
+	})
+	require.NoError(t, err)
+
+	// the diff is a deletion of that object
+	require.Contains(t, text, "ConfigMap/default/app")
+	require.Contains(t, text, "-data:")
+}
+
+// TestCompareRemovedObjects_AcceptsAMissingObject covers a dropped object the cluster does not have.
+func TestCompareRemovedObjects_AcceptsAMissingObject(t *testing.T) {
+	// the getter finds nothing
+	text, err := compareRemovedObjects([]*unstructured.Unstructured{configMap("one")}, func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+		return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "app")
+	})
+	require.NoError(t, err)
+	require.Empty(t, text)
+}
+
+// TestCompareRemovedObjects_CoversASecretDeletion covers a deleted secret.
+func TestCompareRemovedObjects_CoversASecretDeletion(t *testing.T) {
+	// the live secret still holds a token
+	live := secretObject(map[string]string{"token": "s3cret"}, nil)
+	text, err := compareRemovedObjects([]*unstructured.Unstructured{live}, func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+		return live, nil
+	})
+	require.NoError(t, err)
+
+	// the deletion shows the redacted value
+	require.Contains(t, text, redactedSecret)
+	require.NotContains(t, text, "s3cret")
+	value, _, _ := unstructured.NestedString(live.Object, "data", "token")
+	require.Equal(t, "s3cret", value)
+}
+
+// TestRemovedWorkloadObjects_CoversADroppedObject covers a stored object absent from the proposal.
+func TestRemovedWorkloadObjects_CoversADroppedObject(t *testing.T) {
+	// the proposal keeps app and drops extra, including the same name in another namespace
+	kept := configMap("one")
+	dropped := configMap("one")
+	dropped.SetName("extra")
+	otherNamespace := configMap("one")
+	otherNamespace.SetNamespace("other")
+	removed, err := removedWorkloadObjects(
+		[]*unstructured.Unstructured{kept},
+		[]api.KubernetesWorkloadResourceInstance{
+			resourceInstance(t, kept),
+			resourceInstance(t, dropped),
+			resourceInstance(t, otherNamespace),
+		},
+	)
+	require.NoError(t, err)
+
+	// both omitted objects come back
+	require.Len(t, removed, 2)
+	names := []string{removed[0].GetName() + "/" + removed[0].GetNamespace(), removed[1].GetName() + "/" + removed[1].GetNamespace()}
+	require.ElementsMatch(t, []string{"extra/default", "app/other"}, names)
+}
+
+// resourceInstance wraps an object as a stored resource instance.
+func resourceInstance(t *testing.T, object *unstructured.Unstructured) api.KubernetesWorkloadResourceInstance {
+	t.Helper()
+
+	// encode the object
+	encoded, err := object.MarshalJSON()
+	require.NoError(t, err)
+	jsonDefinition := datatypes.JSON(encoded)
+
+	return api.KubernetesWorkloadResourceInstance{JSONDefinition: &jsonDefinition}
+}
+
+// TestPlaceDocumentNamespaces_CoversANamespacedManifest covers an empty namespace on a namespaced kind.
+func TestPlaceDocumentNamespaces_CoversANamespacedManifest(t *testing.T) {
+	// the manifest sets no namespace
+	object := configMap("one")
+	object.SetNamespace("")
+
+	// a namespaced kind gets the default namespace
+	err := placeDocumentNamespaces([]*unstructured.Unstructured{object}, func(string) (bool, error) {
+		return true, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, documentNamespace, object.GetNamespace())
+}
+
+// TestPlaceDocumentNamespaces_CoversAClusterScopedManifest covers an empty namespace on a cluster-scoped kind.
+func TestPlaceDocumentNamespaces_CoversAClusterScopedManifest(t *testing.T) {
+	// the manifest sets no namespace
+	object := configMap("one")
+	object.SetNamespace("")
+	object.SetKind("Namespace")
+
+	// a cluster-scoped kind stays cluster-scoped
+	err := placeDocumentNamespaces([]*unstructured.Unstructured{object}, func(string) (bool, error) {
+		return false, nil
+	})
+	require.NoError(t, err)
+	require.Empty(t, object.GetNamespace())
+}
+
+// TestPlaceDocumentNamespaces_AcceptsASetNamespace covers a manifest that already names a namespace.
+func TestPlaceDocumentNamespaces_AcceptsASetNamespace(t *testing.T) {
+	// the manifest names its namespace
+	object := configMap("one")
+	object.SetNamespace("other")
+
+	// the named namespace stays
+	err := placeDocumentNamespaces([]*unstructured.Unstructured{object}, func(string) (bool, error) {
+		return true, nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, "other", object.GetNamespace())
+}
+
+// TestSameRuntime_RejectsADifferentRuntime covers a diff and an instance on different runtimes.
+func TestSameRuntime_RejectsADifferentRuntime(t *testing.T) {
+	// the two ids differ
+	err := sameRuntime(
+		&api.KubernetesWorkloadDiff{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
+		&api.KubernetesWorkloadInstance{KubernetesRuntimeInstanceID: util.Ptr(uint(2))},
+	)
+	require.Error(t, err)
+}
+
+// TestSameRuntime_AcceptsAMatchingRuntime covers a diff and an instance on one runtime.
+func TestSameRuntime_AcceptsAMatchingRuntime(t *testing.T) {
+	// the two ids match
+	err := sameRuntime(
+		&api.KubernetesWorkloadDiff{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
+		&api.KubernetesWorkloadInstance{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
+	)
+	require.NoError(t, err)
+}
+
+// TestSameRuntime_AcceptsOneRuntime covers a diff that names only one of the two runtimes.
+func TestSameRuntime_AcceptsOneRuntime(t *testing.T) {
+	// an instance alone and a diff alone each name one runtime
+	require.NoError(t, sameRuntime(
+		&api.KubernetesWorkloadDiff{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
+		nil,
+	))
+	require.NoError(t, sameRuntime(
+		&api.KubernetesWorkloadDiff{},
+		&api.KubernetesWorkloadInstance{KubernetesRuntimeInstanceID: util.Ptr(uint(2))},
+	))
 }

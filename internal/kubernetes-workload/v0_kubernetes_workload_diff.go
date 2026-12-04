@@ -8,7 +8,7 @@ import (
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
-	v0 "github.com/threeport/threeport/pkg/api/v0"
+	api "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -17,7 +17,7 @@ import (
 // v0KubernetesWorkloadDiffCreated compares the proposed objects to the cluster.
 func v0KubernetesWorkloadDiffCreated(
 	r *controller.Reconciler,
-	kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff,
+	kubernetesWorkloadDiff *api.KubernetesWorkloadDiff,
 	log *logr.Logger,
 ) (int64, error) {
 	return reconcileKubernetesWorkloadDiff(r, kubernetesWorkloadDiff, log)
@@ -27,7 +27,7 @@ func v0KubernetesWorkloadDiffCreated(
 // A stored comparison that still matches is left as it is.
 func v0KubernetesWorkloadDiffUpdated(
 	r *controller.Reconciler,
-	kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff,
+	kubernetesWorkloadDiff *api.KubernetesWorkloadDiff,
 	log *logr.Logger,
 ) (int64, error) {
 	return reconcileKubernetesWorkloadDiff(r, kubernetesWorkloadDiff, log)
@@ -36,7 +36,7 @@ func v0KubernetesWorkloadDiffUpdated(
 // v0KubernetesWorkloadDiffDeleted removes nothing from the cluster.
 func v0KubernetesWorkloadDiffDeleted(
 	r *controller.Reconciler,
-	kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff,
+	kubernetesWorkloadDiff *api.KubernetesWorkloadDiff,
 	log *logr.Logger,
 ) (int64, error) {
 	return controller.Complete()
@@ -45,19 +45,31 @@ func v0KubernetesWorkloadDiffDeleted(
 // reconcileKubernetesWorkloadDiff stores the comparison and does not change the cluster.
 func reconcileKubernetesWorkloadDiff(
 	r *controller.Reconciler,
-	kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff,
+	kubernetesWorkloadDiff *api.KubernetesWorkloadDiff,
 	log *logr.Logger,
 ) (int64, error) {
 	// build the proposed objects
-	objects, get, err := kubernetesWorkloadDiffObjects(r, kubernetesWorkloadDiff)
+	objects, removed, get, preview, err := kubernetesWorkloadDiffObjects(r, kubernetesWorkloadDiff)
 	if err != nil {
 		return controller.Retry(err)
 	}
 
 	// read each live object
-	text, err := compareLiveObjects(objects, get)
+	text, err := compareLiveObjects(objects, get, preview)
 	if err != nil {
 		return controller.Retry(err)
+	}
+
+	// add a deletion for each stored object the proposal drops
+	removedText, err := compareRemovedObjects(removed, get)
+	if err != nil {
+		return controller.Retry(err)
+	}
+	if removedText != "" {
+		if text != "" {
+			text += "\n"
+		}
+		text += removedText
 	}
 
 	// leave a stored comparison that still matches
@@ -69,9 +81,9 @@ func reconcileKubernetesWorkloadDiff(
 	_, err = client.UpdateKubernetesWorkloadDiff(
 		r.APIClient,
 		r.APIServer,
-		&v0.KubernetesWorkloadDiff{
-			Common:         v0.Common{ID: kubernetesWorkloadDiff.ID},
-			Reconciliation: v0.Reconciliation{Reconciled: util.Ptr(true)},
+		&api.KubernetesWorkloadDiff{
+			Common:         api.Common{ID: kubernetesWorkloadDiff.ID},
+			Reconciliation: api.Reconciliation{Reconciled: util.Ptr(true)},
 			Diff:           util.Ptr(text),
 		},
 	)
@@ -80,7 +92,7 @@ func reconcileKubernetesWorkloadDiff(
 	}
 	log.V(1).Info(
 		"stored kubernetes workload diff",
-		"kubernetesWorkloadDiffID", kubernetesWorkloadDiff.ID,
+		"kubernetesWorkloadDiffID", kubernetesWorkloadDiff.GetId(),
 	)
 
 	return controller.Complete()
@@ -89,16 +101,18 @@ func reconcileKubernetesWorkloadDiff(
 // kubernetesWorkloadDiffObjects loads the proposal and a reader for the cluster.
 func kubernetesWorkloadDiffObjects(
 	r *controller.Reconciler,
-	kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff,
+	kubernetesWorkloadDiff *api.KubernetesWorkloadDiff,
 ) (
 	objects []*unstructured.Unstructured,
+	removed []*unstructured.Unstructured,
 	get func(*unstructured.Unstructured) (*unstructured.Unstructured, error),
+	preview func(*unstructured.Unstructured) (*unstructured.Unstructured, error),
 	err error,
 ) {
 	// load the instance when the diff names one
-	var workloadInstance *v0.KubernetesWorkloadInstance
-	var workloadDefinition *v0.KubernetesWorkloadDefinition
-	var stored []v0.KubernetesWorkloadResourceInstance
+	var workloadInstance *api.KubernetesWorkloadInstance
+	var workloadDefinition *api.KubernetesWorkloadDefinition
+	var stored []api.KubernetesWorkloadResourceInstance
 	var isNamespaced func(string) (bool, error)
 	if kubernetesWorkloadDiff.KubernetesWorkloadInstanceID != nil {
 		workloadInstance, err = client.GetKubernetesWorkloadInstanceByID(
@@ -107,7 +121,7 @@ func kubernetesWorkloadDiffObjects(
 			*kubernetesWorkloadDiff.KubernetesWorkloadInstanceID,
 		)
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to get kubernetes workload instance: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload instance: %w", err)
 		}
 		workloadDefinition, err = client.GetKubernetesWorkloadDefinitionByID(
 			r.APIClient,
@@ -115,7 +129,7 @@ func kubernetesWorkloadDiffObjects(
 			*workloadInstance.KubernetesWorkloadDefinitionID,
 		)
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to get kubernetes workload definition: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload definition: %w", err)
 		}
 		existing, err := client.GetKubernetesWorkloadResourceInstancesByID(
 			r.APIClient,
@@ -123,13 +137,18 @@ func kubernetesWorkloadDiffObjects(
 			*workloadInstance.ID,
 		)
 		if err != nil {
-			return nil, nil, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
+			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
 		}
 		stored = *existing
 	}
 
+	// reject a diff whose runtime differs from the instance
+	if err := sameRuntime(kubernetesWorkloadDiff, workloadInstance); err != nil {
+		return nil, nil, nil, nil, err
+	}
+
 	// connect once, on the runtime the diff names
-	runtimeInstance := &v0.KubernetesWorkloadInstance{
+	runtimeInstance := &api.KubernetesWorkloadInstance{
 		KubernetesRuntimeInstanceID: kubernetesWorkloadDiff.KubernetesRuntimeInstanceID,
 	}
 	if workloadInstance != nil {
@@ -137,12 +156,12 @@ func kubernetesWorkloadDiffObjects(
 	}
 	connected, err := connectToRuntime(r, runtimeInstance)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if workloadInstance != nil {
 		isNamespaced, err = knownNamespacing(stored, connected.isNamespaced)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, nil, err
 		}
 	}
 
@@ -155,8 +174,19 @@ func kubernetesWorkloadDiffObjects(
 		isNamespaced,
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, nil, err
+	}
+	if workloadInstance == nil {
+		if err := placeDocumentNamespaces(objects, connected.isNamespaced); err != nil {
+			return nil, nil, nil, nil, err
+		}
+	}
+	if kubernetesWorkloadDiff.YAMLDocument != nil && workloadInstance != nil {
+		removed, err = removedWorkloadObjects(objects, stored)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
 	}
 
-	return objects, connected.get, nil
+	return objects, removed, connected.get, connected.preview, nil
 }
