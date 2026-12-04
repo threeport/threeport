@@ -91,20 +91,31 @@ func TestFinishedChildConfigRecordsTheNewAddress(t *testing.T) {
 
 // TestChildAddressReadyWaitsForTheNewAddress covers the wait for a moved address.
 func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
-	// a pending request is not finished, even with a new address
+	// a pending request keeps the old name, so a new address is not finished
 	old := "10.0.0.1:443"
 	pending := &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-12")},
+		Namespace:         util.Ptr("primary-13"),
 		FromNamespace:     util.Ptr("primary-12"),
 		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
 	}
 	require.False(t, childAddressReady(old, pending))
 
 	// the previous host is not finished
-	same := &api.ControlPlaneInstance{ApiServerEndpoint: util.Ptr(old)}
+	same := &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-13")},
+		Namespace:         util.Ptr("primary-13"),
+		ApiServerEndpoint: util.Ptr(old),
+	}
 	require.False(t, childAddressReady(old, same))
 
-	// a different host is finished, including when no previous address was stored
-	moved := &api.ControlPlaneInstance{ApiServerEndpoint: util.Ptr("10.0.0.2:443")}
+	// a different host is finished while the source namespace is still recorded
+	moved := &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-13")},
+		Namespace:         util.Ptr("primary-13"),
+		FromNamespace:     util.Ptr("primary-12"),
+		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
+	}
 	require.True(t, childAddressReady(old, moved))
 	require.True(t, childAddressReady("", moved))
 }

@@ -1057,12 +1057,20 @@ func decryptedProviderCredentials(key string, stored *string) (string, error) {
 // childBlueGreenWait matches how long the controller keeps retrying one reconcile.
 const childBlueGreenWait = time.Hour
 
-// childAddressReady reports the request is cleared and the stored address moved.
+// childAddressReady reports the new deployment's address is stored.
 func childAddressReady(previousEndpoint string, inst *api.ControlPlaneInstance) bool {
-	// a pending request, or an address still on the old host, is not finished
-	if inst == nil || util.DerefString(inst.FromNamespace) != "" {
+	// an install still using the old name is not finished
+	if inst == nil {
 		return false
 	}
+	name := util.DerefString(inst.Name)
+	namespace := util.DerefString(inst.Namespace)
+	if name == "" ||
+		name != namespace {
+		return false
+	}
+
+	// an address still on the old host is not finished
 	endpoint := util.DerefString(inst.ApiServerEndpoint)
 	if endpoint == "" {
 		return false
