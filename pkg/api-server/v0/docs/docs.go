@@ -19524,7 +19524,8 @@ const docTemplate = `{
         "v0.KubernetesWorkloadDiff": {
             "type": "object",
             "required": [
-                "KubernetesRuntimeInstanceID"
+                "KubernetesRuntimeInstanceID",
+                "Name"
             ],
             "properties": {
                 "CreationAcknowledged": {
@@ -19570,6 +19571,10 @@ const docTemplate = `{
                 "KubernetesWorkloadInstanceID": {
                     "description": "The kubernetes workload instance the proposed objects belong to.",
                     "type": "integer"
+                },
+                "Name": {
+                    "description": "An arbitrary name for the workload diff.",
+                    "type": "string"
                 },
                 "NewVersion": {
                     "description": "The version the proposed manifests were rendered from.",

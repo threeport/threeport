@@ -104,6 +104,9 @@ type KubernetesWorkloadDiff struct {
 	Common         `swaggerignore:"true" mapstructure:",squash"`
 	Reconciliation `mapstructure:",squash"`
 
+	// An arbitrary name for the workload diff.
+	Name *string `validate:"required" gorm:"not null;uniqueIndex:,where:deleted_at IS NULL"`
+
 	// The kubernetes runtime whose live objects are read.
 	KubernetesRuntimeInstanceID *uint `validate:"required" gorm:"not null" relationship:"requires"`
 

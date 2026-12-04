@@ -1960,6 +1960,9 @@ definitions:
         description: The kubernetes workload instance the proposed objects belong
           to.
         type: integer
+      Name:
+        description: An arbitrary name for the workload diff.
+        type: string
       NewVersion:
         description: The version the proposed manifests were rendered from.
         type: string
@@ -1972,6 +1975,7 @@ definitions:
         type: string
     required:
     - KubernetesRuntimeInstanceID
+    - Name
     type: object
   v0.KubernetesWorkloadInstance:
     properties:

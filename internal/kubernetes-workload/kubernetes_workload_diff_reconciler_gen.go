@@ -441,7 +441,7 @@ func KubernetesWorkloadDiffReconciler(r *controller.Reconciler) {
 				}
 				log.V(1).Info(
 					"kubernetes workload diff marked as reconciled in API",
-					"kubernetes workload diffId", updatedKubernetesWorkloadDiff.GetId(),
+					"kubernetes workload diffName", updatedKubernetesWorkloadDiff.Name,
 				)
 			}
 
