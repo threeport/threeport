@@ -20,13 +20,21 @@ func TestUp000018_CreatesTheTableWhenItIsMissing(t *testing.T) {
 	// create the table
 	require.NoError(t, Up000018(context.Background(), sqlDB))
 
-	// the name and version columns are present
-	rows, err := sqlDB.Query("SELECT name, current_version, new_version FROM v0_kubernetes_workload_diffs LIMIT 0")
+	// the name column is present
+	rows, err := sqlDB.Query("SELECT name FROM v0_kubernetes_workload_diffs LIMIT 0")
 	require.NoError(t, err)
 	columns, err := rows.Columns()
 	require.NoError(t, err)
-	require.Equal(t, []string{"name", "current_version", "new_version"}, columns)
+	require.Equal(t, []string{"name"}, columns)
 	require.NoError(t, rows.Close())
+
+	// the version columns are absent
+	versionRows, err := sqlDB.Query(
+		"SELECT name FROM pragma_table_info('v0_kubernetes_workload_diffs') WHERE name IN ('current_version', 'new_version')",
+	)
+	require.NoError(t, err)
+	require.False(t, versionRows.Next())
+	require.NoError(t, versionRows.Close())
 
 	// the name is unique among rows that are not deleted
 	indexRows, err := sqlDB.Query(

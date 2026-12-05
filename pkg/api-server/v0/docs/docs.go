@@ -19540,10 +19540,6 @@ const docTemplate = `{
                     "description": "Gets set to true if creation process fails.",
                     "type": "boolean"
                 },
-                "CurrentVersion": {
-                    "description": "The version the live objects were deployed from.",
-                    "type": "string"
-                },
                 "DeletionAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
                     "type": "string"
@@ -19574,10 +19570,6 @@ const docTemplate = `{
                 },
                 "Name": {
                     "description": "An arbitrary name for the workload diff.",
-                    "type": "string"
-                },
-                "NewVersion": {
-                    "description": "The version the proposed manifests were rendered from.",
                     "type": "string"
                 },
                 "Reconciled": {

@@ -1926,9 +1926,6 @@ definitions:
       CreationFailed:
         description: Gets set to true if creation process fails.
         type: boolean
-      CurrentVersion:
-        description: The version the live objects were deployed from.
-        type: string
       DeletionAcknowledged:
         description: |-
           Used by controllers to acknowledge deletion and indicate that deletion
@@ -1962,9 +1959,6 @@ definitions:
         type: integer
       Name:
         description: An arbitrary name for the workload diff.
-        type: string
-      NewVersion:
-        description: The version the proposed manifests were rendered from.
         type: string
       Reconciled:
         description: Indicates if object is considered to be reconciled by the object's

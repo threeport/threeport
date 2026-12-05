@@ -116,12 +116,6 @@ type KubernetesWorkloadDiff struct {
 	// The proposed workload manifests.
 	YAMLDocument *string `validate:"optional"`
 
-	// The version the live objects were deployed from.
-	CurrentVersion *string `validate:"optional"`
-
-	// The version the proposed manifests were rendered from.
-	NewVersion *string `validate:"optional"`
-
 	// The comparison of the proposed objects to the live objects.
 	Diff *string `validate:"optional"`
 }

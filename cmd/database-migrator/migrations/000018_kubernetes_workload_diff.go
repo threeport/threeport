@@ -125,8 +125,6 @@ CREATE TABLE v0_kubernetes_workload_diffs (
   kubernetes_runtime_instance_id INT8 NOT NULL,
   kubernetes_workload_instance_id INT8 NULL,
   yaml_document STRING NULL,
-  current_version STRING NULL,
-  new_version STRING NULL,
   diff STRING NULL
 )`
 
@@ -148,7 +146,5 @@ CREATE TABLE v0_kubernetes_workload_diffs (
   kubernetes_runtime_instance_id INTEGER NOT NULL,
   kubernetes_workload_instance_id INTEGER NULL,
   yaml_document TEXT NULL,
-  current_version TEXT NULL,
-  new_version TEXT NULL,
   diff TEXT NULL
 )`

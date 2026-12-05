@@ -27,8 +27,6 @@ func TestKubernetesWorkloadDiffBeforeCreate_AcceptsADocument(t *testing.T) {
 	diff := &KubernetesWorkloadDiff{
 		KubernetesRuntimeInstanceID: util.Ptr(uint(1)),
 		YAMLDocument:                util.Ptr("kind: ConfigMap"),
-		CurrentVersion:              util.Ptr("1.0.0"),
-		NewVersion:                  util.Ptr("1.1.0"),
 	}
 
 	// create accepts it
