@@ -21,9 +21,6 @@ const (
 
 	// redactedSecretChanged is the text of a proposed secret value that differs from the live value.
 	redactedSecretChanged = "redacted (changed)"
-
-	// documentNamespace is the namespace a namespaced manifest gets when it sets none.
-	documentNamespace = "default"
 )
 
 // compareWorkloadObjects returns a unified diff of one proposed object against its live object.
@@ -189,9 +186,9 @@ func proposedWorkloadObjects(
 		return nil, err
 	}
 
-	// compare a document that names no instance as written
+	// the instance selects the live workload
 	if workloadInstance == nil {
-		return unstructuredObjects(resourceInstances)
+		return nil, errWorkloadInstanceUnset
 	}
 	if workloadDefinition == nil {
 		return nil, errors.New("workload definition must be set")
@@ -268,26 +265,6 @@ func resourceInstancesFromJSON(objects [][]byte) []api.KubernetesWorkloadResourc
 	}
 
 	return resourceInstances
-}
-
-// unstructuredObjects decodes resource instances and adds no labels.
-func unstructuredObjects(
-	resourceInstances []api.KubernetesWorkloadResourceInstance,
-) ([]*unstructured.Unstructured, error) {
-	// decode each manifest
-	var objects []*unstructured.Unstructured
-	for _, resourceInstance := range resourceInstances {
-		if resourceInstance.JSONDefinition == nil {
-			continue
-		}
-		object := &unstructured.Unstructured{}
-		if err := object.UnmarshalJSON(*resourceInstance.JSONDefinition); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal workload object: %w", err)
-		}
-		objects = append(objects, object)
-	}
-
-	return objects, nil
 }
 
 // redactSecrets hides secret values on both objects.
@@ -511,39 +488,14 @@ func proposedNamespaceMissing(err error, namespace string) bool {
 	return strings.Contains(err.Error(), fmt.Sprintf("namespaces %q not found", namespace))
 }
 
-// placeDocumentNamespaces sets the default namespace on a namespaced manifest that sets none.
-func placeDocumentNamespaces(
-	objects []*unstructured.Unstructured,
-	isNamespaced func(string) (bool, error),
-) error {
-	// set a namespace only where the kind requires one
-	for _, object := range objects {
-		if object.GetNamespace() != "" {
-			continue
-		}
-		encoded, err := object.MarshalJSON()
-		if err != nil {
-			return fmt.Errorf("failed to marshal %s: %w", workloadObjectLabel(object), err)
-		}
-		namespaced, err := isNamespaced(string(encoded))
-		if err != nil {
-			return fmt.Errorf("failed to check whether %s is namespaced: %w", workloadObjectLabel(object), err)
-		}
-		if namespaced {
-			object.SetNamespace(documentNamespace)
-		}
-	}
-
-	return nil
-}
-
 var (
 	errBaselineWorkloadDefinitionUnset  = errors.New("baseline workload definition must be set")
+	errWorkloadInstanceUnset            = errors.New("workload instance must be set")
 	errWorkloadInstanceBaselineMismatch = errors.New("workload instance does not belong to the baseline workload definition")
 )
 
 // baselineWorkloadDefinitionID returns the id of the baseline definition the comparison covers.
-// An instance of another definition is rejected.
+// A missing instance is rejected, and so is an instance of another definition.
 func baselineWorkloadDefinitionID(
 	diff *api.KubernetesWorkloadDiff,
 	instance *api.KubernetesWorkloadInstance,
@@ -553,9 +505,14 @@ func baselineWorkloadDefinitionID(
 		return 0, errBaselineWorkloadDefinitionUnset
 	}
 
+	// require the instance that selects the workload
+	if instance == nil {
+		return 0, errWorkloadInstanceUnset
+	}
+
 	// reject an instance of another definition
-	if instance != nil && (instance.KubernetesWorkloadDefinitionID == nil ||
-		*instance.KubernetesWorkloadDefinitionID != *diff.BaselineKubernetesWorkloadDefinitionID) {
+	if instance.KubernetesWorkloadDefinitionID == nil ||
+		*instance.KubernetesWorkloadDefinitionID != *diff.BaselineKubernetesWorkloadDefinitionID {
 		return 0, errWorkloadInstanceBaselineMismatch
 	}
 

@@ -41,9 +41,9 @@ func TestKubernetesWorkloadDiffConfigValidateAcceptsAnInstance(t *testing.T) {
 	assert.NoError(t, config.Validate())
 }
 
-// TestKubernetesWorkloadDiffConfigValidateRejectsMissingManifests covers a config
-// with no manifests and no workload instance.
-func TestKubernetesWorkloadDiffConfigValidateRejectsMissingManifests(t *testing.T) {
+// TestKubernetesWorkloadDiffConfigValidateRejectsAMissingInstance covers a config
+// with no workload instance.
+func TestKubernetesWorkloadDiffConfigValidateRejectsAMissingInstance(t *testing.T) {
 	// set only the name and the baseline
 	config := KubernetesWorkloadDiffConfig{
 		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
@@ -51,11 +51,12 @@ func TestKubernetesWorkloadDiffConfigValidateRejectsMissingManifests(t *testing.
 			BaselineKubernetesWorkloadDefinition: &KubernetesWorkloadDefinitionValues{
 				Name: util.Ptr("app"),
 			},
+			YAMLDocument: util.Ptr("kind: ConfigMap"),
 		},
 	}
 
-	// manifests or an instance are required
-	assert.ErrorContains(t, config.Validate(), "YAMLDocument or KubernetesWorkloadInstance.Name")
+	// the instance selects the workload
+	assert.ErrorContains(t, config.Validate(), "KubernetesWorkloadInstance.Name")
 }
 
 // TestKubernetesWorkloadDiffConfigCarriesTheProposal covers the config a create

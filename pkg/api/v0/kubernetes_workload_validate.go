@@ -225,14 +225,13 @@ func (w *KubernetesWorkloadResourceInstance) afterDelete(tx *gorm.DB) error {
 
 // beforeCreate runs before the KubernetesWorkloadDiff is created.
 func (w *KubernetesWorkloadDiff) beforeCreate(tx *gorm.DB) error {
-	// reject a diff that names neither a document nor an instance
-	return workloadDiffSubject(w.YAMLDocument, w.KubernetesWorkloadInstanceID)
+	// reject a diff that names no instance
+	return workloadDiffSubject(w.KubernetesWorkloadInstanceID)
 }
 
 // beforeUpdate runs before the KubernetesWorkloadDiff is updated.
 func (w *KubernetesWorkloadDiff) beforeUpdate(tx *gorm.DB) error {
-	// read the document and instance the update leaves in place
-	yamlDocument := w.YAMLDocument
+	// read the instance the update leaves in place
 	instanceID := w.KubernetesWorkloadInstanceID
 	if tx != nil && lib.IsPartialUpdate(tx) {
 		stored, err := lib.LoadObjectFromDB(tx)
@@ -240,13 +239,6 @@ func (w *KubernetesWorkloadDiff) beforeUpdate(tx *gorm.DB) error {
 			return err
 		}
 		row := stored.(*KubernetesWorkloadDiff)
-		yamlChanged, err := lib.IsFieldChanged(tx, "YAMLDocument")
-		if err != nil {
-			return err
-		}
-		if !yamlChanged {
-			yamlDocument = row.YAMLDocument
-		}
 		instanceChanged, err := lib.IsFieldChanged(tx, "KubernetesWorkloadInstanceID")
 		if err != nil {
 			return err
@@ -256,15 +248,15 @@ func (w *KubernetesWorkloadDiff) beforeUpdate(tx *gorm.DB) error {
 		}
 	}
 
-	// reject a diff that names neither a document nor an instance
-	return workloadDiffSubject(yamlDocument, instanceID)
+	// reject a diff that names no instance
+	return workloadDiffSubject(instanceID)
 }
 
-// workloadDiffSubject returns an error when a diff names neither a document nor an instance.
-func workloadDiffSubject(yamlDocument *string, instanceID *uint) error {
-	// reject a diff that names neither
-	if yamlDocument == nil && instanceID == nil {
-		return util.NewBadRequestError("YAMLDocument or KubernetesWorkloadInstanceID must be set")
+// workloadDiffSubject returns an error when a diff names no instance.
+func workloadDiffSubject(instanceID *uint) error {
+	// the instance selects the workload the baseline covers
+	if instanceID == nil {
+		return util.NewBadRequestError("KubernetesWorkloadInstanceID must be set")
 	}
 
 	return nil

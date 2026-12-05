@@ -182,11 +182,6 @@ func kubernetesWorkloadDiffObjects(
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	if workloadInstance == nil {
-		if err := placeDocumentNamespaces(objects, connected.isNamespaced); err != nil {
-			return nil, nil, nil, nil, err
-		}
-	}
 	if kubernetesWorkloadDiff.YAMLDocument != nil && workloadInstance != nil {
 		// report a deletion only for a resource the definition would remove
 		definitions, err := client.GetKubernetesWorkloadResourceDefinitionsByID(

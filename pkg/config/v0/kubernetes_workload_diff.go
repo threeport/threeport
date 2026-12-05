@@ -10,7 +10,10 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
-const errWorkloadDiffNameMissing = "missing required field in config: Name"
+const (
+	errWorkloadDiffNameMissing     = "missing required field in config: Name"
+	errWorkloadDiffInstanceMissing = "missing required field in config: KubernetesWorkloadInstance.Name"
+)
 
 // KubernetesWorkloadDiffConfig is the config for a workload diff.
 // It names related objects instead of their ids.
@@ -226,10 +229,11 @@ func (w *KubernetesWorkloadDiffConfig) Validate() error {
 		multiError.AppendError(errors.New("missing required field in config: BaselineKubernetesWorkloadDefinition.Name"))
 	}
 
-	// require manifests or a workload instance to compare
-	instanceNamed := values.KubernetesWorkloadInstance != nil && values.KubernetesWorkloadInstance.Name != nil
-	if values.YAMLDocument == nil && !instanceNamed {
-		multiError.AppendError(errors.New("missing required field in config: YAMLDocument or KubernetesWorkloadInstance.Name"))
+	// require the workload instance this comparison covers
+	if values.KubernetesWorkloadInstance == nil ||
+		values.KubernetesWorkloadInstance.Name == nil ||
+		*values.KubernetesWorkloadInstance.Name == "" {
+		multiError.AppendError(errors.New(errWorkloadDiffInstanceMissing))
 	}
 
 	return multiError.Error()
@@ -255,37 +259,32 @@ func workloadDiffReferences(
 		)
 	}
 
-	// a named instance selects the runtime and the live objects
-	if values.KubernetesWorkloadInstance != nil && values.KubernetesWorkloadInstance.Name != nil {
-		instance, err := client.GetKubernetesWorkloadInstanceByName(
-			apiClient,
-			apiEndpoint,
-			*values.KubernetesWorkloadInstance.Name,
-		)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf(
-				"failed to get kubernetes workload instance by name %s: %w",
-				*values.KubernetesWorkloadInstance.Name,
-				err,
-			)
-		}
-		if instance.KubernetesWorkloadDefinitionID == nil || baseline.ID == nil || *instance.KubernetesWorkloadDefinitionID != *baseline.ID {
-			return nil, nil, nil, errors.New("workload instance does not belong to the baseline workload definition")
-		}
-		if err := rejectDifferentRuntime(apiClient, apiEndpoint, values.KubernetesRuntimeInstance, instance.KubernetesRuntimeInstanceID); err != nil {
-			return nil, nil, nil, err
-		}
-
-		return instance.KubernetesRuntimeInstanceID, instance.ID, baseline.ID, nil
+	// the instance selects the runtime and the live objects
+	if values.KubernetesWorkloadInstance == nil ||
+		values.KubernetesWorkloadInstance.Name == nil ||
+		*values.KubernetesWorkloadInstance.Name == "" {
+		return nil, nil, nil, errors.New(errWorkloadDiffInstanceMissing)
 	}
-
-	// no instance, so the config names the runtime
-	runtime, err := getKubernetesRuntimeInstanceByNameOrDefault(apiClient, apiEndpoint, values.KubernetesRuntimeInstance)
+	instance, err := client.GetKubernetesWorkloadInstanceByName(
+		apiClient,
+		apiEndpoint,
+		*values.KubernetesWorkloadInstance.Name,
+	)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to get kubernetes runtime instance: %w", err)
+		return nil, nil, nil, fmt.Errorf(
+			"failed to get kubernetes workload instance by name %s: %w",
+			*values.KubernetesWorkloadInstance.Name,
+			err,
+		)
+	}
+	if instance.KubernetesWorkloadDefinitionID == nil || baseline.ID == nil || *instance.KubernetesWorkloadDefinitionID != *baseline.ID {
+		return nil, nil, nil, errors.New("workload instance does not belong to the baseline workload definition")
+	}
+	if err := rejectDifferentRuntime(apiClient, apiEndpoint, values.KubernetesRuntimeInstance, instance.KubernetesRuntimeInstanceID); err != nil {
+		return nil, nil, nil, err
 	}
 
-	return runtime.ID, nil, baseline.ID, nil
+	return instance.KubernetesRuntimeInstanceID, instance.ID, baseline.ID, nil
 }
 
 // rejectDifferentRuntime rejects a runtime name that is not the instance runtime.

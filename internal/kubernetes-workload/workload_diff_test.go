@@ -128,19 +128,14 @@ func diffDefinition() *api.KubernetesWorkloadDefinition {
 	}
 }
 
-// TestProposedWorkloadObjects_LeavesADocumentWithoutAnInstance covers a document that names no instance.
-func TestProposedWorkloadObjects_LeavesADocumentWithoutAnInstance(t *testing.T) {
-	// the document is the whole proposal
+// TestProposedWorkloadObjects_RejectsADocumentWithoutAnInstance covers a document that names no instance.
+func TestProposedWorkloadObjects_RejectsADocumentWithoutAnInstance(t *testing.T) {
+	// the document names no workload instance
 	document := configMapDocument
-	objects, err := proposedWorkloadObjects(&document, nil, nil, nil, nil)
-	require.NoError(t, err)
+	_, err := proposedWorkloadObjects(&document, nil, nil, nil, nil)
 
-	// the object keeps its namespace and gains no deploy label
-	require.Len(t, objects, 1)
-	require.Equal(t, "default", objects[0].GetNamespace())
-	require.Empty(t, objects[0].GetLabels())
-	value, _, _ := unstructured.NestedString(objects[0].Object, "data", "key")
-	require.Equal(t, "one", value)
+	// the instance is what selects the workload
+	require.ErrorIs(t, err, errWorkloadInstanceUnset)
 }
 
 // TestProposedWorkloadObjects_LabelsAnInstanceDocument covers a document for one instance.
@@ -233,16 +228,15 @@ func TestBaselineWorkloadDefinitionID_AcceptsTheInstance(t *testing.T) {
 	require.Equal(t, baseline, got)
 }
 
-// TestBaselineWorkloadDefinitionID_AllowsADocumentWithoutAnInstance covers a document and no instance.
-func TestBaselineWorkloadDefinitionID_AllowsADocumentWithoutAnInstance(t *testing.T) {
+// TestBaselineWorkloadDefinitionID_RejectsAMissingInstance covers a baseline and no instance.
+func TestBaselineWorkloadDefinitionID_RejectsAMissingInstance(t *testing.T) {
 	// the row names definition 3
 	baseline := uint(3)
 	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
 
-	// a document still covers that definition
-	got, err := baselineWorkloadDefinitionID(diff, nil)
-	require.NoError(t, err)
-	require.Equal(t, baseline, got)
+	// the comparison has no workload instance to cover
+	_, err := baselineWorkloadDefinitionID(diff, nil)
+	require.ErrorIs(t, err, errWorkloadInstanceUnset)
 }
 
 // TestBaselineWorkloadDefinitionID_RejectsAMissingBaseline covers a row with no baseline.
@@ -507,49 +501,6 @@ func resourceInstance(t *testing.T, object *unstructured.Unstructured) api.Kuber
 	jsonDefinition := datatypes.JSON(encoded)
 
 	return api.KubernetesWorkloadResourceInstance{JSONDefinition: &jsonDefinition}
-}
-
-// TestPlaceDocumentNamespaces_CoversANamespacedManifest covers an empty namespace on a namespaced kind.
-func TestPlaceDocumentNamespaces_CoversANamespacedManifest(t *testing.T) {
-	// the manifest sets no namespace
-	object := configMap("one")
-	object.SetNamespace("")
-
-	// a namespaced kind gets the default namespace
-	err := placeDocumentNamespaces([]*unstructured.Unstructured{object}, func(string) (bool, error) {
-		return true, nil
-	})
-	require.NoError(t, err)
-	require.Equal(t, documentNamespace, object.GetNamespace())
-}
-
-// TestPlaceDocumentNamespaces_CoversAClusterScopedManifest covers an empty namespace on a cluster-scoped kind.
-func TestPlaceDocumentNamespaces_CoversAClusterScopedManifest(t *testing.T) {
-	// the manifest sets no namespace
-	object := configMap("one")
-	object.SetNamespace("")
-	object.SetKind("Namespace")
-
-	// a cluster-scoped kind stays cluster-scoped
-	err := placeDocumentNamespaces([]*unstructured.Unstructured{object}, func(string) (bool, error) {
-		return false, nil
-	})
-	require.NoError(t, err)
-	require.Empty(t, object.GetNamespace())
-}
-
-// TestPlaceDocumentNamespaces_AcceptsASetNamespace covers a manifest that already names a namespace.
-func TestPlaceDocumentNamespaces_AcceptsASetNamespace(t *testing.T) {
-	// the manifest names its namespace
-	object := configMap("one")
-	object.SetNamespace("other")
-
-	// the named namespace stays
-	err := placeDocumentNamespaces([]*unstructured.Unstructured{object}, func(string) (bool, error) {
-		return true, nil
-	})
-	require.NoError(t, err)
-	require.Equal(t, "other", object.GetNamespace())
 }
 
 // TestSameRuntime_RejectsADifferentRuntime covers a diff and an instance on different runtimes.

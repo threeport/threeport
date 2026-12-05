@@ -18,19 +18,21 @@ func TestKubernetesWorkloadDiffBeforeCreate_RejectsAnEmptySubject(t *testing.T) 
 	// create rejects it
 	err := diff.beforeCreate(nil)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "YAMLDocument or KubernetesWorkloadInstanceID must be set")
+	require.Contains(t, err.Error(), "KubernetesWorkloadInstanceID must be set")
 }
 
-// TestKubernetesWorkloadDiffBeforeCreate_AcceptsADocument covers a proposed document.
-func TestKubernetesWorkloadDiffBeforeCreate_AcceptsADocument(t *testing.T) {
-	// the document is the proposed manifests
+// TestKubernetesWorkloadDiffBeforeCreate_RejectsADocumentWithoutAnInstance covers a document and no instance.
+func TestKubernetesWorkloadDiffBeforeCreate_RejectsADocumentWithoutAnInstance(t *testing.T) {
+	// the document names no workload instance
 	diff := &KubernetesWorkloadDiff{
 		KubernetesRuntimeInstanceID: util.Ptr(uint(1)),
 		YAMLDocument:                util.Ptr("kind: ConfigMap"),
 	}
 
-	// create accepts it
-	require.NoError(t, diff.beforeCreate(nil))
+	// create rejects it
+	err := diff.beforeCreate(nil)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "KubernetesWorkloadInstanceID must be set")
 }
 
 // TestKubernetesWorkloadDiffBeforeCreate_AcceptsAnInstance covers a stored instance.
@@ -55,19 +57,21 @@ func TestKubernetesWorkloadDiffBeforeUpdate_RejectsAnEmptySubject(t *testing.T) 
 	// update rejects it
 	err := diff.beforeUpdate(nil)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "YAMLDocument or KubernetesWorkloadInstanceID must be set")
+	require.Contains(t, err.Error(), "KubernetesWorkloadInstanceID must be set")
 }
 
-// TestKubernetesWorkloadDiffBeforeUpdate_AcceptsADocument covers an update that keeps a document.
-func TestKubernetesWorkloadDiffBeforeUpdate_AcceptsADocument(t *testing.T) {
-	// the document is the proposed manifests
+// TestKubernetesWorkloadDiffBeforeUpdate_RejectsADocumentWithoutAnInstance covers an update that clears the instance.
+func TestKubernetesWorkloadDiffBeforeUpdate_RejectsADocumentWithoutAnInstance(t *testing.T) {
+	// the document names no workload instance
 	diff := &KubernetesWorkloadDiff{
 		KubernetesRuntimeInstanceID: util.Ptr(uint(1)),
 		YAMLDocument:                util.Ptr("kind: ConfigMap"),
 	}
 
-	// update accepts it
-	require.NoError(t, diff.beforeUpdate(nil))
+	// update rejects it
+	err := diff.beforeUpdate(nil)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "KubernetesWorkloadInstanceID must be set")
 }
 
 // TestKubernetesWorkloadDiffBeforeUpdate_AcceptsAnInstance covers an update that keeps an instance.
