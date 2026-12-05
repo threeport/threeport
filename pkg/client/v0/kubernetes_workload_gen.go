@@ -332,6 +332,323 @@ func DeleteKubernetesWorkloadDefinition(apiClient *http.Client, apiAddr string, 
 	return &kubernetesWorkloadDefinition, nil
 }
 
+// GetKubernetesWorkloadDiffs fetches all kubernetes workload diffs.
+func GetKubernetesWorkloadDiffs(apiClient *http.Client, apiAddr string) (*[]v0.KubernetesWorkloadDiff, error) {
+	var kubernetesWorkloadDiffs []v0.KubernetesWorkloadDiff
+
+	allPagesReceived := false
+	var allPageData []apiserver_lib.Object
+	nextCursor := uint(0)
+	queryId := ""
+	for !allPagesReceived {
+		url := fmt.Sprintf("%s%s", apiAddr, v0.PathKubernetesWorkloadDiffs)
+		if queryId != "" {
+			url = fmt.Sprintf("%s%s?queryid=%s&cursor=%d", apiAddr, v0.PathKubernetesWorkloadDiffs, neturl.QueryEscape(queryId), nextCursor)
+		}
+
+		response, err := client_lib.GetResponse(
+			apiClient,
+			url,
+			http.MethodGet,
+			new(bytes.Buffer),
+			map[string]string{},
+			http.StatusOK,
+		)
+		if err != nil {
+			return &kubernetesWorkloadDiffs, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+		}
+
+		allPageData = append(allPageData, response.Data...)
+
+		if response.Meta.Pagination.HasMore {
+			nextCursor = response.Meta.Pagination.NextCursor
+			queryId = response.Meta.Pagination.QueryId
+		} else {
+			allPagesReceived = true
+		}
+	}
+
+	jsonData, err := json.Marshal(allPageData)
+	if err != nil {
+		return &kubernetesWorkloadDiffs, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&kubernetesWorkloadDiffs); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	return &kubernetesWorkloadDiffs, nil
+}
+
+// GetKubernetesWorkloadDiffByID fetches a kubernetes workload diff by ID.
+func GetKubernetesWorkloadDiffByID(apiClient *http.Client, apiAddr string, id uint) (*v0.KubernetesWorkloadDiff, error) {
+	var kubernetesWorkloadDiff v0.KubernetesWorkloadDiff
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s/%d", apiAddr, v0.PathKubernetesWorkloadDiffs, id),
+		http.MethodGet,
+		new(bytes.Buffer),
+		map[string]string{},
+		http.StatusOK,
+	)
+	if err != nil {
+		return &kubernetesWorkloadDiff, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	if len(response.Data) == 0 {
+		return &kubernetesWorkloadDiff, errors.New("threeport API returned no object in response data")
+	}
+
+	jsonData, err := json.Marshal(response.Data[0])
+	if err != nil {
+		return &kubernetesWorkloadDiff, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&kubernetesWorkloadDiff); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	return &kubernetesWorkloadDiff, nil
+}
+
+// GetKubernetesWorkloadDiffsByQueryString fetches kubernetes workload diffs by provided query string.
+func GetKubernetesWorkloadDiffsByQueryString(apiClient *http.Client, apiAddr string, queryString string) (*[]v0.KubernetesWorkloadDiff, error) {
+	var kubernetesWorkloadDiffs []v0.KubernetesWorkloadDiff
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s?%s", apiAddr, v0.PathKubernetesWorkloadDiffs, queryString),
+		http.MethodGet,
+		new(bytes.Buffer),
+		map[string]string{},
+		http.StatusOK,
+	)
+	if err != nil {
+		return &kubernetesWorkloadDiffs, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	jsonData, err := json.Marshal(response.Data)
+	if err != nil {
+		return &kubernetesWorkloadDiffs, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&kubernetesWorkloadDiffs); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	return &kubernetesWorkloadDiffs, nil
+}
+
+// GetKubernetesWorkloadDiffByName fetches a kubernetes workload diff by name.
+func GetKubernetesWorkloadDiffByName(apiClient *http.Client, apiAddr, name string) (*v0.KubernetesWorkloadDiff, error) {
+	var kubernetesWorkloadDiffs []v0.KubernetesWorkloadDiff
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s?name=%s", apiAddr, v0.PathKubernetesWorkloadDiffs, neturl.QueryEscape(name)),
+		http.MethodGet,
+		new(bytes.Buffer),
+		map[string]string{},
+		http.StatusOK,
+	)
+	if err != nil {
+		return &v0.KubernetesWorkloadDiff{}, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	jsonData, err := json.Marshal(response.Data)
+	if err != nil {
+		return &v0.KubernetesWorkloadDiff{}, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&kubernetesWorkloadDiffs); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	switch {
+	case len(kubernetesWorkloadDiffs) < 1:
+		return &v0.KubernetesWorkloadDiff{}, client_lib.ErrObjectNotFound
+	case len(kubernetesWorkloadDiffs) > 1:
+		return &v0.KubernetesWorkloadDiff{}, fmt.Errorf("more than one kubernetes workload diff with name %s returned", name)
+	}
+
+	return &kubernetesWorkloadDiffs[0], nil
+}
+
+// CreateKubernetesWorkloadDiff creates a new kubernetes workload diff.
+func CreateKubernetesWorkloadDiff(apiClient *http.Client, apiAddr string, kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff) (*v0.KubernetesWorkloadDiff, error) {
+	client_lib.ReplaceAssociatedObjectsWithNil(kubernetesWorkloadDiff)
+	jsonKubernetesWorkloadDiff, err := util.MarshalObject(kubernetesWorkloadDiff)
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("failed to marshal provided object to JSON: %w", err)
+	}
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s", apiAddr, v0.PathKubernetesWorkloadDiffs),
+		http.MethodPost,
+		bytes.NewBuffer(jsonKubernetesWorkloadDiff),
+		map[string]string{},
+		http.StatusCreated,
+	)
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	if len(response.Data) == 0 {
+		return kubernetesWorkloadDiff, errors.New("threeport API returned no object in response data")
+	}
+
+	jsonData, err := json.Marshal(response.Data[0])
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&kubernetesWorkloadDiff); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	return kubernetesWorkloadDiff, nil
+}
+
+// UpdateKubernetesWorkloadDiff updates a kubernetes workload diff with a PATCH request.
+func UpdateKubernetesWorkloadDiff(apiClient *http.Client, apiAddr string, kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff) (*v0.KubernetesWorkloadDiff, error) {
+	client_lib.ReplaceAssociatedObjectsWithNil(kubernetesWorkloadDiff)
+	// capture the object ID, make a copy of the object, then remove fields that
+	// cannot be updated in the API
+	kubernetesWorkloadDiffID := *kubernetesWorkloadDiff.ID
+	payloadKubernetesWorkloadDiff := *kubernetesWorkloadDiff
+	payloadKubernetesWorkloadDiff.ID = nil
+	payloadKubernetesWorkloadDiff.CreatedAt = nil
+	payloadKubernetesWorkloadDiff.UpdatedAt = nil
+
+	jsonKubernetesWorkloadDiff, err := util.MarshalObject(payloadKubernetesWorkloadDiff)
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("failed to marshal provided object to JSON: %w", err)
+	}
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s/%d", apiAddr, v0.PathKubernetesWorkloadDiffs, kubernetesWorkloadDiffID),
+		http.MethodPatch,
+		bytes.NewBuffer(jsonKubernetesWorkloadDiff),
+		map[string]string{},
+		http.StatusOK,
+	)
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	if len(response.Data) == 0 {
+		return kubernetesWorkloadDiff, errors.New("threeport API returned no object in response data")
+	}
+
+	jsonData, err := json.Marshal(response.Data[0])
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payloadKubernetesWorkloadDiff); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	payloadKubernetesWorkloadDiff.ID = &kubernetesWorkloadDiffID
+	return &payloadKubernetesWorkloadDiff, nil
+}
+
+// ReplaceKubernetesWorkloadDiff updates a kubernetes workload diff with a PUT request.
+func ReplaceKubernetesWorkloadDiff(apiClient *http.Client, apiAddr string, kubernetesWorkloadDiff *v0.KubernetesWorkloadDiff) (*v0.KubernetesWorkloadDiff, error) {
+	client_lib.ReplaceAssociatedObjectsWithNil(kubernetesWorkloadDiff)
+	// capture the object ID, make a copy of the object, then remove fields that
+	// cannot be updated in the API
+	kubernetesWorkloadDiffID := *kubernetesWorkloadDiff.ID
+	payloadKubernetesWorkloadDiff := *kubernetesWorkloadDiff
+	payloadKubernetesWorkloadDiff.ID = nil
+	payloadKubernetesWorkloadDiff.CreatedAt = nil
+	payloadKubernetesWorkloadDiff.UpdatedAt = nil
+
+	jsonKubernetesWorkloadDiff, err := util.MarshalObject(payloadKubernetesWorkloadDiff)
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("failed to marshal provided object to JSON: %w", err)
+	}
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s/%d", apiAddr, v0.PathKubernetesWorkloadDiffs, kubernetesWorkloadDiffID),
+		http.MethodPut,
+		bytes.NewBuffer(jsonKubernetesWorkloadDiff),
+		map[string]string{},
+		http.StatusOK,
+	)
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	if len(response.Data) == 0 {
+		return kubernetesWorkloadDiff, errors.New("threeport API returned no object in response data")
+	}
+
+	jsonData, err := json.Marshal(response.Data[0])
+	if err != nil {
+		return kubernetesWorkloadDiff, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&payloadKubernetesWorkloadDiff); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	payloadKubernetesWorkloadDiff.ID = &kubernetesWorkloadDiffID
+	return &payloadKubernetesWorkloadDiff, nil
+}
+
+// DeleteKubernetesWorkloadDiff deletes a kubernetes workload diff by ID.
+func DeleteKubernetesWorkloadDiff(apiClient *http.Client, apiAddr string, id uint) (*v0.KubernetesWorkloadDiff, error) {
+	var kubernetesWorkloadDiff v0.KubernetesWorkloadDiff
+
+	response, err := client_lib.GetResponse(
+		apiClient,
+		fmt.Sprintf("%s%s/%d", apiAddr, v0.PathKubernetesWorkloadDiffs, id),
+		http.MethodDelete,
+		new(bytes.Buffer),
+		map[string]string{},
+		http.StatusOK,
+	)
+	if err != nil {
+		return &kubernetesWorkloadDiff, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+	}
+
+	if len(response.Data) == 0 {
+		return &kubernetesWorkloadDiff, errors.New("threeport API returned no object in response data")
+	}
+
+	jsonData, err := json.Marshal(response.Data[0])
+	if err != nil {
+		return &kubernetesWorkloadDiff, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(jsonData))
+	decoder.UseNumber()
+	if err := decoder.Decode(&kubernetesWorkloadDiff); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	return &kubernetesWorkloadDiff, nil
+}
+
 // GetKubernetesWorkloadInstances fetches all kubernetes workload instances.
 func GetKubernetesWorkloadInstances(apiClient *http.Client, apiAddr string) (*[]v0.KubernetesWorkloadInstance, error) {
 	var kubernetesWorkloadInstances []v0.KubernetesWorkloadInstance

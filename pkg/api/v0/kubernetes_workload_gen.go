@@ -11,12 +11,15 @@ import (
 
 const (
 	ObjectTypeKubernetesWorkloadDefinition         string = "KubernetesWorkloadDefinition"
+	ObjectTypeKubernetesWorkloadDiff               string = "KubernetesWorkloadDiff"
 	ObjectTypeKubernetesWorkloadInstance           string = "KubernetesWorkloadInstance"
 	ObjectTypeKubernetesWorkloadResourceDefinition string = "KubernetesWorkloadResourceDefinition"
 	ObjectTypeKubernetesWorkloadResourceInstance   string = "KubernetesWorkloadResourceInstance"
 
 	PathKubernetesWorkloadDefinitionVersions         = "/kubernetes-workload-definitions/versions"
 	PathKubernetesWorkloadDefinitions                = "/v0/kubernetes-workload-definitions"
+	PathKubernetesWorkloadDiffVersions               = "/kubernetes-workload-diffs/versions"
+	PathKubernetesWorkloadDiffs                      = "/v0/kubernetes-workload-diffs"
 	PathKubernetesWorkloadInstanceVersions           = "/kubernetes-workload-instances/versions"
 	PathKubernetesWorkloadInstances                  = "/v0/kubernetes-workload-instances"
 	PathKubernetesWorkloadResourceDefinitionVersions = "/kubernetes-workload-resource-definitions/versions"
@@ -98,6 +101,91 @@ func (k *KubernetesWorkloadDefinition) AssociationTypes() []string {
 // AssociationRequiredByTypes returns the fully-qualified type names of children referenced via has-many association slices on KubernetesWorkloadDefinition.
 func (k *KubernetesWorkloadDefinition) AssociationRequiredByTypes() []string {
 	return []string{new(KubernetesWorkloadInstance).GetFullyQualifiedType()}
+}
+
+// NotificationPayload returns the notification payload that is delivered to the
+// controller when a change is made.  It includes the object as presented by the
+// client when the change was made.
+func (kwd *KubernetesWorkloadDiff) NotificationPayload(
+	operation notifications.NotificationOperation,
+	requeue bool,
+	creationTime int64,
+) (*[]byte, error) {
+	notif := notifications.Notification{
+		CreationTime:  &creationTime,
+		Object:        kwd,
+		ObjectVersion: kwd.GetVersion(),
+		Operation:     operation,
+	}
+
+	payload, err := json.Marshal(notif)
+	if err != nil {
+		return &payload, fmt.Errorf("failed to marshal notification payload %+v: %w", kwd, err)
+	}
+
+	return &payload, nil
+}
+
+// DecodeNotifObject takes the threeport object in the form of a
+// map[string]interface and returns the typed object by marshalling into JSON
+// and then unmarshalling into the typed object.  We are not using the
+// mapstructure library here as that requires custom decode hooks to manage
+// fields with non-native go types.
+func (kwd *KubernetesWorkloadDiff) DecodeNotifObject(object interface{}) error {
+	jsonObject, err := json.Marshal(object)
+	if err != nil {
+		return fmt.Errorf("failed to marshal object map from consumed notification message: %w", err)
+	}
+	if err := json.Unmarshal(jsonObject, &kwd); err != nil {
+		return fmt.Errorf("failed to unmarshal json object to typed object: %w", err)
+	}
+	return nil
+}
+
+// GetId returns the unique ID for the object.
+func (kwd *KubernetesWorkloadDiff) GetId() uint {
+	return *kwd.ID
+}
+
+// GetType returns the object type.
+func (kwd *KubernetesWorkloadDiff) GetType() string {
+	return "KubernetesWorkloadDiff"
+}
+
+// GetVersion returns the version of the API object.
+func (kwd *KubernetesWorkloadDiff) GetVersion() string {
+	return "v0"
+}
+
+// GetFullyQualifiedType returns the API-namespace-qualified type name.
+func (kwd *KubernetesWorkloadDiff) GetFullyQualifiedType() string {
+	return "threeport.io/v0.KubernetesWorkloadDiff"
+}
+
+// ScheduledForDeletion returns a pointer to the DeletionScheduled timestamp
+// if scheduled for deletion or nil if not scheduled for deletion.
+func (kwd *KubernetesWorkloadDiff) ScheduledForDeletion() *time.Time {
+	return kwd.DeletionScheduled
+}
+
+// RelationshipTaggedForeignKeys returns the relationship-tagged foreign keys on KubernetesWorkloadDiff.
+func (k *KubernetesWorkloadDiff) RelationshipTaggedForeignKeys() []RelationshipTaggedForeignKey {
+	return []RelationshipTaggedForeignKey{{
+		FieldName:    "BaselineKubernetesWorkloadDefinitionID",
+		ObjectID:     k.BaselineKubernetesWorkloadDefinitionID,
+		ObjectType:   new(KubernetesWorkloadDefinition).GetFullyQualifiedType(),
+		Relationship: RelationshipRequires,
+	}, {
+		FieldName:    "KubernetesRuntimeInstanceID",
+		ObjectID:     k.KubernetesRuntimeInstanceID,
+		ObjectType:   new(KubernetesRuntimeInstance).GetFullyQualifiedType(),
+		Relationship: RelationshipRequires,
+	}, {
+		FieldName:    "KubernetesWorkloadInstanceID",
+		ObjectID:     k.KubernetesWorkloadInstanceID,
+		ObjectType:   new(KubernetesWorkloadInstance).GetFullyQualifiedType(),
+		Relationship: RelationshipRequires,
+	}}
 }
 
 // NotificationPayload returns the notification payload that is delivered to the
