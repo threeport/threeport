@@ -1914,6 +1914,10 @@ definitions:
     type: object
   v0.KubernetesWorkloadDiff:
     properties:
+      BaselineKubernetesWorkloadDefinitionID:
+        description: The deployed workload definition whose instances this comparison
+          covers.
+        type: integer
       CreationAcknowledged:
         description: |-
           Used by controllers to acknowledge deletion and indicate that deletion
@@ -1968,6 +1972,7 @@ definitions:
         description: The proposed workload manifests.
         type: string
     required:
+    - BaselineKubernetesWorkloadDefinitionID
     - KubernetesRuntimeInstanceID
     - Name
     type: object

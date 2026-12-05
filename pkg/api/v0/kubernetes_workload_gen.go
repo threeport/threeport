@@ -171,6 +171,11 @@ func (kwd *KubernetesWorkloadDiff) ScheduledForDeletion() *time.Time {
 // RelationshipTaggedForeignKeys returns the relationship-tagged foreign keys on KubernetesWorkloadDiff.
 func (k *KubernetesWorkloadDiff) RelationshipTaggedForeignKeys() []RelationshipTaggedForeignKey {
 	return []RelationshipTaggedForeignKey{{
+		FieldName:    "BaselineKubernetesWorkloadDefinitionID",
+		ObjectID:     k.BaselineKubernetesWorkloadDefinitionID,
+		ObjectType:   new(KubernetesWorkloadDefinition).GetFullyQualifiedType(),
+		Relationship: RelationshipRequires,
+	}, {
 		FieldName:    "KubernetesRuntimeInstanceID",
 		ObjectID:     k.KubernetesRuntimeInstanceID,
 		ObjectType:   new(KubernetesRuntimeInstance).GetFullyQualifiedType(),

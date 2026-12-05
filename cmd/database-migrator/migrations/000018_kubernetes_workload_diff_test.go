@@ -36,6 +36,14 @@ func TestUp000018_CreatesTheTableWhenItIsMissing(t *testing.T) {
 	require.False(t, versionRows.Next())
 	require.NoError(t, versionRows.Close())
 
+	// the baseline definition column is required
+	var notNull int
+	err = sqlDB.QueryRow(
+		"SELECT \"notnull\" FROM pragma_table_info('v0_kubernetes_workload_diffs') WHERE name = 'baseline_kubernetes_workload_definition_id'",
+	).Scan(&notNull)
+	require.NoError(t, err)
+	require.Equal(t, 1, notNull)
+
 	// the name is unique among rows that are not deleted
 	indexRows, err := sqlDB.Query(
 		"SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_v0_kubernetes_workload_diffs_name'",

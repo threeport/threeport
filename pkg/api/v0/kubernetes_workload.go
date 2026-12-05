@@ -113,6 +113,9 @@ type KubernetesWorkloadDiff struct {
 	// The kubernetes workload instance the proposed objects belong to.
 	KubernetesWorkloadInstanceID *uint `validate:"optional" relationship:"requires"`
 
+	// The deployed workload definition whose instances this comparison covers.
+	BaselineKubernetesWorkloadDefinitionID *uint `validate:"required" gorm:"not null" relationship:"requires;type:KubernetesWorkloadDefinition"`
+
 	// The proposed workload manifests.
 	YAMLDocument *string `validate:"optional"`
 

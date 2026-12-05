@@ -19524,10 +19524,15 @@ const docTemplate = `{
         "v0.KubernetesWorkloadDiff": {
             "type": "object",
             "required": [
+                "BaselineKubernetesWorkloadDefinitionID",
                 "KubernetesRuntimeInstanceID",
                 "Name"
             ],
             "properties": {
+                "BaselineKubernetesWorkloadDefinitionID": {
+                    "description": "The deployed workload definition whose instances this comparison covers.",
+                    "type": "integer"
+                },
                 "CreationAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
                     "type": "string"
