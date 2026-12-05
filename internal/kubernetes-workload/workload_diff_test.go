@@ -207,6 +207,53 @@ func TestProposedWorkloadObjects_UsesStoredResources(t *testing.T) {
 	require.Equal(t, "7", objects[0].GetLabels()[agent.KubernetesWorkloadInstanceLabelKey])
 }
 
+// TestBaselineWorkloadDefinitionID_RejectsAnotherDefinition covers an instance of another definition.
+func TestBaselineWorkloadDefinitionID_RejectsAnotherDefinition(t *testing.T) {
+	// the row names definition 3 and the instance belongs to definition 9
+	baseline := uint(3)
+	other := uint(9)
+	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
+	instance := &api.KubernetesWorkloadInstance{KubernetesWorkloadDefinitionID: &other}
+
+	// the instance is not the workload the row names
+	_, err := baselineWorkloadDefinitionID(diff, instance)
+	require.ErrorIs(t, err, errWorkloadInstanceBaselineMismatch)
+}
+
+// TestBaselineWorkloadDefinitionID_AcceptsTheInstance covers an instance of the baseline definition.
+func TestBaselineWorkloadDefinitionID_AcceptsTheInstance(t *testing.T) {
+	// the instance belongs to the baseline
+	baseline := uint(3)
+	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
+	instance := &api.KubernetesWorkloadInstance{KubernetesWorkloadDefinitionID: &baseline}
+
+	// the comparison covers definition 3
+	got, err := baselineWorkloadDefinitionID(diff, instance)
+	require.NoError(t, err)
+	require.Equal(t, baseline, got)
+}
+
+// TestBaselineWorkloadDefinitionID_AllowsADocumentWithoutAnInstance covers a document and no instance.
+func TestBaselineWorkloadDefinitionID_AllowsADocumentWithoutAnInstance(t *testing.T) {
+	// the row names definition 3
+	baseline := uint(3)
+	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
+
+	// a document still covers that definition
+	got, err := baselineWorkloadDefinitionID(diff, nil)
+	require.NoError(t, err)
+	require.Equal(t, baseline, got)
+}
+
+// TestBaselineWorkloadDefinitionID_RejectsAMissingBaseline covers a row with no baseline.
+func TestBaselineWorkloadDefinitionID_RejectsAMissingBaseline(t *testing.T) {
+	// the row names no definition
+	_, err := baselineWorkloadDefinitionID(&api.KubernetesWorkloadDiff{}, nil)
+
+	// the comparison has no workload to cover
+	require.ErrorIs(t, err, errBaselineWorkloadDefinitionUnset)
+}
+
 // secretObject returns a Secret whose data and stringData are the values under test.
 func secretObject(data, stringData map[string]string) *unstructured.Unstructured {
 	// build a secret with the supplied values

@@ -537,6 +537,31 @@ func placeDocumentNamespaces(
 	return nil
 }
 
+var (
+	errBaselineWorkloadDefinitionUnset  = errors.New("baseline workload definition must be set")
+	errWorkloadInstanceBaselineMismatch = errors.New("workload instance does not belong to the baseline workload definition")
+)
+
+// baselineWorkloadDefinitionID returns the id of the baseline definition the comparison covers.
+// An instance of another definition is rejected.
+func baselineWorkloadDefinitionID(
+	diff *api.KubernetesWorkloadDiff,
+	instance *api.KubernetesWorkloadInstance,
+) (uint, error) {
+	// require the baseline the row names
+	if diff == nil || diff.BaselineKubernetesWorkloadDefinitionID == nil {
+		return 0, errBaselineWorkloadDefinitionUnset
+	}
+
+	// reject an instance of another definition
+	if instance != nil && (instance.KubernetesWorkloadDefinitionID == nil ||
+		*instance.KubernetesWorkloadDefinitionID != *diff.BaselineKubernetesWorkloadDefinitionID) {
+		return 0, errWorkloadInstanceBaselineMismatch
+	}
+
+	return *diff.BaselineKubernetesWorkloadDefinitionID, nil
+}
+
 // sameRuntime returns an error when the diff and the instance name different runtimes.
 func sameRuntime(diff *api.KubernetesWorkloadDiff, instance *api.KubernetesWorkloadInstance) error {
 	// a single runtime needs no comparison

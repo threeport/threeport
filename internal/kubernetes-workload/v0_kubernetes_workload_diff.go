@@ -123,14 +123,6 @@ func kubernetesWorkloadDiffObjects(
 		if err != nil {
 			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload instance: %w", err)
 		}
-		workloadDefinition, err = client.GetKubernetesWorkloadDefinitionByID(
-			r.APIClient,
-			r.APIServer,
-			*workloadInstance.KubernetesWorkloadDefinitionID,
-		)
-		if err != nil {
-			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload definition: %w", err)
-		}
 		existing, err := client.GetKubernetesWorkloadResourceInstancesByID(
 			r.APIClient,
 			r.APIServer,
@@ -140,6 +132,20 @@ func kubernetesWorkloadDiffObjects(
 			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload resource instances: %w", err)
 		}
 		stored = *existing
+	}
+
+	// load the definition the baseline names
+	definitionID, err := baselineWorkloadDefinitionID(kubernetesWorkloadDiff, workloadInstance)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	workloadDefinition, err = client.GetKubernetesWorkloadDefinitionByID(
+		r.APIClient,
+		r.APIServer,
+		definitionID,
+	)
+	if err != nil {
+		return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload definition: %w", err)
 	}
 
 	// reject a diff whose runtime differs from the instance
@@ -186,7 +192,7 @@ func kubernetesWorkloadDiffObjects(
 		definitions, err := client.GetKubernetesWorkloadResourceDefinitionsByID(
 			r.APIClient,
 			r.APIServer,
-			*workloadInstance.KubernetesWorkloadDefinitionID,
+			definitionID,
 		)
 		if err != nil {
 			return nil, nil, nil, nil, fmt.Errorf("failed to get kubernetes workload resource definitions: %w", err)
