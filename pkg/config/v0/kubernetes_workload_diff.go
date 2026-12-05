@@ -10,6 +10,8 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
+const errWorkloadDiffNameMissing = "missing required field in config: Name"
+
 // KubernetesWorkloadDiffConfig is the config for a workload diff.
 // It names related objects instead of their ids.
 type KubernetesWorkloadDiffConfig struct {
@@ -185,6 +187,11 @@ func (w *KubernetesWorkloadDiffConfig) Delete(
 ) (*KubernetesWorkloadDiffConfig, error) {
 	values := w.KubernetesWorkloadDiff
 
+	// require the name before the lookup
+	if values.Name == nil || *values.Name == "" {
+		return nil, errors.New(errWorkloadDiffNameMissing)
+	}
+
 	// read the stored row
 	workloadDiff, err := client.GetKubernetesWorkloadDiffByName(apiClient, apiEndpoint, *values.Name)
 	if err != nil {
@@ -211,7 +218,7 @@ func (w *KubernetesWorkloadDiffConfig) Validate() error {
 
 	// require the name
 	if values.Name == nil {
-		multiError.AppendError(errors.New("missing required field in config: Name"))
+		multiError.AppendError(errors.New(errWorkloadDiffNameMissing))
 	}
 
 	// require the workload definition this comparison covers

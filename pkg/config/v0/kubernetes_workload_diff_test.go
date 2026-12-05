@@ -10,6 +10,16 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
+// TestKubernetesWorkloadDiffConfigDeleteRejectsAMissingName covers a delete with no name.
+func TestKubernetesWorkloadDiffConfigDeleteRejectsAMissingName(t *testing.T) {
+	// an empty config has no name
+	config := KubernetesWorkloadDiffConfig{}
+
+	// delete reports the missing name and does not look up a row
+	_, err := config.Delete(nil, "")
+	require.ErrorContains(t, err, "missing required field in config: Name")
+}
+
 // TestKubernetesWorkloadDiffConfigValidateAcceptsAnInstance covers a proposal
 // named for its workload instance.
 func TestKubernetesWorkloadDiffConfigValidateAcceptsAnInstance(t *testing.T) {
