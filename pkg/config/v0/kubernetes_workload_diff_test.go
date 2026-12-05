@@ -1,0 +1,76 @@
+package v0
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	yaml "sigs.k8s.io/yaml"
+
+	util "github.com/threeport/threeport/pkg/util/v0"
+)
+
+// TestKubernetesWorkloadDiffConfigValidateAcceptsAnInstance covers a proposal
+// named for its workload instance.
+func TestKubernetesWorkloadDiffConfigValidateAcceptsAnInstance(t *testing.T) {
+	// name the proposal for the workload
+	config := KubernetesWorkloadDiffConfig{
+		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
+			Name: util.Ptr("app-proposal"),
+			KubernetesWorkloadInstance: &KubernetesWorkloadInstanceValues{
+				Name: util.Ptr("app"),
+			},
+			BaselineKubernetesWorkloadDefinition: &KubernetesWorkloadDefinitionValues{
+				Name: util.Ptr("app"),
+			},
+			YAMLDocument: util.Ptr("kind: ConfigMap"),
+		},
+	}
+
+	// the instance supplies the runtime
+	assert.NoError(t, config.Validate())
+}
+
+// TestKubernetesWorkloadDiffConfigValidateRejectsMissingManifests covers a config
+// with no manifests and no workload instance.
+func TestKubernetesWorkloadDiffConfigValidateRejectsMissingManifests(t *testing.T) {
+	// set only the name and the baseline
+	config := KubernetesWorkloadDiffConfig{
+		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
+			Name: util.Ptr("app-proposal"),
+			BaselineKubernetesWorkloadDefinition: &KubernetesWorkloadDefinitionValues{
+				Name: util.Ptr("app"),
+			},
+		},
+	}
+
+	// manifests or an instance are required
+	assert.ErrorContains(t, config.Validate(), "YAMLDocument or KubernetesWorkloadInstance.Name")
+}
+
+// TestKubernetesWorkloadDiffConfigCarriesTheProposal covers the config a create
+// command reads.
+func TestKubernetesWorkloadDiffConfigCarriesTheProposal(t *testing.T) {
+	// read the proposal config
+	var config KubernetesWorkloadDiffConfig
+	err := yaml.UnmarshalStrict([]byte(`
+KubernetesWorkloadDiff:
+  Name: app-proposal
+  KubernetesWorkloadInstance:
+    Name: app
+  BaselineKubernetesWorkloadDefinition:
+    Name: app
+  YAMLDocument: |
+    kind: ConfigMap
+`), &config)
+	require.NoError(t, err)
+
+	// the proposal keeps the workload name and the proposed manifests
+	require.NotNil(t, config.KubernetesWorkloadDiff.Name)
+	assert.Equal(t, "app-proposal", *config.KubernetesWorkloadDiff.Name)
+	require.NotNil(t, config.KubernetesWorkloadDiff.KubernetesWorkloadInstance)
+	assert.Equal(t, "app", *config.KubernetesWorkloadDiff.KubernetesWorkloadInstance.Name)
+	require.NotNil(t, config.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition)
+	assert.Equal(t, "app", *config.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name)
+	assert.Contains(t, *config.KubernetesWorkloadDiff.YAMLDocument, "kind: ConfigMap")
+}

@@ -108,3 +108,38 @@ func outputGetv0K8sWorkloadInstancesCmd(
 
 	return nil
 }
+
+// outputGetv0K8sWorkloadDiffsCmd writes one table row for each workload diff.
+func outputGetv0K8sWorkloadDiffsCmd(
+	workloadDiffs *[]config_v0.KubernetesWorkloadDiffConfig,
+) error {
+	// write the name, the instance, the baseline, and the age
+	writer := tabwriter.NewWriter(os.Stdout, 4, 4, 4, ' ', 0)
+	fmt.Fprintln(writer, "NAME\t WORKLOAD INSTANCE\t BASELINE DEFINITION\t AGE")
+	for _, workloadDiff := range *workloadDiffs {
+		instanceName := ""
+		if workloadDiff.KubernetesWorkloadDiff.KubernetesWorkloadInstance != nil &&
+			workloadDiff.KubernetesWorkloadDiff.KubernetesWorkloadInstance.Name != nil {
+			instanceName = *workloadDiff.KubernetesWorkloadDiff.KubernetesWorkloadInstance.Name
+		}
+		baselineName := ""
+		if workloadDiff.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition != nil &&
+			workloadDiff.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name != nil {
+			baselineName = *workloadDiff.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name
+		}
+		age := ""
+		if workloadDiff.KubernetesWorkloadDiff.Age != nil {
+			age = *workloadDiff.KubernetesWorkloadDiff.Age
+		}
+		fmt.Fprintln(
+			writer,
+			*workloadDiff.KubernetesWorkloadDiff.Name, "\t",
+			instanceName, "\t",
+			baselineName, "\t",
+			age,
+		)
+	}
+	writer.Flush()
+
+	return nil
+}
