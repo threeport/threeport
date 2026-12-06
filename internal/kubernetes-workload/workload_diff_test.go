@@ -1,6 +1,7 @@
 package kubernetesworkload
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -60,6 +61,29 @@ func TestCompareWorkloadObjects_ReportsADataChange(t *testing.T) {
 	require.Contains(t, text, "ConfigMap/default/app")
 	require.Contains(t, text, "one")
 	require.Contains(t, text, "two")
+}
+
+// TestCompareWorkloadObjects_ReportsALiveFieldTheProposalOmits covers a field only the cluster has.
+func TestCompareWorkloadObjects_ReportsALiveFieldTheProposalOmits(t *testing.T) {
+	// the live object carries an annotation the proposal does not
+	const hotfix = "example.com/hotfix"
+	live := configMap("one")
+	live.SetAnnotations(map[string]string{hotfix: "manual"})
+
+	// compare the proposal to the live object
+	text, err := compareWorkloadObjects(configMap("one"), live)
+	require.NoError(t, err)
+
+	// the annotation is a removal and the proposal does not add it
+	found := false
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.Contains(line, hotfix) {
+			continue
+		}
+		require.Truef(t, strings.HasPrefix(line, "-"), "live field is not a removal: %q\n%s", line, text)
+		found = true
+	}
+	require.True(t, found, text)
 }
 
 // TestCompareLiveObjects_ReportsAMissingObject covers an object the cluster does not have.
