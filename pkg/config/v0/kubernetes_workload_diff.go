@@ -42,6 +42,9 @@ type KubernetesWorkloadDiffValues struct {
 	// The comparison of the proposed objects to the live objects.
 	Diff *string
 
+	// Whether the controller has stored the comparison.
+	Reconciled *bool
+
 	// The age of the workload diff.
 	Age *string
 }
@@ -352,6 +355,7 @@ func workloadDiffConfig(
 			BaselineKubernetesWorkloadDefinition: baseline,
 			YAMLDocument:                         workloadDiff.YAMLDocument,
 			Diff:                                 workloadDiff.Diff,
+			Reconciled:                           workloadDiff.Reconciled,
 			Age:                                  util.Ptr(util.GetAgeFormatted(workloadDiff.CreatedAt)),
 		},
 	}, nil
