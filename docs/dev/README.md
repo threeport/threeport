@@ -3,6 +3,9 @@
 To get started with a development environment, see our [Quickstart
 Guide](quickstart.md) and [Contribuing Guide](contributing.md).
 
+To run a control plane from a commit on a release branch that has not been
+released yet, see [Head Builds](head-builds.md).
+
 ## Overview
 
 This threeport repo contains the core components of the threeport control plane.
@@ -27,7 +30,7 @@ Following is an overview of what lives at the root of this repo:
     control plane.
   * [tptctl](../../cmd/tptctl/README.md) is the primary client CLI for threeport uers.
   * [tptdev](../../cmd/tptdev/README.md) is a developer tool for threeport.
-  * [workload-controller](../../cmd/workload-controller/README.md) is the threeport
+  * [kubernetes-workload-controller](../../cmd/kubernetes-workload-controller/README.md) is the threeport
     controller that manages containerized workloads on Kubernetes for users.
   * [control-plane-controller](../../cmd/control-plane-controller/README.md) is the threeport
     controller that manages control planes created by the threeport control plane itself.
@@ -65,7 +68,6 @@ Following is an index of package documentation:
 * [`internal/aws`](../../internal/aws/README.md)
 * [`internal/cli`](../../internal/cli/README.md)
 * [`internal/codegen`](../../internal/codegen/README.md)
-* [`internal/gateway`](../../internal/gateway/README.md)
 * [`internal/kube`](../../internal/kube/README.md)
 * [`internal/kubernetesruntime`](../../internal/kubernetesruntime/README.md)
 * [`internal/log`](../../internal/log/README.md)

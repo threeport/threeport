@@ -5,9 +5,11 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/client-go/discovery"
@@ -15,6 +17,23 @@ import (
 	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
 )
+
+// apiRequestTimeout bounds one API call so a connection to a replaced API pod cannot wait forever.
+const apiRequestTimeout = 2 * time.Minute
+
+// apiDialTimeout bounds the connection to the API, so an address nothing answers
+// on fails in seconds instead of holding the call for the whole request timeout.
+const apiDialTimeout = 10 * time.Second
+
+// apiTransport returns the transport for the API, which bounds the connection
+// and the TLS handshake to dialTimeout.
+func apiTransport(tlsConfig *tls.Config, dialTimeout time.Duration) *http.Transport {
+	return &http.Transport{
+		TLSClientConfig:     tlsConfig,
+		DialContext:         (&net.Dialer{Timeout: dialTimeout}).DialContext,
+		TLSHandshakeTimeout: dialTimeout,
+	}
+}
 
 // GetHTTPClient returns an HTTP client with TLS configuration when authEnabled
 // is true, and an HTTP client without TLS when authEnabled is false.  If used
@@ -31,6 +50,7 @@ func GetHTTPClient(
 ) (*http.Client, error) {
 	if !authEnabled {
 		return &http.Client{
+			Timeout: apiRequestTimeout,
 			Transport: &CustomTransport{
 				CustomRoundTripper: Chain(nil),
 				IsTlsEnabled:       false,
@@ -83,7 +103,7 @@ func GetHTTPClient(
 
 		rootCA = string(caCertBytes)
 	} else {
-		return nil, errors.New("could not find certificate files")
+		return nil, errors.New("could not load client authentication certificates")
 	}
 
 	// create certificate pool and add certificate authority
@@ -96,14 +116,12 @@ func GetHTTPClient(
 		RootCAs:      caCertPool,
 	}
 
-	tlsTransport := &http.Transport{
-		TLSClientConfig: tlsConfig,
-	}
+	tlsTransport := apiTransport(tlsConfig, apiDialTimeout)
 
 	var apiClient *http.Client
 	var customTransport *CustomTransport
 
-	if sessionToken != "" {
+	if sessionToken == "" {
 		customTransport = &CustomTransport{
 			CustomRoundTripper: Chain(tlsTransport),
 			IsTlsEnabled:       true,
@@ -118,14 +136,22 @@ func GetHTTPClient(
 	}
 
 	apiClient = &http.Client{
+		Timeout:   apiRequestTimeout,
 		Transport: customTransport,
 	}
 
 	return apiClient, nil
 }
 
-// GetKubeDynamicClientAndMapper returns a dynamic client and rest mapper for a given kubeconfig path.
+// GetKubeDynamicClientAndMapper returns a dynamic client and rest
+// mapper for the given kubeconfig path. An empty path falls back to
+// client-go's standard kubeconfig precedence ($KUBECONFIG, then
+// ~/.kube/config).
 func GetKubeDynamicClientAndMapper(kubeconfigPath string) (*dynamic.DynamicClient, meta.RESTMapper, error) {
+	if kubeconfigPath == "" {
+		kubeconfigPath = clientcmd.NewDefaultClientConfigLoadingRules().GetDefaultFilename()
+	}
+
 	// create the config from the path
 	config, err := clientcmd.BuildConfigFromFlags("", kubeconfigPath)
 	if err != nil {

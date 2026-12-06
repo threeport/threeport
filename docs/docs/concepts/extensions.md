@@ -62,7 +62,7 @@ app. The reconcilers in the Custom Threeport Controller understand the custom
 app's requirements and creates the primitive Threeport objects on behalf of the
 developer when instances are deployed.
 
-![Primitive Object Abstraction](../img/ThreeportForPlatformEngineers.png)
+![Primitive Object Abstraction](../img/ThreeportForPlatformEngineers.drawio.svg)
 
 ### Custom Infrastructure Management
 
@@ -71,24 +71,35 @@ services not supported by core Threeport, a module can be built that manages
 those services as a part of an app instance deployment.
 
 This example extends the previous to add a controller to manage AWS ElastiCache
-and CloudFront instances that are used in the app stack. We encourage software
-engineers to use the [AWS Go SDK](https://github.com/aws/aws-sdk-go-v2) in use
-cases such as this by creating a library for services your organization manages.
-We follow a similar approach with the
-[aws-builder](https://github.com/nukleros/aws-builder) project that we maintain
-to support Threeport.
+and CloudFront instances that are used in the app stack.
+
+Core Threeport provisions its EKS clusters with [Pulumi](https://github.com/pulumi/pulumi),
+driven from Go through its Automation API, and falls back to the [AWS Go
+SDK](https://github.com/aws/aws-sdk-go-v2) for the IAM work that has to happen
+before and after the stack runs.  That is a reasonable model to follow: declare
+the resources that form a graph, and reach for the SDK where ordering or a
+cloud API's own semantics make a declarative resource awkward.  The relevant
+code lives in `internal/provider` — `eks_pulumi.go` for the resource graph and
+`aws_bootstrap.go` for the SDK calls — alongside the equivalents for GCP and
+OCI.
+
+Either approach fits a custom controller.  A module that manages a handful of
+services may find the SDK alone simpler than a stack; one that manages a
+network of related resources will get more out of Pulumi, which also gives you
+state and drift detection without having to build them.
 
 Platform engineers have other Kubernetes-based solutions that may also be
 appropriate such as the [AWS Controllers for
 Kubernetes](https://aws-controllers-k8s.github.io/community/docs/community/overview/).
 
-We generally do not recommend using an infrastructure-as-code solution such as
-Terraform or CloudFormation. These do not offer the flexibility and
-sophistication that direct integrations or Kubernetes-based abstractions do.
+We generally do not recommend driving infrastructure from static
+infrastructure-as-code files such as Terraform configurations or CloudFormation
+templates.  A controller reconciles continuously against a desired state it
+reads from the Threeport API, which a file-driven workflow does not give you.
 
-![Custom AWS Services](../img/ThreeportExtensionCustomAWSServices.png)
+![Custom AWS Services](../img/ThreeportExtensionCustomAWSServices.drawio.svg)
 
-### Advanced Application Orchestration
+### Advanced Application Lifecycle Orchestration
 
 This approach is more involved to develop but produces the best outcome. It is most 
 appropriate for the highest value revenue-generating applications, especially those that 
@@ -102,13 +113,13 @@ the Kubernetes operator where it is more effective.
 In this case, native Threeport objects can be used to provision AWS managed
 services, e.g. RDS, as well as support services, e.g. Domain Names and Gateways.
 However, by leveraging a Kubernetes operator, the custom Threeport controller
-need only create a single Workload object that defines the "CustomApp"
+need only create a single KubernetesWorkload object that defines the "CustomApp"
 Kubernetes resource, shown in this diagram in dark orange. On the Kubernetes
 cluster, the Custom App Operator, shown in light orange in this diagram, deploys
 all of the individual Kubernetes resources in response to that CustomApp
 resource being created, updated or deleted.
 
-![Advanced App Orchestration](../img/AdvancedAppOrchestration.png)
+![Advanced ALCO](../img/AdvancedAppOrchestration.drawio.svg)
 
 The advantages to this approach are as follows:
 
@@ -142,10 +153,38 @@ The disadvantages:
 * The API contracts between the two projects need to be maintained and managed
   well.
 
-In summary, the advanced application orchestration approach requires greater
+In summary, the advanced ALCO approach requires greater
 engineering expertise and investment, but for high-value applications
 with relatively large development teams, the savings in developer toil and
 application reliability make the trade-off worthwhile.
+
+## Reaching a Module's API
+
+A module runs its own API server, but clients never connect to it directly.
+When the module's API server starts, it registers its routes with the core
+Threeport API, and the core API proxies requests for those routes to the
+module. The module's objects are reached at the same address as everything
+else in Threeport.
+
+### API Docs
+
+The core Threeport API serves its Swagger docs at `swagger/index.html`.
+
+A module serves its own docs, describing its own objects, at
+`swagger/<module API name>/index.html` on the core API. The module API name is
+the module's API namespace followed by `<module name>-module-api`. For a module
+named `Widget` in the API namespace `widget.example.com`, that's:
+
+```
+swagger/widget.example.com/widget-module-api/index.html
+```
+
+The docs are generated in the module's repo with `mage dev:generateSwaggerDocs`,
+which writes them to `pkg/api-server/v0/docs` from the API objects and the
+`ApiDocs` section of `sdk-config.yaml`. Run it after changing the module's API
+objects, and before building the module's images, so the API server serves
+current docs. Until a module runs it the first time, it serves a placeholder
+with no paths.
 
 ## Summary
 

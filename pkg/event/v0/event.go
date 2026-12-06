@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
+	"strings"
 	"time"
 
 	"github.com/go-logr/logr"
-	v0 "github.com/threeport/threeport/pkg/api/v0"
+	"github.com/iancoleman/strcase"
+	apilib "github.com/threeport/threeport/pkg/api/lib/v0"
+	api "github.com/threeport/threeport/pkg/api/v0"
 	client_v0 "github.com/threeport/threeport/pkg/client/v0"
 	tp_errors "github.com/threeport/threeport/pkg/errors/v0"
 	notifications "github.com/threeport/threeport/pkg/notifications/v0"
@@ -17,14 +19,30 @@ import (
 
 const (
 	// Default event reasons for crud operations.
-	ReasonSuccessfulCreate = "SuccessfulCreate"
-	ReasonFailedCreate     = "FailedCreate"
+	ReasonCreateInProgress = "CreateInProgress"
+	ReasonCreateSuccessful = "CreateSuccessful"
+	ReasonCreateFailed     = "CreateFailed"
 
-	ReasonSuccessfulUpdate = "SuccessfulUpdate"
-	ReasonFailedUpdate     = "FailedUpdate"
+	ReasonUpdateInProgress = "UpdateInProgress"
+	ReasonUpdateSuccessful = "UpdateSuccessful"
+	ReasonUpdateFailed     = "UpdateFailed"
 
-	ReasonSuccessfulDelete = "SuccessfulDelete"
-	ReasonFailedDelete     = "FailedDelete"
+	ReasonDeleteInProgress = "DeleteInProgress"
+	ReasonDeleteSuccessful = "DeleteSuccessful"
+	ReasonDeleteFailed     = "DeleteFailed"
+
+	// ReasonInfrastructureAbandoned marks a delete that went ahead on an
+	// operator's explicit request even though cloud resources may be left
+	// running and no longer tracked.
+	ReasonInfrastructureAbandoned = "InfrastructureAbandoned"
+
+	// ReasonUpgradeRefused marks a cluster upgrade the controller refused:
+	// it would have replaced or deleted the cluster's resources, or
+	// Threeport didn't create the cluster.
+	ReasonUpgradeRefused = "UpgradeRefused"
+
+	// ReasonUpgradeFailed marks a cluster upgrade that failed.
+	ReasonUpgradeFailed = "UpgradeFailed"
 
 	// Default event types
 	TypeNormal  = "Normal"
@@ -45,132 +63,39 @@ type EventRecorder struct {
 	ReportingController string
 }
 
-// RecordEvent records a new event with the given information.
+// RecordEvent stamps the reporting controller, timestamps, and count 1,
+// binds the event to the subject object, and stores it.
 func (r *EventRecorder) RecordEvent(
-	event *v0.Event,
+	event *api.Event,
 	objectId uint,
-	objectVersion string,
-	objectType string,
+	fullyQualifiedObjectType string,
 ) error {
-	formatString := "reason=%s&note=%s&type=%s&objectid=%d"
-	formatArgs := []any{
-		url.QueryEscape(*event.Reason),
-		url.QueryEscape(*event.Note),
-		url.QueryEscape(*event.Type),
-		objectId,
+	// stamp controller, timestamps, count 1, and an empty note when unset
+	now := time.Now()
+	event.ReportingController = &r.ReportingController
+	event.EventTime = util.Ptr(now)
+	event.LastObservedTime = util.Ptr(now)
+	event.Count = util.Ptr(uint(1))
+	if event.Note == nil {
+		event.Note = util.Ptr("")
 	}
 
-	query := fmt.Sprintf(formatString, formatArgs...)
-	events, err := client_v0.GetEventsJoinAttachedObjectReferenceByQueryString(
-		r.APIClient,
-		r.APIServer,
-		query,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to get events by object id %d: %w", objectId, err)
+	// bind the event to the subject object
+	event.ObjectType = util.Ptr(fullyQualifiedObjectType)
+	event.ObjectID = util.Ptr(objectId)
+
+	if _, err := client_v0.CreateEvent(r.APIClient, r.APIServer, event); err != nil {
+		return fmt.Errorf("failed to create event: %w", err)
 	}
-
-	var createdEvent *v0.Event
-	switch len(*events) {
-	case 0:
-		// use operations abstraction to atomically create event
-		// and attached object reference
-		operations := util.Operations{}
-		var createdAttachedObjectReference *v0.AttachedObjectReference
-
-		event.ReportingController = &r.ReportingController
-		event.EventTime = util.Ptr(time.Now())
-		event.LastObservedTime = util.Ptr(time.Now())
-		event.Count = util.Ptr(uint(1))
-		operations.AppendOperation(util.Operation{
-			Name: "event",
-			Create: func() error {
-				createdEvent, err = client_v0.CreateEvent(r.APIClient, r.APIServer, event)
-				if err != nil {
-					return fmt.Errorf("failed to create event: %w", err)
-				}
-
-				return nil
-			},
-			Delete: func() error {
-				_, err = client_v0.DeleteEvent(r.APIClient, r.APIServer, *createdEvent.ID)
-				if err != nil {
-					return fmt.Errorf("failed to delete event: %w", err)
-				}
-				return nil
-			},
-		})
-
-		operations.AppendOperation(util.Operation{
-			Name: "attached object reference",
-			Create: func() error {
-				createdAttachedObjectReference, err = client_v0.CreateAttachedObjectReference(
-					r.APIClient,
-					r.APIServer,
-					&v0.AttachedObjectReference{
-						ObjectType:         util.Ptr(fmt.Sprintf("%s.%s", objectVersion, objectType)),
-						ObjectID:           util.Ptr(objectId),
-						AttachedObjectType: util.Ptr(util.TypeName(v0.Event{})),
-						AttachedObjectID:   createdEvent.ID,
-					},
-				)
-				if err != nil {
-					return fmt.Errorf("failed to create attached object reference: %w", err)
-				}
-				return nil
-			},
-			Delete: func() error {
-				_, err = client_v0.DeleteAttachedObjectReference(
-					r.APIClient,
-					r.APIServer,
-					*createdAttachedObjectReference.ID,
-				)
-				if err != nil {
-					return fmt.Errorf("failed to delete attached object reference: %w", err)
-				}
-				return nil
-			},
-		})
-
-		operations.AppendOperation(util.Operation{
-			Name: "update event",
-			Create: func() error {
-				event.AttachedObjectReferenceID = createdAttachedObjectReference.ID
-				_, err = client_v0.UpdateEvent(r.APIClient, r.APIServer, event)
-				if err != nil {
-					return fmt.Errorf("failed to update event: %w", err)
-				}
-				return nil
-			},
-		})
-
-		// execute all operations
-		if err := operations.Create(); err != nil {
-			return fmt.Errorf("failed to create event: %w", err)
-		}
-	case 1:
-		event = &(*events)[0]
-		event.Count = util.Ptr(uint((*event.Count + 1)))
-		event.LastObservedTime = util.Ptr(time.Now())
-		_, err := client_v0.UpdateEvent(r.APIClient, r.APIServer, event)
-		if err != nil {
-			return fmt.Errorf("failed to update event: %w", err)
-		}
-	default:
-		return fmt.Errorf("unexpected number of events found: %d", len(*events))
-	}
-
 	return nil
 }
 
-// HandleEventOverride records the specified event
-// unless the provided error is an ErrWithEvent,
-// in which case it records the event provided
+// HandleEventOverride records the event carried by a typed error, or the
+// fallback event with the error appended to its note.
 func (r *EventRecorder) HandleEventOverride(
-	event *v0.Event,
+	event *api.Event,
 	objectId uint,
-	objectVersion string,
-	objectType string,
+	fullyQualifiedObjectType string,
 	err error,
 	log *logr.Logger,
 ) {
@@ -180,33 +105,244 @@ func (r *EventRecorder) HandleEventOverride(
 		if err := r.RecordEvent(
 			&errWithEvent.Event,
 			objectId,
-			objectVersion,
-			objectType,
+			fullyQualifiedObjectType,
 		); err != nil {
 			log.Error(err, "failed to record event")
 		}
 	default:
-		if err := r.RecordEvent(
+		// append the error to the fallback note, truncated to 500 bytes to bound row size
+		if err != nil && event != nil {
+			wrapped := fmt.Sprintf("%s: %v", util.Deref(event.Note), err)
+			event.Note = util.Ptr(truncateNote(wrapped))
+		}
+		if recordErr := r.RecordEvent(
 			event,
 			objectId,
-			objectVersion,
-			objectType,
-		); err != nil {
-			log.Error(err, "failed to record event")
+			fullyQualifiedObjectType,
+		); recordErr != nil {
+			log.Error(recordErr, "failed to record event")
 		}
 	}
+}
+
+// maxNoteLength bounds the size of an event note, and so the event's row.
+const maxNoteLength = 500
+
+// truncateNote cuts a note down to maxNoteLength bytes.
+func truncateNote(note string) string {
+	if len(note) > maxNoteLength {
+		return note[:maxNoteLength]
+	}
+	return note
+}
+
+// TruncateNote cuts a note down to the length an event note is bounded to, for
+// a caller that records its own events rather than through HandleEventOverride.
+func TruncateNote(note string) string {
+	return truncateNote(note)
 }
 
 // GetSuccessReasonForOperation returns the default reason for the operation.
 func GetSuccessReasonForOperation(operation notifications.NotificationOperation) string {
 	switch operation {
 	case notifications.NotificationOperationCreated:
-		return ReasonSuccessfulCreate
+		return ReasonCreateSuccessful
 	case notifications.NotificationOperationUpdated:
-		return ReasonSuccessfulUpdate
+		return ReasonUpdateSuccessful
 	case notifications.NotificationOperationDeleted:
-		return ReasonSuccessfulDelete
+		return ReasonDeleteSuccessful
 	default:
 		return ""
 	}
+}
+
+// GetInProgressReasonForOperation returns the in-progress reason for the operation.
+func GetInProgressReasonForOperation(operation notifications.NotificationOperation) string {
+	switch operation {
+	case notifications.NotificationOperationCreated:
+		return ReasonCreateInProgress
+	case notifications.NotificationOperationUpdated:
+		return ReasonUpdateInProgress
+	case notifications.NotificationOperationDeleted:
+		return ReasonDeleteInProgress
+	default:
+		return ""
+	}
+}
+
+// CreateNote returns a create-progress note listing owned, associated,
+// married, and required-by kinds. Extra married kinds may be supplied.
+func CreateNote(
+	owner api.RelationshipTaggedForeignKeyProvider,
+	marriesExtras ...string,
+) string {
+	owns, marries := foreignKeyKinds(owner)
+	marries = append(marries, marriesExtras...)
+	associates := associationKinds(owner, owns)
+	requiredBy := associationRequiredByKinds(owner)
+
+	parts := []string{"creating"}
+	if len(owns) > 0 {
+		parts = append(parts, ownsClause(owns))
+	}
+	if len(associates) > 0 {
+		parts = append(parts, associatesClause(associates))
+	}
+	if len(marries) > 0 {
+		parts = append(parts, marriesClause(marries))
+	}
+	if len(requiredBy) > 0 {
+		parts = append(parts, requiredByClause(requiredBy))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// UpdateNote returns the update-progress note. An update does not change
+// the owner's composition, so no relationship clauses are appended.
+func UpdateNote() string {
+	return "updating"
+}
+
+// DeleteNote returns a delete-progress note listing cascade targets and
+// married kinds. Extra married kinds may be supplied.
+func DeleteNote(
+	owner api.RelationshipTaggedForeignKeyProvider,
+	marriesExtras ...string,
+) string {
+	owns, marries := foreignKeyKinds(owner)
+	marries = append(marries, marriesExtras...)
+	associates := associationKinds(owner, owns)
+	requiredBy := associationRequiredByKinds(owner)
+
+	cascades := make([]string, 0, len(owns)+len(associates)+len(requiredBy))
+	seen := map[string]bool{}
+	for _, kind := range owns {
+		if !seen[kind] {
+			cascades = append(cascades, kind)
+			seen[kind] = true
+		}
+	}
+	for _, kind := range associates {
+		if !seen[kind] {
+			cascades = append(cascades, kind)
+			seen[kind] = true
+		}
+	}
+	for _, kind := range requiredBy {
+		if !seen[kind] {
+			cascades = append(cascades, kind)
+			seen[kind] = true
+		}
+	}
+
+	parts := []string{"deleting"}
+	if len(cascades) > 0 {
+		parts = append(parts, cascadeOwnedClause(cascades))
+	}
+	if len(marries) > 0 {
+		parts = append(parts, marriedClause(marries))
+	}
+	return strings.Join(parts, "; ")
+}
+
+// foreignKeyKinds returns unique owned kinds and married kinds in
+// declaration order from the owner's tagged foreign keys.
+func foreignKeyKinds(owner api.RelationshipTaggedForeignKeyProvider) (owns, marries []string) {
+	seenOwns := map[string]bool{}
+	for _, fk := range owner.RelationshipTaggedForeignKeys() {
+		kind := kebabKindFromQualifiedType(fk.ObjectType)
+		switch fk.Relationship {
+		case api.RelationshipOwns:
+			if !seenOwns[kind] {
+				owns = append(owns, kind)
+				seenOwns[kind] = true
+			}
+		case api.RelationshipMarries:
+			marries = append(marries, kind)
+		}
+	}
+	return owns, marries
+}
+
+// associationKinds returns associated kinds that are not already listed
+// as owned, or nil if the owner does not provide association types.
+func associationKinds(owner api.RelationshipTaggedForeignKeyProvider, ownsSeen []string) []string {
+	provider, ok := owner.(api.AssociationTypesProvider)
+	if !ok {
+		return nil
+	}
+	skip := map[string]bool{}
+	for _, kind := range ownsSeen {
+		skip[kind] = true
+	}
+	var kinds []string
+	for _, qualifiedType := range provider.AssociationTypes() {
+		kind := kebabKindFromQualifiedType(qualifiedType)
+		if skip[kind] {
+			continue
+		}
+		kinds = append(kinds, kind)
+		skip[kind] = true
+	}
+	return kinds
+}
+
+// associationRequiredByKinds returns unique kinds that list this owner
+// as required, or nil if the owner does not provide them.
+func associationRequiredByKinds(owner api.RelationshipTaggedForeignKeyProvider) []string {
+	provider, ok := owner.(api.AssociationRequiredByTypesProvider)
+	if !ok {
+		return nil
+	}
+	seen := map[string]bool{}
+	var kinds []string
+	for _, qualifiedType := range provider.AssociationRequiredByTypes() {
+		kind := kebabKindFromQualifiedType(qualifiedType)
+		if seen[kind] {
+			continue
+		}
+		kinds = append(kinds, kind)
+		seen[kind] = true
+	}
+	return kinds
+}
+
+// ownsClause formats the owned-kinds fragment of a progress note.
+func ownsClause(kinds []string) string {
+	return "owns " + strings.Join(kinds, ", ")
+}
+
+// associatesClause formats the associated-kinds fragment of a progress note.
+func associatesClause(kinds []string) string {
+	return "associates " + strings.Join(kinds, ", ")
+}
+
+// marriesClause formats the married-kinds fragment of a create-progress note.
+func marriesClause(kinds []string) string {
+	return "marries " + strings.Join(kinds, ", ")
+}
+
+// requiredByClause formats the required-by-kinds fragment of a progress note.
+func requiredByClause(kinds []string) string {
+	return "required by " + strings.Join(kinds, ", ")
+}
+
+// cascadeOwnedClause formats the cascade-target fragment of a delete-progress note.
+func cascadeOwnedClause(kinds []string) string {
+	return "cascades to owned " + strings.Join(kinds, ", ")
+}
+
+// marriedClause formats the married-kinds fragment of a delete-progress note.
+func marriedClause(kinds []string) string {
+	return "married " + strings.Join(kinds, ", ")
+}
+
+// kebabKindFromQualifiedType returns the kebab-case type name from a
+// qualified type such as threeport.io/v0.Widget, or the input if parsing fails.
+func kebabKindFromQualifiedType(qualifiedType string) string {
+	_, _, typeName, ok := apilib.ParseQualifiedType(qualifiedType)
+	if !ok {
+		return qualifiedType
+	}
+	return strcase.ToKebab(typeName)
 }

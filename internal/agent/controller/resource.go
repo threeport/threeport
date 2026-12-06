@@ -8,7 +8,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer/json"
@@ -27,7 +26,7 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 	ctx context.Context,
 	gvr schema.GroupVersionResource,
 	workloadType string,
-	workloadInstanceID uint,
+	k8sWorkloadInstanceID uint,
 	resourceName string,
 	resourceNamespace string,
 	threeportID uint,
@@ -40,7 +39,7 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 		"resourceName", resourceName,
 		"resourceNamespace", resourceNamespace,
 		"workloadType", workloadType,
-		"workloadResourceInstanceID", threeportID,
+		"kubernetesWorkloadResourceInstanceID", threeportID,
 	)
 
 	// use dynamic client to watch specified resource
@@ -63,12 +62,7 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 	// create and run a new informer for events related to this watched resource
 	stopChan := make(chan struct{})
 	clientset, err := kubernetes.NewForConfig(r.RESTConfig)
-	listWatcher := cache.NewListWatchFromClient(
-		clientset.CoreV1().RESTClient(),
-		"events",
-		metav1.NamespaceAll,
-		fields.Everything(),
-	)
+	listWatcher := eventListWatch(clientset.CoreV1().RESTClient(), resourceUID)
 	informer := cache.NewSharedInformer(listWatcher, &corev1.Event{}, 6e+11) // re-sync every 10 min
 	go informer.Run(stopChan)
 
@@ -77,7 +71,7 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 		ctx,
 		resourceUID,
 		workloadType,
-		workloadInstanceID,
+		k8sWorkloadInstanceID,
 		threeportID,
 		informer,
 	)
@@ -123,10 +117,10 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 		// create notification object and send over notif channel so that
 		// threeport API gets updated
 		resourceOp := notify.ResourceOperation{
-			WorkloadType:               workloadType,
-			WorkloadResourceInstanceID: threeportID,
-			OperationType:              string(op.Type),
-			OperationObject:            string(objectJSON),
+			WorkloadType:                         workloadType,
+			KubernetesWorkloadResourceInstanceID: threeportID,
+			OperationType:                        string(op.Type),
+			OperationObject:                      string(objectJSON),
 		}
 		threeportNotif := notify.ThreeportNotif{
 			Operation: &resourceOp,

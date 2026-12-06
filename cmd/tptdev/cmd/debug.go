@@ -5,12 +5,9 @@ package cmd
 
 import (
 	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
-	"k8s.io/client-go/util/homedir"
 
-	auth "github.com/threeport/threeport/pkg/auth/v0"
 	cli "github.com/threeport/threeport/pkg/cli/v0"
 	client_lib "github.com/threeport/threeport/pkg/client/lib/v0"
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
@@ -18,9 +15,12 @@ import (
 )
 
 var disable bool
-var liveReload bool
-var authEnabled bool
 var debugComponentNames string
+
+// kubeconfigPath backs the --kubeconfig flag on both the debug and the build
+// commands. Each has to register the flag itself: cobra binds flags per
+// command, so a command that reads this without registering it always sees the
+// empty string and silently falls back to the default kubeconfig.
 var kubeconfigPath string
 var controlPlaneNamespace string
 
@@ -51,9 +51,7 @@ var DebugCmd = &cobra.Command{
 		// set CreateOrUpdateKubeResources so we can update existing deployments
 		cpi.Opts.CreateOrUpdateKubeResources = true
 		cpi.Opts.Debug = !disable
-		cpi.Opts.LiveReload = liveReload
 		cpi.Opts.DevEnvironment = false
-		cpi.Opts.AuthEnabled = authEnabled
 		cpi.Opts.Namespace = controlPlaneNamespace
 
 		// create dynamic client and rest mapper
@@ -63,12 +61,8 @@ var DebugCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		// generate new DB client credentials
-		dbCreds, err := auth.GenerateDbCreds()
-		if err != nil {
-			cli.Error("failed to generated DB client credentials", err)
-			os.Exit(1)
-		}
+		// detect auth state from the running API server deployment
+		cpi.Opts.AuthEnabled = detectAuthEnabled(dynamicKubeClient)
 
 		// update deployments
 		for _, component := range debugComponents {
@@ -77,7 +71,7 @@ var DebugCmd = &cobra.Command{
 				if err := cpi.UpdateThreeportAPIDeployment(
 					dynamicKubeClient,
 					&mapper,
-					dbCreds,
+					nil,
 				); err != nil {
 					cli.Error("failed to apply threeport rest api", err)
 					os.Exit(1)
@@ -87,7 +81,6 @@ var DebugCmd = &cobra.Command{
 				if err := cpi.UpdateThreeportAgentDeployment(
 					dynamicKubeClient,
 					&mapper,
-					controlPlaneNamespace,
 				); err != nil {
 					cli.Error("failed to apply threeport agent", err)
 					os.Exit(1)
@@ -111,31 +104,23 @@ func init() {
 	rootCmd.AddCommand(DebugCmd)
 	DebugCmd.Flags().StringVarP(
 		&debugComponentNames,
-		"names", "n", "", "Comma-delimited list of component names to update with debug images (rest-api,agent,workload-controller etc). Defaults to all components.",
+		"names", "n", "", "Comma-delimited list of component names to update with debug images (rest-api,agent,kubernetes-workload-controller etc). Defaults to all components.",
 	)
 	DebugCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneImageRepo,
-		"control-plane-image-repo", "r", "", "Alternate image repo to pull threeport control plane images from.",
+		"control-plane-image-namespace", "r", "", "Alternate image namespace to pull threeport control plane images from.",
 	)
 	DebugCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneImageTag,
-		"control-plane-image-tag", "t", "", "Alternate image tag to pull threeport control plane images from.",
+		"control-plane-image-tag", "t", "", "Alternate image tag for threeport control plane images.",
 	)
 	DebugCmd.Flags().BoolVar(
 		&disable,
 		"disable", false, "Disable debug mode.",
 	)
 	DebugCmd.Flags().BoolVar(
-		&liveReload,
-		"live-reload", false, "Enable live-reload via air.",
-	)
-	DebugCmd.Flags().BoolVar(
 		&cliArgs.Verbose,
-		"verbose", false, "Enable verbose logging in control plane components, delve, and cli logs.",
-	)
-	DebugCmd.Flags().BoolVar(
-		&authEnabled,
-		"auth-enabled", false, "Specify if auth is enabled on target control plane.",
+		"verbose", false, "Enable verbose logging in control plane components and cli logs.",
 	)
 	DebugCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,
@@ -143,7 +128,7 @@ func init() {
 	)
 	DebugCmd.Flags().StringVar(
 		&kubeconfigPath,
-		"kubeconfig", filepath.Join(homedir.HomeDir(), ".kube", "config"), "Kubeconfig file to use.",
+		"kubeconfig", "", "Kubeconfig file to use (default is $KUBECONFIG, then ~/.kube/config).",
 	)
 	DebugCmd.Flags().StringVar(
 		&controlPlaneNamespace,

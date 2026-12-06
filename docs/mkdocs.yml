@@ -1,6 +1,6 @@
 site_name: Threeport
 site_author: Threeport developers
-site_description: Documentation for Threeport application orchestrator
+site_description: Documentation for Threeport, the Application Lifecycle Orchestration (ALCO) platform
 repo_url: https://github.com/threeport/threeport
 repo_name: threeport/threeport
 edit_uri: blob/main/docs/
@@ -12,21 +12,28 @@ nav:
   - Contact: 'contact.md'
   #- Managed Threeport: 'managed-threeport.md'
   - Concepts:
-    - 'Application Orchestration': 'concepts/application-orchestration.md'
+    - 'Application Lifecycle Orchestration': 'concepts/application-orchestration.md'
     - 'Orchestration Abstractions': 'concepts/orchestration-abstractions.md'
     - 'Dependencies': 'concepts/dependencies.md'
     - 'Use Cases': 'concepts/use-cases.md'
     - 'Comparisons': 'concepts/comparisons.md'
     - 'Definitions & Instances': 'concepts/definitions-instances.md'
     - 'Custom Modules': 'concepts/extensions.md'
+    - 'Attached Object References': 'concepts/attached-object-reference.md'
   - Install:
     - 'Threeport CLI': 'install/install-tptctl.md'
     - 'Local Threeport': 'install/install-threeport-local.md'
-    - 'Remote Threeport': 'install/install-threeport-aws.md'
+    - 'Remote Threeport on AWS': 'install/install-threeport-aws.md'
+    - 'Remote Threeport on GCP': 'install/install-threeport-gcp.md'
+    - 'Remote Threeport on OCI': 'install/install-threeport-oci.md'
   - Threeport Objects:
     - Kubernetes Runtimes:
       - 'Introduction': 'kubernetes-runtime/kubernetes-intro.md'
       - 'Remote Kubernetes Runtime': 'kubernetes-runtime/remote-kubernetes-runtime.md'
+    - Machine Runtimes:
+      - 'Introduction': 'machine/machine-intro.md'
+    - Machine Workloads:
+      - 'Introduction': 'machine/machine-workload-intro.md'
     - Workloads:
       - 'Introduction': 'workloads/workload-intro.md'
       - 'Local Workload': 'workloads/deploy-workload-local.md'
@@ -52,9 +59,12 @@ nav:
       - 'Local Observability': 'observability/deploy-observability-local.md'
     - Control Planes:
       - 'Introduction': 'control-planes/control-plane-intro.md'
+      - 'Backup and Restore': 'control-planes/backup-restore.md'
+      - 'Storage': 'control-planes/storage.md'
   - SDK:
     - 'SDK Introduction': 'sdk/sdk-intro.md'
     - 'SDK Install': 'sdk/install.md'
+    - 'API Object Struct Tags': 'sdk/struct-tags.md'
     - 'SDK Tutorial': 'sdk/tutorial.md'
     #- 'Workload Abstraction': 'sdk/workload-abstraction.md'
     #- 'Config Tool Abstraction': 'sdk/config-abstraction.md'

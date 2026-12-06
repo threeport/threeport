@@ -7,30 +7,39 @@ import (
 	"os"
 	"os/exec"
 
-	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	"github.com/docker/go-connections/nat"
 	v1 "k8s.io/api/core/v1"
+	kubeerr "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 	"sigs.k8s.io/kind/pkg/cluster"
+
+	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
 const (
-	registryImage = "registry:2"
+	registryImage = "docker.io/library/registry:2"
 	registryName  = "local-registry"
 	registryPort  = "5001"
 )
+
+// dockerClient returns a client that speaks whatever API the daemon offers.
+// The library default is newer than the daemon on the GitHub-hosted runner.
+func dockerClient() (*client.Client, error) {
+	return client.NewClientWithOpts(client.FromEnv, client.WithAPIVersionNegotiation())
+}
 
 // CreateLocalRegistry starts a Docker container to serve as a local container
 // registry.  If a local registry already exists with the <registryName> name,
 // it will return without error
 func CreateLocalRegistry() error {
 	ctx := context.Background()
-	cli, err := client.NewClientWithOpts(client.FromEnv)
+	cli, err := dockerClient()
 	if err != nil {
 		return fmt.Errorf("failed to create Docker client: %w", err)
 	}
@@ -46,7 +55,7 @@ func CreateLocalRegistry() error {
 	_, _, err = cli.ImageInspectWithRaw(ctx, registryImage)
 	if err != nil {
 		// image does not exist, pull it
-		reader, err := cli.ImagePull(ctx, registryImage, types.ImagePullOptions{})
+		reader, err := cli.ImagePull(ctx, registryImage, image.PullOptions{})
 		if err != nil {
 			return fmt.Errorf("failed to pull registry image: %w", err)
 		}
@@ -88,9 +97,15 @@ func CreateLocalRegistry() error {
 }
 
 // ConnectLocalRegistry connects a local Docker container registry to a kind cluster.
-func ConnectLocalRegistry(clusterName string) error {
+//
+// kubeconfigPath is the kubeconfig the rest of the command resolved, from
+// --kind-kubeconfig or client-go's default precedence. It has to be threaded in
+// rather than resolved here: with --kind-kubeconfig pointing at a pre-existing
+// kind cluster, re-resolving would target whatever is active in the default
+// location, which may be a different cluster or none at all.
+func ConnectLocalRegistry(clusterName string, kubeconfigPath string) error {
 	ctx := context.Background()
-	cli, err := client.NewClientWithOpts(client.FromEnv)
+	cli, err := dockerClient()
 	if err != nil {
 		return fmt.Errorf("failed to create Docker client: %w", err)
 	}
@@ -128,26 +143,14 @@ func ConnectLocalRegistry(clusterName string) error {
 	}
 
 	// https://github.com/kubernetes/enhancements/tree/master/keps/sig-cluster-lifecycle/generic/1755-communicating-a-local-registry
-	config := `apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: local-registry-hosting
-  namespace: kube-public
-data:
-  localRegistryHosting.v1: |
-    host: "localhost:%s"
-    help: "https://kind.sigs.k8s.io/docs/user/local-registry/"`
-
-	config = fmt.Sprintf(config, registryPort)
-
-	return applyK8sConfig(config)
+	return applyK8sConfig(kubeconfigPath)
 }
 
 // DeleteLocalRegistry stops and removes the Docker container running the local
 // container registry.
 func DeleteLocalRegistry() error {
 	ctx := context.Background()
-	cli, err := client.NewClientWithOpts(client.FromEnv)
+	cli, err := dockerClient()
 	if err != nil {
 		return fmt.Errorf("failed to create Docker client: %w", err)
 	}
@@ -164,13 +167,26 @@ func DeleteLocalRegistry() error {
 	return nil
 }
 
-// applyK8sConfig creates a configmap to in the Kubernetes cluster.
-func applyK8sConfig(config string) error {
-	kubeconfig := os.Getenv("KUBECONFIG")
-	if kubeconfig == "" {
-		kubeconfig = clientcmd.RecommendedHomeFile
+// resolveKubeconfigPath returns the kubeconfig to use, falling back to
+// client-go's standard precedence ($KUBECONFIG, then ~/.kube/config) only when
+// the caller supplied nothing. A supplied path must win: resolving afresh is
+// what made --kind-kubeconfig silently ignored on the local registry step.
+func resolveKubeconfigPath(kubeconfigPath string) string {
+	if kubeconfigPath != "" {
+		return kubeconfigPath
 	}
-	restConfig, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
+
+	return clientcmd.NewDefaultClientConfigLoadingRules().GetDefaultFilename()
+}
+
+// applyK8sConfig creates the local registry configmap in the Kubernetes
+// cluster the supplied kubeconfig points at.
+func applyK8sConfig(kubeconfigPath string) error {
+	kubeconfigPath = resolveKubeconfigPath(kubeconfigPath)
+
+	util.CliOutputInfo(fmt.Sprintf("applying local registry configmap using kubeconfig %s", kubeconfigPath))
+
+	restConfig, err := clientcmd.BuildConfigFromFlags("", kubeconfigPath)
 	if err != nil {
 		return fmt.Errorf("failed to generate Kubernetes REST config from kubeconfig: %w", err)
 	}
@@ -190,8 +206,11 @@ func applyK8sConfig(config string) error {
 		},
 	}
 
+	// ignore already exists; the configmap body is static
 	if _, err = clientset.CoreV1().ConfigMaps("kube-public").Create(context.TODO(), configMap, metav1.CreateOptions{}); err != nil {
-		return fmt.Errorf("failed to create configmap for local registry: %w", err)
+		if !kubeerr.IsAlreadyExists(err) {
+			return fmt.Errorf("failed to create configmap for local registry: %w", err)
+		}
 	}
 
 	return nil

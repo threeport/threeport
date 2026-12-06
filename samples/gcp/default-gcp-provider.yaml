@@ -1,0 +1,5 @@
+GcpProvider:
+  Name: default-account
+  ProjectID: qleet-service
+  DefaultProvider: true
+  DefaultRegion: "us-east4"

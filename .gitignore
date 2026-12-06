@@ -4,3 +4,13 @@ samples/draft
 __debug_bin*
 .envrc
 **/.DS_Store
+.claude/
+.venv/
+
+# mage test:moduleGen generates a module here and deletes it again
+test/module/*
+!test/module/sdk-config.yaml
+!test/module/README.md
+# tests of the generated config abstractions, copied into the generated
+# package by mage before the module is built
+!test/module/testdata/

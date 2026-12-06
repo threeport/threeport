@@ -1,0 +1,203 @@
+# Reusable per-arch image build + push workflow.
+#
+# Two phases:
+#
+#   1. `build` runs one matrix cell per architecture (amd64, arm64) in
+#      parallel. Each cell runs `mage build:allImages` once, which
+#      iterates every controller internally and pushes single-arch tags
+#      as <repo>/<image>:<tag>-<arch>. One runner per arch keeps the Go
+#      build/module cache hot across every component build within that
+#      cell.
+#   2. `manifest` runs after both build cells succeed. It runs
+#      `mage package:allManifests` once, which iterates every controller
+#      and stitches its per-arch tags into a multi-arch manifest list
+#      published as <repo>/<image>:<tag> via `docker buildx imagetools
+#      create`. imagetools create only updates the manifest in the
+#      registry; no blobs are re-uploaded.
+#
+# Component list is owned by mage (`Build.AllImages` /
+# `Package.AllManifests`), so this workflow doesn't need to maintain it.
+#
+# Callers:
+#   - release.yml builds the tagged commit of an RC or OSR release. It passes
+#     only `tag` and `image_repo`, and every optional input stays empty.
+#   - head-images.yml builds a Head: an untagged commit on a release branch.
+#     It passes `ref` to build that commit rather than the dispatched ref, and
+#     `head_commit` to stamp the short sha into the binaries so that
+#     `/version` reports the same string as the image tag.
+#
+# Inputs reach `run` steps only through `env`, never by interpolating them
+# into the script, so a value cannot inject shell.
+#
+# Caches:
+#   - actions/cache holds ~/.cache/go-build + ~/go/pkg/mod and is keyed
+#     by go.sum. Shared across all component builds within an arch cell;
+#     the first component primes the rest.
+#   - buildx layer caching isn't used. The Dockerfile is base + binary
+#     COPY; the binary changes every build and the BUILD_CREATED label
+#     invalidates everything below it, so layer cache hits are limited
+#     to the distroless base which is a sub-second registry pull.
+
+name: Build Images
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Image tag to push (e.g. v0.7.0).
+        type: string
+        required: true
+      image_repo:
+        description: Image repo prefix (e.g. ghcr.io/threeport).
+        type: string
+        required: true
+      arches:
+        description: Comma-separated arch list (e.g. amd64,arm64 or amd64).
+        type: string
+        required: false
+        default: 'amd64,arm64'
+      ref:
+        description: Commit to check out and build. Empty builds the ref that triggered the run.
+        type: string
+        required: false
+        default: ''
+      head_commit:
+        description: 7-character short sha to stamp into the binaries as HEAD_COMMIT. Empty for RC and OSR builds.
+        type: string
+        required: false
+        default: ''
+    secrets:
+      GH_ACCESS_TOKEN:
+        description: "Token for ghcr.io login. Caller passes via `secrets: inherit`."
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: build-${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    env:
+      GOPATH: /home/runner/go
+    steps:
+    - name: Checkout
+      uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      with:
+        ref: ${{ inputs.ref }}
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+      with:
+        go-version: '1.27'
+        cache: false
+
+    - name: Cache Go build + module cache
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          go-${{ runner.os }}-
+
+    - name: Install mage
+      run: go install github.com/magefile/mage@v1.17.2
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+    - name: Log in to ghcr.io
+      uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GH_ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
+
+    # build:allImages with a single arch pushes single-arch tags only;
+    # the manifest job below stitches them via package:allManifests.
+    # We split by arch because amd64 and arm64 don't share buildx or Go
+    # build cache, so running them on separate runners is a free
+    # parallelization win.
+    - name: Build and push all components for ${{ matrix.arch }}
+      env:
+        # PARALLEL_GO_BUILD caps go build's compile workers. Only one
+        # go build runs at a time within a cell, so 4 saturates the
+        # 4 vCPU runner.
+        PARALLEL_GO_BUILD: "4"
+        # PARALLEL_IMAGE_BUILD controls how many image-package (buildx)
+        # tasks run concurrently after binaries are pre-compiled.
+        PARALLEL_IMAGE_BUILD: "4"
+        # OCI image label values. BuildImage reads these and stamps them
+        # onto the release stage via Dockerfile ARG/LABEL.
+        GIT_TAG: ${{ inputs.tag }}
+        # Stamps the short sha into every binary as the version package's
+        # Commit when building a Head. Empty for RC and OSR builds, which are
+        # then built exactly as before.
+        HEAD_COMMIT: ${{ inputs.head_commit }}
+        # Inputs for the script. The WF_ prefix keeps them clear of variables
+        # the build reads, such as IMAGE_TAG.
+        WF_IMAGE_REPO: ${{ inputs.image_repo }}
+        WF_IMAGE_TAG: ${{ inputs.tag }}
+        WF_ARCH: ${{ matrix.arch }}
+      run: |
+        export BUILD_CREATED="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        # Name the commit that was checked out. It is github.sha only when
+        # `ref` is empty: a Head build checks out a commit other than the one
+        # the workflow was dispatched from.
+        export GIT_REVISION="$(git rev-parse HEAD)"
+        mage build:allImages \
+          "$WF_IMAGE_REPO" \
+          "$WF_IMAGE_TAG-$WF_ARCH" \
+          "$WF_ARCH"
+
+  manifest:
+    name: manifest
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      GOPATH: /home/runner/go
+    steps:
+    - name: Checkout
+      uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      with:
+        ref: ${{ inputs.ref }}
+
+    - name: Set up Go
+      uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
+      with:
+        go-version: '1.27'
+        cache: false
+
+    - name: Install mage
+      run: go install github.com/magefile/mage@v1.17.2
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+    - name: Log in to ghcr.io
+      uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GH_ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
+
+    - name: Create multi-arch manifests
+      env:
+        # imagetools create is light (manifest-only, no blob upload), so
+        # we can fan out wider than the build phase.
+        PARALLEL_IMAGE_BUILD: "8"
+        WF_IMAGE_REPO: ${{ inputs.image_repo }}
+        WF_IMAGE_TAG: ${{ inputs.tag }}
+        WF_ARCHES: ${{ inputs.arches }}
+      run: |
+        mage package:allManifests \
+          "$WF_IMAGE_REPO" \
+          "$WF_IMAGE_TAG" \
+          "$WF_ARCHES"

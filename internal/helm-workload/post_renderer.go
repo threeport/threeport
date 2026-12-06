@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"gorm.io/datatypes"
 	"helm.sh/helm/v3/pkg/releaseutil"
@@ -24,18 +25,70 @@ type ThreeportPostRenderer struct {
 	HelmWorkloadInstance   *v0.HelmWorkloadInstance
 }
 
-// Run modifies the redndered manifests to add threeport labels that allow the
+// Run modifies the rendered manifests to add threeport labels that allow the
 // threeport agent to monitor the workload.
 func (p *ThreeportPostRenderer) Run(renderedManifests *bytes.Buffer) (*bytes.Buffer, error) {
 	splitManifests := releaseutil.SplitManifests(renderedManifests.String())
+
+	// SplitManifests returns a map, and ranging over a map visits its keys in a
+	// random order. Left unsorted, the same chart post-renders to a different
+	// manifest on every run: helm records a new revision for an upgrade that
+	// changed nothing, and anything comparing a render against the deployed
+	// release sees a difference that is not there. The keys it hands back are
+	// integer-sortable for exactly this, and sorting them restores the order the
+	// chart was rendered in.
+	manifestKeys := make([]string, 0, len(splitManifests))
+	for key := range splitManifests {
+		manifestKeys = append(manifestKeys, key)
+	}
+	sort.Sort(releaseutil.BySplitManifestsOrder(manifestKeys))
+
 	var postRenderedManifests string
-	for _, manifest := range splitManifests {
+	for _, manifestKey := range manifestKeys {
+		manifest := splitManifests[manifestKey]
+		// Skip completely empty manifests
+		trimmedManifest := bytes.TrimSpace([]byte(manifest))
+		if len(trimmedManifest) == 0 {
+			continue
+		}
+
+		// Check if this is just a YAML separator or only contains comments
+		lines := bytes.Split(trimmedManifest, []byte("\n"))
+		onlyCommentsOrEmpty := true
+		for _, line := range lines {
+			lineContent := bytes.TrimSpace(line)
+			if len(lineContent) > 0 && !bytes.HasPrefix(lineContent, []byte("#")) && string(lineContent) != "---" {
+				onlyCommentsOrEmpty = false
+				break
+			}
+		}
+
+		if onlyCommentsOrEmpty {
+			continue
+		}
+
 		// convert to unstructured kube object
 		serializer := yamlserailizer.NewDecodingSerializer(unstructured.UnstructuredJSONScheme)
 		kubeObject := &unstructured.Unstructured{}
 		_, _, err := serializer.Decode([]byte(manifest), nil, kubeObject)
 		if err != nil {
+			// Check if this is a YAML document with "---" but no content
+			if len(bytes.TrimSpace(trimmedManifest)) == 0 || string(bytes.TrimSpace(trimmedManifest)) == "---" {
+				continue
+			}
+
+			// For other decoding errors, return the error
 			return nil, fmt.Errorf("failed to decode YAML manifest to unstructured object: %w", err)
+		}
+
+		// Check if the object has kind and apiVersion
+		if kubeObject.GetKind() == "" || kubeObject.GetAPIVersion() == "" {
+			return nil, fmt.Errorf("invalid Kubernetes manifest: missing Kind or apiVersion")
+		}
+
+		// Set the namespace - SetNamespace will only set it for namespaced resources
+		if p.HelmWorkloadInstance.ReleaseNamespace != nil {
+			kubeObject.SetNamespace(*p.HelmWorkloadInstance.ReleaseNamespace)
 		}
 
 		// set label metadata on object to signal threeport agent
@@ -104,7 +157,7 @@ func (p *ThreeportPostRenderer) AppendAdditionalResources(
 		// convert unstructured kube object back to yaml
 		kubeObject := &unstructured.Unstructured{Object: additionalResourceUnmarshaled}
 		kubeObject.SetNamespace(*p.HelmWorkloadInstance.ReleaseNamespace)
-		yamlBytes, err := yaml.Marshal(additionalResource)
+		yamlBytes, err := yaml.Marshal(kubeObject)
 		if err != nil {
 			return "", fmt.Errorf("failed to convert unstructured object back to YAML: %w", err)
 		}

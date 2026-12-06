@@ -41,6 +41,32 @@ NATS to re-queue reconciliation as needed (when unmet conditions prevent
 immediate reconciliation) and to place distributed locks on particular objects
 during reconciliation.
 
+The NATS server only accepts connections over TLS from clients that
+authenticate with a password.  The installer creates the CA that signs the
+server's certificate and the password the first time it installs the control
+plane, keeps them in secrets in the control plane namespace, and reuses them on
+every install after that.  The API, the controllers, and the controllers of
+installed modules verify the server against that CA.
+
+A development control plane runs a single NATS server.  A production control
+plane, which you ask for with `--tier production`, runs three servers on
+separate nodes, joined into one cluster.  The servers route to each other over
+TLS, and each presents its certificate from the same CA, so only a server the
+installer issued a certificate to can join.  The API creates every notification
+stream with a copy on each of the three servers, and each controller does the
+same for its lock bucket, so the control plane keeps reconciling through the
+loss of one server or its node.  The production cluster needs three
+schedulable nodes: a server that can't be placed on a node of its own stays
+`Pending` rather than sharing one.
+
+A control plane installed with a single server keeps it when it is reinstalled,
+since a reinstall doesn't change how many servers the broker runs.
+
+Each server stores its streams on a volume of its own: 5Gi on a development
+control plane and 250Gi on production. The Threeport agent warns with an event
+when a server's storage is nearly full. See [Control Plane
+Storage](../control-planes/storage.md).
+
 ## Threeport Agent
 
 The Threeport agent is a [Kubernetes
@@ -79,24 +105,36 @@ The AWS controller is responsible for managing the following managed services in
 AWS:
 
 * Elastic Kubernetes Clusters (EKS): used for Kubernetes Runtime environments to
-  deploy user workloads.
-* Relational Database Service (RDS): available as a dependency when used as a
-  part of an application stack.
-* Simple Storage Service (S3): available as a dependency when used by an
-  application to store objects.
+  deploy user workloads.  The EKS recource along with all the necessary services
+  needed for a working EKS cluster are managed for the user.
 
-We use a library called [aws-builder](https://github.com/nukleros/aws-builder)
-that was developed for use by Threeport.  It uses the [v2
-SDK for the Go programming language](https://github.com/aws/aws-sdk-go-v2) to
-manage AWS resources.  We do not use any intermediate toolchains or libraries
-such as [Pulumi](https://github.com/pulumi/pulumi), [ACK](https://github.com/aws-controllers-k8s/community),
-[Crossplane](https://github.com/crossplane/crossplane) or [Terraform](https://github.com/crossplane/crossplane).
-These are capable tools for certain
-use cases.  However, using the AWS SDK directly gives us the most flexibility
-and ensures we don't encounter any unsupported operations we might need to
-perform in managing cloud resources for Threeport users.  It also serves as a
-reference implementation for platform engineers that extend Threeport and wish
-to use a similar approach.
+The cluster's networking, the EKS cluster itself and its node groups are
+provisioned with [Pulumi](https://github.com/pulumi/pulumi), through its
+Automation API with an inline program.  This is the same mechanism the GCP and
+OCI controllers use, and it means all three cloud providers share the
+reconciliation engine in `internal/provider`: the same create and delete state
+machines, the same stack state persisted to the API, and the same recovery
+behavior when a provisioning run is interrupted.
+
+IAM is handled separately, with direct calls to the [v2 SDK for the Go
+programming language](https://github.com/aws/aws-sdk-go-v2).  That covers the
+roles the cluster and its worker nodes assume, the OIDC identity provider that
+backs IAM Roles for Service Accounts (IRSA), and the roles the cluster's
+add-ons assume through it.  The GCP and OCI controllers draw the same line,
+keeping service account and compartment work outside their Pulumi programs.
+
+The split follows from ordering rather than preference.  EKS will not create a
+cluster without the role it assumes, so those roles have to exist before the
+stack runs; and the OIDC issuer the add-on roles are bound to is created with
+the cluster, so those roles can only be created after it.  Pulumi manages what
+sits in between, where a declarative resource graph is worth having.
+
+We do not use [ACK](https://github.com/aws-controllers-k8s/community),
+[Crossplane](https://github.com/crossplane/crossplane) or
+[Terraform](https://github.com/hashicorp/terraform) for cluster provisioning.
+These are capable tools for certain use cases, but Pulumi's Automation API lets
+us drive provisioning from Go in the controller process, with no separate
+toolchain or cluster-side component to operate.
 
 ### Control Plane Controller
 
@@ -116,8 +154,10 @@ has such a dependency.
 The following support services are installed on Kubernetes as needed by the
 Gateway controller:
 
-* [Gloo Edge](https://github.com/solo-io/gloo): the network ingress
-controller used by Threeport.
+* [NGINX Ingress Controller](https://github.com/nginx/kubernetes-ingress):
+the network ingress controller used by Threeport.  The gateway controller
+installs it with the first gateway on a runtime.  The gateway controller
+removes it when you delete the last gateway on the runtime.
 * [cert-manager](https://github.com/cert-manager/cert-manager): used to
 provision and rotate TLS certificates.
 * [external-dns](https://github.com/kubernetes-sigs/external-dns): manages DNS
@@ -126,13 +166,13 @@ records created for workloads.
 When a support service controller needs to be installed in Kubernetes, we use
 the
 [support-services-operator](https://github.com/nukleros/support-services-operator)
-to perform the install.  The Kubernetes manifest provided to the Workload is
+to perform the install.  The Kubernetes manifest provided to the KubernetesWorkload is
 actually a custom resource that is managed by the support-services-operator.  It
 installs the support services listed above in this manner.
 
 In addition to the support services installations on Kubernetes, the gateway
 controller appends Kubernetes resources to those defined by the user with the
-Workload resource to configure the support service for that workload.
+KubernetesWorkload resource to configure the support service for that workload.
 
 ### Helm Workload Controller
 
@@ -142,7 +182,7 @@ drawbacks in complex environments since templating is inherently inferior to
 general purpose programming languages.  More on this topic is discussed in the
 [Continuous Delivery & GitOps
 section](../concepts/application-orchestration.md#continuous-delivery-gitops)
-of the Application Orchestration document.  We prefer Go programs to construct
+of the Application Lifecycle Orchestration document.  We prefer Go programs to construct
 Kubernetes resources.  However, Helm support is still valuable because many open-source
 charts are available and it is already in extensive use by many teams.
 
@@ -210,9 +250,9 @@ same AWS resources.
 
 > Note: Terraform is only supported for managing AWS resource at this time.
 
-### Workload Controller
+### Kubernetes Workload Controller
 
-The workload controller deploys a defined set of Kubernetes resources to a
+The kubernetes workload controller deploys a defined set of Kubernetes resources to a
 nominated (or default) Kubernetes runtime instance.  This controller is quite
 rudimentary in that the user is required to define the granular detail of all
 Kubernetes resources that constitute their workload.  However, it is useful in

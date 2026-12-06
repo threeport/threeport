@@ -1,19 +1,33 @@
 package v0
 
 import (
+	"context"
 	"fmt"
 
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/threeport/threeport/pkg/api-server/v0/database"
+	v0 "github.com/threeport/threeport/pkg/api/v0"
 	auth "github.com/threeport/threeport/pkg/auth/v0"
+	"github.com/threeport/threeport/pkg/encryption/v0"
+	kube "github.com/threeport/threeport/pkg/kube/v0"
 )
 
 const (
 	dbCredsSecretName = "db-certs"
 	natsServiceName   = "nats-js"
+
+	// DatabaseServiceAccountName is the Kubernetes service account the
+	// database runs as.  On a production GKE control plane the backup bucket
+	// grants it access by its UID, through Workload Identity Federation.
+	DatabaseServiceAccountName = "crdb"
+
+	// natsBoxImage is the nats CLI image shared by the nats-box pod and the stream drop job.
+	natsBoxImage = "docker.io/natsio/nats-box:0.16.0-nonroot"
 )
 
 // CreateThreeportControlPlaneNamespace creates the threeport control plane
@@ -28,11 +42,51 @@ func (cpi *ControlPlaneInstaller) CreateThreeportControlPlaneNamespace(
 			"kind":       "Namespace",
 			"metadata": map[string]interface{}{
 				"name": cpi.Opts.Namespace,
+				"labels": map[string]interface{}{
+					LabelTier: string(cpi.Opts.Tier),
+				},
 			},
 		},
 	}
+	// Whether the namespace was already there decides what a failed install
+	// may remove. Tearing down deletes the namespace, and deleting one this
+	// install did not create takes whatever was in it - on a reapply against
+	// a running control plane, that is the database and its data.
+	if err := cpi.CheckNamespacePresence(kubeClient, mapper); err != nil {
+		return err
+	}
+
+	// leave an existing namespace so a reapply does not rewrite the tier label
+	setPersistent(namespace)
 	if err := cpi.CreateOrUpdateKubeResource(namespace, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update control plane namespace: %w", err)
+	}
+
+	return nil
+}
+
+// CheckNamespacePresence records in Opts.NamespacePresence whether the
+// control plane namespace is in the cluster, unless an earlier call has
+// already found out: the first check is the one made before this install
+// created anything.  Only a namespace the API says is not found is absent.
+// Any other error is returned and leaves the presence unknown, which a
+// teardown treats as present, since a namespace that is there but couldn't
+// be read for a moment is the one a teardown must not delete.
+func (cpi *ControlPlaneInstaller) CheckNamespacePresence(kubeClient dynamic.Interface, mapper *meta.RESTMapper) error {
+	if cpi.Opts.NamespacePresence != NamespacePresenceUnknown {
+		return nil
+	}
+
+	_, err := kube.GetResource(
+		"", "v1", "Namespace", "", cpi.Opts.Namespace, kubeClient, *mapper,
+	)
+	switch {
+	case err == nil:
+		cpi.Opts.NamespacePresence = NamespacePresent
+	case k8serrors.IsNotFound(err):
+		cpi.Opts.NamespacePresence = NamespaceAbsent
+	default:
+		return fmt.Errorf("failed to check whether the %s namespace exists: %w", cpi.Opts.Namespace, err)
 	}
 
 	return nil
@@ -44,7 +98,6 @@ func (cpi *ControlPlaneInstaller) CreateThreeportControlPlaneNamespace(
 func (cpi *ControlPlaneInstaller) InstallThreeportControlPlaneDependencies(
 	kubeClient dynamic.Interface,
 	mapper *meta.RESTMapper,
-	infraProvider,
 	encryptionKey string,
 	dbCreds *auth.DbCreds,
 ) error {
@@ -52,20 +105,33 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControlPlaneDependencies(
 		return fmt.Errorf("failed in create threeport control plane namespace: %w", err)
 	}
 
+	// the class the message broker's and database's volumes are created
+	// from, where the cluster's own doesn't allow growing them
+	if err := cpi.ensureControlPlaneStorageClass(kubeClient); err != nil {
+		return err
+	}
+
+	// the message broker's CA, certificate and client credentials, which the
+	// broker and every client below mount
+	if err := cpi.ensureMessageBrokerSecrets(kubeClient); err != nil {
+		return fmt.Errorf("failed to create the message broker's certificates and credentials: %w", err)
+	}
+
 	var encryptionSecret = &unstructured.Unstructured{
 		Object: map[string]interface{}{
 			"apiVersion": "v1",
 			"kind":       "Secret",
 			"metadata": map[string]interface{}{
-				"name":      "encryption-key",
+				"name":      EncryptionKeySecret,
 				"namespace": cpi.Opts.Namespace,
 			},
 			"stringData": map[string]interface{}{
-				"ENCRYPTION_KEY": encryptionKey,
+				encryption.KeyEnvVar: encryptionKey,
 			},
 		},
 	}
-
+	// keep the encryption key secret across reinstall
+	setPersistent(encryptionSecret)
 	if err := cpi.CreateOrUpdateKubeResource(encryptionSecret, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create API server secret: %w", err)
 	}
@@ -96,7 +162,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControlPlaneDependencies(
 	}
 
 	if err := cpi.CreateOrUpdateKubeResource(natsPDB, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
 	var natsServiceAccount = &unstructured.Unstructured{
@@ -115,7 +181,14 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControlPlaneDependencies(
 		},
 	}
 	if err := cpi.CreateOrUpdateKubeResource(natsServiceAccount, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
+	}
+
+	// how many servers the broker runs: the tier's on a new install, and the
+	// count it already has on a reinstall, which doesn't change it
+	brokerReplicas, err := cpi.messageBrokerReplicas(kubeClient)
+	if err != nil {
+		return err
 	}
 
 	var natsConfig = &unstructured.Unstructured{
@@ -156,13 +229,13 @@ jetstream {
 lame_duck_grace_period: 10s
 lame_duck_duration: 30s
 store_dir: /data
-`,
+` + natsServerTLSAuthConfig + natsClusterConfig(cpi.Opts.Namespace, brokerReplicas),
 			},
 		},
 	}
 
 	if err := cpi.CreateOrUpdateKubeResource(natsConfig, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
 	var natsService = &unstructured.Unstructured{
@@ -222,7 +295,7 @@ store_dir: /data
 	}
 
 	if err := cpi.CreateOrUpdateKubeResource(natsService, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
 	var natsBoxDeployment = &unstructured.Unstructured{
@@ -230,7 +303,7 @@ store_dir: /data
 			"apiVersion": "apps/v1",
 			"kind":       "Deployment",
 			"metadata": map[string]interface{}{
-				"name":      "nats-js-box",
+				"name":      natsBoxDeployName,
 				"namespace": cpi.Opts.Namespace,
 				"labels": map[string]interface{}{
 					"app":   "nats-js-box",
@@ -251,25 +324,27 @@ store_dir: /data
 						},
 					},
 					"spec": map[string]interface{}{
-						"volumes": nil,
+						// the nats CLI connects over TLS as the threeport user
+						"volumes": []interface{}{
+							NatsClientCAVolume(),
+						},
+						"securityContext": natsBoxPodSecurityContext(),
 						"containers": []interface{}{
 							map[string]interface{}{
 								"name":            "nats-box",
-								"image":           "natsio/nats-box:0.14.3",
+								"securityContext": vendoredContainerSecurityContext(),
+								"image":           natsBoxImage,
 								"imagePullPolicy": "IfNotPresent",
-								"resources":       nil,
-								"env": []interface{}{
-									map[string]interface{}{
-										"name":  "NATS_URL",
-										"value": "nats-js",
-									},
-								},
+								"resources":       natsBoxResources(),
+								"env":             natsCLIEnv(),
 								"command": []interface{}{
 									"tail",
 									"-f",
 									"/dev/null",
 								},
-								"volumeMounts": nil,
+								"volumeMounts": []interface{}{
+									NatsClientCAVolumeMount(),
+								},
 							},
 						},
 					},
@@ -279,7 +354,7 @@ store_dir: /data
 	}
 
 	if err := cpi.CreateOrUpdateKubeResource(natsBoxDeployment, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
 	var natsStatefulSet = &unstructured.Unstructured{
@@ -304,7 +379,7 @@ store_dir: /data
 						"app.kubernetes.io/instance": "nats-js",
 					},
 				},
-				"replicas":            1,
+				"replicas":            brokerReplicas,
 				"serviceName":         "nats-js",
 				"podManagementPolicy": "Parallel",
 				"template": map[string]interface{}{
@@ -334,12 +409,9 @@ store_dir: /data
 								"name":     "pid",
 								"emptyDir": map[string]interface{}{},
 							},
+							// The server's certificate, which clients verify.
+							natsServerCertVolume(),
 						},
-						//################
-						//               #
-						//  TLS Volumes  #
-						//               #
-						//################
 
 						"serviceAccountName": "nats-js",
 						// Required to be able to HUP signal and apply config
@@ -351,12 +423,19 @@ store_dir: /data
 						//               #
 						//################
 						"terminationGracePeriodSeconds": 60,
+						// All three containers run as one user: the reloader signals
+						// the server through the shared process namespace, and with
+						// every capability dropped a process can only signal its own
+						// user's.
+						"securityContext": dependencyPodSecurityContext(),
 						"containers": []interface{}{
 							map[string]interface{}{
-								"name":            "nats",
-								"image":           "nats:2.10.12-alpine",
+								"name": "nats",
+								// writes only its store and its pid file, both volumes
+								"securityContext": restrictedContainerSecurityContext(),
+								"image":           "docker.io/library/nats:2.10.25-alpine",
 								"imagePullPolicy": "IfNotPresent",
-								"resources":       map[string]interface{}{},
+								"resources":       natsServerResources(),
 								"ports": []interface{}{
 									map[string]interface{}{
 										"containerPort": 4222,
@@ -404,6 +483,16 @@ store_dir: /data
 										"name":  "CLUSTER_ADVERTISE",
 										"value": "$(POD_NAME).nats-js.$(POD_NAMESPACE).svc.cluster.local",
 									},
+									// The user and password the config's
+									// authorization block reads.
+									natsSecretEnv("NATS_USER", "user"),
+									natsSecretEnv("NATS_PASSWORD", "password"),
+									// keeps the Go runtime collecting before the
+									// container reaches its memory limit
+									map[string]interface{}{
+										"name":  "GOMEMLIMIT",
+										"value": natsServerGoMemLimit,
+									},
 								},
 								"volumeMounts": []interface{}{
 									map[string]interface{}{
@@ -414,23 +503,33 @@ store_dir: /data
 										"name":      "pid",
 										"mountPath": "/var/run/nats",
 									},
+									map[string]interface{}{
+										"name":      "datadir",
+										"mountPath": "/data",
+									},
+									natsServerCertVolumeMount(),
 								},
 								//######################
 								//                     #
 								// Healthcheck Probes  #
 								//                     #
 								//######################
-								//"livenessProbe": map[string]interface{}{
-								//	"failureThreshold": 3,
-								//	"httpGet": map[string]interface{}{
-								//		"path": "/",
-								//		"port": 8222,
-								//	},
-								//	"initialDelaySeconds": 10,
-								//	"periodSeconds":       30,
-								//	"successThreshold":    1,
-								//	"timeoutSeconds":      5,
-								//},
+								// restarts a server that stopped answering; it checks only
+								// that JetStream is enabled, since the full health check
+								// also fails while JetStream catches up, which a restart
+								// would only interrupt.  The startup probe holds it off
+								// until the server is up.
+								"livenessProbe": map[string]interface{}{
+									"failureThreshold": 3,
+									"httpGet": map[string]interface{}{
+										"path": natsLivenessPath,
+										"port": 8222,
+									},
+									"initialDelaySeconds": 10,
+									"periodSeconds":       30,
+									"successThreshold":    1,
+									"timeoutSeconds":      5,
+								},
 								"readinessProbe": map[string]interface{}{
 									"failureThreshold": 3,
 									"httpGet": map[string]interface{}{
@@ -479,9 +578,10 @@ store_dir: /data
 							//################################
 							map[string]interface{}{
 								"name":            "reloader",
-								"image":           "natsio/nats-server-config-reloader:0.14.1",
+								"securityContext": restrictedContainerSecurityContext(),
+								"image":           "docker.io/natsio/nats-server-config-reloader:0.16.1",
 								"imagePullPolicy": "IfNotPresent",
-								"resources":       nil,
+								"resources":       natsReloaderResources(),
 								"command": []interface{}{
 									"nats-server-config-reloader",
 									"-pid",
@@ -502,6 +602,9 @@ store_dir: /data
 										"name":      "datadir",
 										"mountPath": "/data",
 									},
+									// the reloader watches the files the
+									// config names, the certificate among them
+									natsServerCertVolumeMount(),
 								},
 							},
 							//#############################
@@ -511,9 +614,10 @@ store_dir: /data
 							//#############################
 							map[string]interface{}{
 								"name":            "metrics",
-								"image":           "natsio/prometheus-nats-exporter:0.14.0",
+								"securityContext": restrictedContainerSecurityContext(),
+								"image":           "docker.io/natsio/prometheus-nats-exporter:0.16.0",
 								"imagePullPolicy": "IfNotPresent",
-								"resources":       map[string]interface{}{},
+								"resources":       natsExporterResources(),
 								"args": []interface{}{
 									"-connz",
 									"-routez",
@@ -539,40 +643,54 @@ store_dir: /data
 						"metadata": map[string]interface{}{
 							"name": "datadir",
 						},
-						"spec": cpi.getVolClaimTemplateSpec(infraProvider, "5Gi"),
+						"spec": cpi.getVolClaimTemplateSpec(cpi.messageBrokerStorageSize()),
 					},
 				},
 			},
 		},
 	}
 
-	if err := cpi.CreateOrUpdateKubeResource(natsStatefulSet, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+	// spread a clustered broker's servers over separate nodes
+	if affinity := natsAntiAffinity(brokerReplicas); affinity != nil {
+		if err := unstructured.SetNestedField(natsStatefulSet.Object, affinity, "spec", "template", "spec", "affinity"); err != nil {
+			return fmt.Errorf("failed to set the message broker's anti-affinity: %w", err)
+		}
 	}
 
-	// asdf
-	var dbCertsSecret = &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "v1",
-			"kind":       "Secret",
-			"metadata": map[string]interface{}{
-				"name":      dbCredsSecretName,
-				"namespace": cpi.Opts.Namespace,
-			},
-			"stringData": map[string]interface{}{
-				"ca.crt":               dbCreds.AuthConfig.CAPemEncoded,
-				"node.crt":             dbCreds.NodeCert,
-				"node.key":             dbCreds.NodeKey,
-				"client.root.crt":      dbCreds.RootCert,
-				"client.root.key":      dbCreds.RootKey,
-				"client.threeport.crt": dbCreds.ThreeportCert,
-				"client.threeport.key": dbCreds.ThreeportKey,
-			},
-		},
+	// keep the message broker stateful set and its volume, and roll an
+	// existing one onto the current pod template, so a control plane
+	// installed before the broker required TLS moves onto it with its data
+	setPersistent(natsStatefulSet)
+	if err := cpi.createOrUpdateStatefulSet(natsStatefulSet, kubeClient, mapper); err != nil {
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
-	if err := cpi.CreateOrUpdateKubeResource(dbCertsSecret, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create DB certs secret: %w", err)
+	// leave the database certs secret unchanged when credentials are absent
+	if dbCreds != nil {
+		var dbCertsSecret = &unstructured.Unstructured{
+			Object: map[string]interface{}{
+				"apiVersion": "v1",
+				"kind":       "Secret",
+				"metadata": map[string]interface{}{
+					"name":      dbCredsSecretName,
+					"namespace": cpi.Opts.Namespace,
+				},
+				"stringData": map[string]interface{}{
+					"ca.crt":               dbCreds.AuthConfig.CAPemEncoded,
+					"node.crt":             dbCreds.NodeCert,
+					"node.key":             dbCreds.NodeKey,
+					"client.root.crt":      dbCreds.RootCert,
+					"client.root.key":      dbCreds.RootKey,
+					"client.threeport.crt": dbCreds.ThreeportCert,
+					"client.threeport.key": dbCreds.ThreeportKey,
+				},
+			},
+		}
+		// keep the database certs secret across reinstall
+		setPersistent(dbCertsSecret)
+		if err := cpi.CreateOrUpdateKubeResource(dbCertsSecret, kubeClient, mapper); err != nil {
+			return fmt.Errorf("failed to create DB certs secret: %w", err)
+		}
 	}
 
 	var crdbPDB = &unstructured.Unstructured{
@@ -601,7 +719,7 @@ store_dir: /data
 	}
 
 	if err := cpi.CreateOrUpdateKubeResource(crdbPDB, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
 	var crdbService = &unstructured.Unstructured{
@@ -660,7 +778,7 @@ store_dir: /data
 	}
 
 	if err := cpi.CreateOrUpdateKubeResource(crdbService, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
 	}
 
 	var crdbStatefulSet = &unstructured.Unstructured{
@@ -680,7 +798,7 @@ store_dir: /data
 			},
 			"spec": map[string]interface{}{
 				"serviceName": "crdb",
-				"replicas":    1,
+				"replicas":    crdbReplicas(cpi.Opts.Tier),
 				"updateStrategy": map[string]interface{}{
 					"type": "RollingUpdate",
 				},
@@ -701,67 +819,25 @@ store_dir: /data
 						},
 					},
 					"spec": map[string]interface{}{
-						"affinity": map[string]interface{}{
-							"podAntiAffinity": map[string]interface{}{
-								"preferredDuringSchedulingIgnoredDuringExecution": []interface{}{
-									map[string]interface{}{
-										"weight": 100,
-										"podAffinityTerm": map[string]interface{}{
-											"topologyKey": "kubernetes.io/hostname",
-											"labelSelector": map[string]interface{}{
-												"matchLabels": map[string]interface{}{
-													"app.kubernetes.io/name":      "cockroachdb",
-													"app.kubernetes.io/instance":  "crdb",
-													"app.kubernetes.io/component": "cockroachdb",
-												},
-											},
-										},
-									},
-								},
-							},
-						},
-						"topologySpreadConstraints": []interface{}{
-							map[string]interface{}{
-								"labelSelector": map[string]interface{}{
-									"matchLabels": map[string]interface{}{
-										"app.kubernetes.io/name":      "cockroachdb",
-										"app.kubernetes.io/instance":  "crdb",
-										"app.kubernetes.io/component": "cockroachdb",
-									},
-								},
-								"maxSkew":           1,
-								"topologyKey":       "topology.kubernetes.io/zone",
-								"whenUnsatisfiable": "ScheduleAnyway",
-							},
-						},
+						"affinity":                  crdbAntiAffinity(cpi.Opts.Tier),
+						"topologySpreadConstraints": crdbZoneSpread(cpi.Opts.Tier),
+						"serviceAccountName":        DatabaseServiceAccountName,
 						// No pre-stop hook is required, a SIGTERM plus some time is all that's
 						// needed for graceful shutdown of a node.
 						"terminationGracePeriodSeconds": 60,
+						"securityContext":               dependencyPodSecurityContext(),
 						"containers": []interface{}{
 							map[string]interface{}{
-								"name":            "db",
-								"image":           fmt.Sprintf("cockroachdb/cockroach:%s", DatabaseImageTag),
+								"name": "db",
+								// writes only its data directory, a volume
+								"securityContext": restrictedContainerSecurityContext(),
+								"image":           fmt.Sprintf("docker.io/cockroachdb/cockroach:%s", DatabaseImageTag),
 								"imagePullPolicy": "IfNotPresent",
+								"resources":       crdbResources(cpi.Opts.Tier),
 								"args": []interface{}{
 									"shell",
 									"-ecx",
-									// The use of qualified `hostname -f` is crucial:
-									// Other nodes aren't able to look up the unqualified hostname.
-									//
-									// `--join` CLI flag is hardcoded to exactly 3 Pods, because:
-									// 1. Having `--join` value depending on `statefulset.replicas`
-									//    will trigger undesired restart of existing Pods when
-									//    StatefulSet is scaled up/down. We want to scale without
-									//    restarting existing Pods.
-									// 2. At least one Pod in `--join` is enough to successfully
-									//    join CockroachDB cluster and gossip with all other existing
-									//    Pods, even if there are 3 or more Pods.
-									// 3. It's harmless for `--join` to have 3 Pods even for 1-Pod
-									//    clusters, while it gives us opportunity to scale up even if
-									//    some Pods of existing cluster are down (for whatever reason).
-									// See details explained here:
-									// https://github.com/helm/charts/pull/18993#issuecomment-558795102
-									"exec /cockroach/cockroach start-single-node --certs-dir=/cockroach/cockroach-certs --advertise-host=$(hostname).${STATEFULSET_FQDN} --http-port=8080 --port=26257 --cache=25% --max-sql-memory=25% --logtostderr=INFO",
+									crdbStartCommand(cpi.Opts.Tier),
 								},
 								"env": []interface{}{
 									map[string]interface{}{
@@ -770,7 +846,7 @@ store_dir: /data
 									},
 									map[string]interface{}{
 										"name":  "STATEFULSET_FQDN",
-										"value": "crdb.threeport-control-plane.svc.cluster.local",
+										"value": fmt.Sprintf("crdb.%s.svc.cluster.local", cpi.Opts.Namespace),
 									},
 									map[string]interface{}{
 										"name":  "COCKROACH_CHANNEL",
@@ -836,15 +912,32 @@ store_dir: /data
 								"app.kubernetes.io/instance": "crdb",
 							},
 						},
-						"spec": cpi.getVolClaimTemplateSpec(infraProvider, "20Gi"),
+						"spec": cpi.getVolClaimTemplateSpec(cpi.databaseStorageSize()),
 					},
 				},
 			},
 		},
 	}
 
+	// the database runs as its own service account, which is what its
+	// backups are written as
+	if err := cpi.installDatabaseServiceAccount(kubeClient, mapper); err != nil {
+		return err
+	}
+
+	// a production database's volumes have to follow its pods across zones
+	if err := cpi.checkDatabaseStorage(kubeClient); err != nil {
+		return err
+	}
+
+	// leave the database stateful set in place when it already exists
+	setPersistent(crdbStatefulSet)
 	if err := cpi.CreateOrUpdateKubeResource(crdbStatefulSet, kubeClient, mapper); err != nil {
-		return fmt.Errorf("failed to create/update API server secret for workload controller: %w", err)
+		return fmt.Errorf("failed to create/update API server secret for kubernetes workload controller: %w", err)
+	}
+
+	if err := cpi.installCrdbForTier(kubeClient); err != nil {
+		return err
 	}
 
 	// configure threeport api service
@@ -880,6 +973,8 @@ store_dir: /data
 			},
 		},
 	}
+	// keep the api service so its endpoint survives reinstall
+	setPersistent(apiService)
 	if err := cpi.CreateOrUpdateKubeResource(apiService, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create/update API server service: %w", err)
 	}
@@ -890,7 +985,6 @@ store_dir: /data
 // getVolClaimTemplateSpec returns the spec for volume claim template for the
 // specified provider with the specified storage amount.
 func (cpi *ControlPlaneInstaller) getVolClaimTemplateSpec(
-	infraProvider string,
 	storage string,
 ) map[string]interface{} {
 	volClaimTemplateSpec := map[string]interface{}{
@@ -904,9 +998,303 @@ func (cpi *ControlPlaneInstaller) getVolClaimTemplateSpec(
 		},
 	}
 
-	if infraProvider == "eks" {
-		volClaimTemplateSpec["storageClassName"] = "gp2"
+	if cpi.Opts.InfraProvider == v0.KubernetesRuntimeInfraProviderEKS {
+		volClaimTemplateSpec["storageClassName"] = ControlPlaneStorageClassName
 	}
 
 	return volClaimTemplateSpec
+}
+
+// crdbReplicas returns how many CockroachDB nodes a given tier runs.
+//
+// Development stays at the single node it has always been - lightweight and
+// fast to install, nothing in this install path benefits from more on a
+// cluster meant to be disposable. Production runs three, the minimum
+// CockroachDB's Raft consensus needs to tolerate the loss of one node
+// without losing quorum.
+func crdbReplicas(tier ControlPlaneTier) int64 {
+	if string(tier) == ControlPlaneTierProd {
+		return 3
+	}
+
+	return 1
+}
+
+// crdbAntiAffinityLabels is what crdbAntiAffinity selects: every CockroachDB
+// pod, regardless of tier.
+var crdbAntiAffinityLabels = map[string]interface{}{
+	"app.kubernetes.io/name":      "cockroachdb",
+	"app.kubernetes.io/instance":  "crdb",
+	"app.kubernetes.io/component": "cockroachdb",
+}
+
+// crdbAntiAffinity keeps CockroachDB pods off the same node, strictly for
+// production and as a preference for development.
+//
+// A preference is not a guarantee: preferredDuringSchedulingIgnoredDuringExecution
+// is still satisfiable by two pods sharing a node when a third is scarce, and
+// nothing about it is visible until the node that was sharing them is lost -
+// at which point the cluster has dropped two of three nodes at once, not one,
+// and lost the Raft majority the third tier replica exists to protect. That
+// failure mode is silent right up until it happens, which is worse than
+// refusing to schedule: requiredDuringSchedulingIgnoredDuringExecution leaves
+// an unplaceable replica visibly Pending instead, naming the actual
+// prerequisite - three schedulable nodes - rather than letting a cluster that
+// does not have them look healthy until it is tested.
+//
+// Development keeps the preference it has always had. With one replica there
+// is nothing to spread, so the two shapes are equivalent there; changing
+// behavior that already works for a case this does not affect is not this
+// issue's to do.
+func crdbAntiAffinity(tier ControlPlaneTier) map[string]interface{} {
+	if string(tier) != ControlPlaneTierProd {
+		return map[string]interface{}{
+			"podAntiAffinity": map[string]interface{}{
+				"preferredDuringSchedulingIgnoredDuringExecution": []interface{}{
+					map[string]interface{}{
+						"weight": int64(100),
+						"podAffinityTerm": map[string]interface{}{
+							"topologyKey": "kubernetes.io/hostname",
+							"labelSelector": map[string]interface{}{
+								"matchLabels": crdbAntiAffinityLabels,
+							},
+						},
+					},
+				},
+			},
+		}
+	}
+
+	return map[string]interface{}{
+		"podAntiAffinity": map[string]interface{}{
+			"requiredDuringSchedulingIgnoredDuringExecution": []interface{}{
+				map[string]interface{}{
+					"topologyKey": "kubernetes.io/hostname",
+					"labelSelector": map[string]interface{}{
+						"matchLabels": crdbAntiAffinityLabels,
+					},
+				},
+			},
+		},
+	}
+}
+
+// crdbZoneSpread spreads CockroachDB pods across zones, strictly for
+// production and as a preference for development.
+//
+// The hostname anti-affinity keeps production's three replicas on three
+// nodes, but two of those nodes can be in one zone, and losing that zone
+// loses two of three replicas and the Raft majority with them.  Production
+// refuses that placement as it refuses two replicas on one node: a replica
+// that can't be placed in a zone of its own stays visibly Pending.  A skew of
+// one still admits two replicas in one zone on a cluster with only two zones,
+// so it holds a cluster that can't survive the loss of a zone to no more than
+// it can do.
+func crdbZoneSpread(tier ControlPlaneTier) []interface{} {
+	whenUnsatisfiable := "ScheduleAnyway"
+	if string(tier) == ControlPlaneTierProd {
+		whenUnsatisfiable = "DoNotSchedule"
+	}
+
+	return []interface{}{
+		map[string]interface{}{
+			"labelSelector": map[string]interface{}{
+				"matchLabels": crdbAntiAffinityLabels,
+			},
+			"maxSkew":           1,
+			"topologyKey":       "topology.kubernetes.io/zone",
+			"whenUnsatisfiable": whenUnsatisfiable,
+		},
+	}
+}
+
+// crdbResources returns the CockroachDB container's requests and limits.
+// A 1Gi limit leaves nothing after the 25 percent cache and SQL reservations.
+func crdbResources(tier ControlPlaneTier) map[string]interface{} {
+	// development stays inside a kind node
+	if string(tier) != ControlPlaneTierProd {
+		return containerResources("10m", "256Mi", "500m", "1Gi")
+	}
+
+	// production keeps a gigabyte after the cache and SQL reservations
+	return containerResources("100m", "2Gi", "2", "2Gi")
+}
+
+// crdbStartCommand returns the shell command each CockroachDB container
+// starts with.
+//
+// start-single-node is a different startup path than start --join, not a
+// smaller version of it: a node brought up with it can never later join a
+// multi-node cluster, whatever its replica count says. So this reads the
+// tier directly rather than deriving the command from the replica count -
+// tier is also the one field ControlPlaneDefinition's beforeUpdate hook
+// refuses to let change after creation, where the replica count alone would
+// invite reading a scale event as a request to convert a single node into a
+// cluster.
+//
+// The --join list is hardcoded to exactly three pods rather than derived
+// from the replica count, for the reason the comment this replaced gave:
+// a value that moved with replicas would restart every existing pod on a
+// scale event, and one reachable entry in --join is enough to gossip with
+// the rest of the cluster regardless of how many of the three are up.
+func crdbStartCommand(tier ControlPlaneTier) string {
+	// The use of qualified `hostname -f` is crucial: other nodes aren't able
+	// to look up the unqualified hostname.
+	if string(tier) != ControlPlaneTierProd {
+		return "exec /cockroach/cockroach start-single-node --certs-dir=/cockroach/cockroach-certs " +
+			"--advertise-host=$(hostname).${STATEFULSET_FQDN} --http-port=8080 --port=26257 " +
+			"--cache=25% --max-sql-memory=25% --logtostderr=INFO"
+	}
+
+	return "exec /cockroach/cockroach start --certs-dir=/cockroach/cockroach-certs " +
+		"--advertise-host=$(hostname).${STATEFULSET_FQDN} --http-port=8080 --port=26257 " +
+		"--join=crdb-0.${STATEFULSET_FQDN},crdb-1.${STATEFULSET_FQDN},crdb-2.${STATEFULSET_FQDN} " +
+		"--cache=25% --max-sql-memory=25% --logtostderr=INFO"
+}
+
+// installCrdbForTier runs the one step that differs by tier after the
+// CockroachDB StatefulSet itself is applied: initializing a fresh
+// production cluster. Development has no equivalent step -
+// start-single-node initializes itself.
+func (cpi *ControlPlaneInstaller) installCrdbForTier(kubeClient dynamic.Interface) error {
+	if string(cpi.Opts.Tier) != ControlPlaneTierProd {
+		return nil
+	}
+
+	if err := cpi.runCrdbInitJob(kubeClient, cpi.Opts.Namespace); err != nil {
+		return fmt.Errorf("failed to initialize the production CockroachDB cluster: %w", err)
+	}
+
+	return nil
+}
+
+// crdbInitJobName is the one-time Job that bootstraps a production
+// CockroachDB cluster.
+const crdbInitJobName = "threeport-crdb-init"
+
+// crdbInitJobBackoffLimit allows several attempts while the other two nodes
+// come up: cockroach init only needs one node to answer, but that node has
+// to be listening first, and a fresh StatefulSet's pods do not all reach
+// that point at once.
+const crdbInitJobBackoffLimit = 10
+
+// crdbAlreadyInitializedMarker is the text CockroachDB's own init command
+// prints when the cluster it was pointed at has already been bootstrapped.
+// Confirmed against a running two-attempt cockroach container rather than
+// assumed from documented behavior: the first `cockroach init` reports
+// "Cluster successfully initialized"; the second, against the same cluster,
+// exits 1 and reports "ERROR: cluster has already been initialized".
+const crdbAlreadyInitializedMarker = "already been initialized"
+
+// runCrdbInitJob bootstraps a fresh production CockroachDB cluster.
+//
+// A node started with start --join waits forever for this and serves
+// nothing until it runs - there is no equivalent step for the development
+// tier's start-single-node, which initializes itself. It only has to
+// succeed once: a reinstall or a retry runs this again against a cluster
+// that already answered it, and cockroach init refuses that call by design.
+// That refusal is treated as success here rather than propagated as a
+// failure, so the one-time step does not become a reason every later
+// install attempt fails.
+//
+// The job mounts db-certs rather than db-root-cert. db-root-cert is
+// created later, by UpdateThreeportAPIDeployment, which runs only after this
+// whole function returns - a fresh install waiting on this job for a secret
+// that does not exist yet would never create it, and would time out instead
+// of initializing. db-certs is created earlier in this same function, above
+// the StatefulSet, and already carries the root client cert and key this
+// init call needs to authenticate - it is the same secret the StatefulSet's
+// own pods mount for their node identity.
+func (cpi *ControlPlaneInstaller) runCrdbInitJob(
+	kubeClient dynamic.Interface,
+	namespace string,
+) error {
+	// delete a leftover job because its pod template is immutable
+	if err := cpi.deleteJob(kubeClient, namespace, crdbInitJobName, "crdb init"); err != nil {
+		return err
+	}
+
+	script := fmt.Sprintf(`set -e
+if ! out=$(/cockroach/cockroach init --certs-dir=%s --host=crdb-0.crdb.%s.svc.cluster.local 2>&1); then
+  if echo "$out" | grep -q %q; then
+    echo "$out"
+    echo "cluster was already initialized by an earlier attempt"
+    exit 0
+  fi
+  echo "$out"
+  exit 1
+fi
+echo "$out"`,
+		dbRootCertsMountPath, namespace, crdbAlreadyInitializedMarker,
+	)
+	fmt.Println("Info: initializing the production CockroachDB cluster")
+
+	job := &unstructured.Unstructured{
+		Object: map[string]interface{}{
+			"apiVersion": "batch/v1",
+			"kind":       "Job",
+			"metadata": map[string]interface{}{
+				"name":      crdbInitJobName,
+				"namespace": namespace,
+			},
+			"spec": map[string]interface{}{
+				"backoffLimit": int64(crdbInitJobBackoffLimit),
+				"template": map[string]interface{}{
+					// the label the database network policy admits: a
+					// reinstall runs this job again, against a database the
+					// policy already guards
+					"metadata": map[string]interface{}{
+						"labels": map[string]interface{}{LabelMaintenance: "true"},
+					},
+					"spec": map[string]interface{}{
+						"restartPolicy": "Never",
+						// the same user as the StatefulSet it initializes,
+						// whose group can read the root-owned certificates
+						"securityContext": dependencyPodSecurityContext(),
+						"containers": []interface{}{
+							map[string]interface{}{
+								"name": "crdb-init",
+								// writes nothing; it only talks to the cluster
+								"securityContext": restrictedContainerSecurityContext(),
+								"image":           fmt.Sprintf("docker.io/cockroachdb/cockroach:%s", DatabaseImageTag),
+								"command":         []interface{}{"/bin/sh", "-c", script},
+								"volumeMounts": []interface{}{
+									map[string]interface{}{
+										"name":      dbCredsSecretName,
+										"mountPath": dbRootCertsMountPath,
+									},
+								},
+							},
+						},
+						"volumes": []interface{}{
+							map[string]interface{}{
+								"name": dbCredsSecretName,
+								"secret": map[string]interface{}{
+									"secretName":  dbCredsSecretName,
+									"defaultMode": int64(256),
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	// submit the job
+	if _, err := kubeClient.Resource(jobGVR).Namespace(namespace).Create(
+		context.Background(), job, metav1.CreateOptions{},
+	); err != nil {
+		return fmt.Errorf("failed to create crdb init job %s: %w", crdbInitJobName, err)
+	}
+
+	// wait for the job to finish
+	if err := cpi.waitForJob(
+		kubeClient, namespace, crdbInitJobName, crdbInitJobBackoffLimit, "crdb init",
+	); err != nil {
+		return err
+	}
+
+	// delete the finished job
+	return cpi.deleteJob(kubeClient, namespace, crdbInitJobName, "crdb init")
 }

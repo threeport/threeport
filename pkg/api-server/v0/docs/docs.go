@@ -10,7 +10,7 @@ const docTemplate = `{
         "description": "{{escape .Description}}",
         "title": "{{.Title}}",
         "contact": {
-            "url": "https://threerport.io"
+            "url": "https://threeport.io"
         },
         "version": "{{.Version}}"
     },
@@ -25,24 +25,6 @@ const docTemplate = `{
                 ],
                 "summary": "GetAttachedObjectReferenceVersions gets the supported versions for the attached object reference API.",
                 "operationId": "attachedObjectReference-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/aws-accounts/versions": {
-            "get": {
-                "description": "Get the supported API versions for aws accounts.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetAwsAccountVersions gets the supported versions for the aws account API.",
-                "operationId": "awsAccount-get-versions",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -89,68 +71,14 @@ const docTemplate = `{
                 }
             }
         },
-        "/aws-object-storage-bucket-definitions/versions": {
+        "/aws-providers/versions": {
             "get": {
-                "description": "Get the supported API versions for aws object storage bucket definitions.",
+                "description": "Get the supported API versions for aws providers.",
                 "produces": [
                     "application/json"
                 ],
-                "summary": "GetAwsObjectStorageBucketDefinitionVersions gets the supported versions for the aws object storage bucket definition API.",
-                "operationId": "awsObjectStorageBucketDefinition-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/aws-object-storage-bucket-instances/versions": {
-            "get": {
-                "description": "Get the supported API versions for aws object storage bucket instances.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetAwsObjectStorageBucketInstanceVersions gets the supported versions for the aws object storage bucket instance API.",
-                "operationId": "awsObjectStorageBucketInstance-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/aws-relational-database-definitions/versions": {
-            "get": {
-                "description": "Get the supported API versions for aws relational database definitions.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetAwsRelationalDatabaseDefinitionVersions gets the supported versions for the aws relational database definition API.",
-                "operationId": "awsRelationalDatabaseDefinition-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/aws-relational-database-instances/versions": {
-            "get": {
-                "description": "Get the supported API versions for aws relational database instances.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetAwsRelationalDatabaseInstanceVersions gets the supported versions for the aws relational database instance API.",
-                "operationId": "awsRelationalDatabaseInstance-get-versions",
+                "summary": "GetAwsProviderVersions gets the supported versions for the aws provider API.",
+                "operationId": "awsProvider-get-versions",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -251,42 +179,6 @@ const docTemplate = `{
                 }
             }
         },
-        "/extension-api-routes/versions": {
-            "get": {
-                "description": "Get the supported API versions for extension api routes.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetExtensionApiRouteVersions gets the supported versions for the extension api route API.",
-                "operationId": "extensionApiRoute-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/extension-apis/versions": {
-            "get": {
-                "description": "Get the supported API versions for extension apis.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetExtensionApiVersions gets the supported versions for the extension api API.",
-                "operationId": "extensionApi-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
         "/gateway-definitions/versions": {
             "get": {
                 "description": "Get the supported API versions for gateway definitions.",
@@ -359,6 +251,60 @@ const docTemplate = `{
                 }
             }
         },
+        "/gcp-gke-kubernetes-runtime-definitions/versions": {
+            "get": {
+                "description": "Get the supported API versions for gcp gke kubernetes runtime definitions.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetGcpGkeKubernetesRuntimeDefinitionVersions gets the supported versions for the gcp gke kubernetes runtime definition API.",
+                "operationId": "gcpGkeKubernetesRuntimeDefinition-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/gcp-gke-kubernetes-runtime-instances/versions": {
+            "get": {
+                "description": "Get the supported API versions for gcp gke kubernetes runtime instances.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetGcpGkeKubernetesRuntimeInstanceVersions gets the supported versions for the gcp gke kubernetes runtime instance API.",
+                "operationId": "gcpGkeKubernetesRuntimeInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/gcp-providers/versions": {
+            "get": {
+                "description": "Get the supported API versions for gcp providers.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetGcpProviderVersions gets the supported versions for the gcp provider API.",
+                "operationId": "gcpProvider-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
         "/helm-workload-definitions/versions": {
             "get": {
                 "description": "Get the supported API versions for helm workload definitions.",
@@ -421,6 +367,78 @@ const docTemplate = `{
                 ],
                 "summary": "GetKubernetesRuntimeInstanceVersions gets the supported versions for the kubernetes runtime instance API.",
                 "operationId": "kubernetesRuntimeInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/kubernetes-workload-definitions/versions": {
+            "get": {
+                "description": "Get the supported API versions for kubernetes workload definitions.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetKubernetesWorkloadDefinitionVersions gets the supported versions for the kubernetes workload definition API.",
+                "operationId": "kubernetesWorkloadDefinition-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/kubernetes-workload-instances/versions": {
+            "get": {
+                "description": "Get the supported API versions for kubernetes workload instances.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetKubernetesWorkloadInstanceVersions gets the supported versions for the kubernetes workload instance API.",
+                "operationId": "kubernetesWorkloadInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/kubernetes-workload-resource-definitions/versions": {
+            "get": {
+                "description": "Get the supported API versions for kubernetes workload resource definitions.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetKubernetesWorkloadResourceDefinitionVersions gets the supported versions for the kubernetes workload resource definition API.",
+                "operationId": "kubernetesWorkloadResourceDefinition-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/kubernetes-workload-resource-instances/versions": {
+            "get": {
+                "description": "Get the supported API versions for kubernetes workload resource instances.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetKubernetesWorkloadResourceInstanceVersions gets the supported versions for the kubernetes workload resource instance API.",
+                "operationId": "kubernetesWorkloadResourceInstance-get-versions",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -521,6 +539,78 @@ const docTemplate = `{
                 }
             }
         },
+        "/machine-runtime-definitions/versions": {
+            "get": {
+                "description": "Get the supported API versions for machine runtime definitions.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetMachineRuntimeDefinitionVersions gets the supported versions for the machine runtime definition API.",
+                "operationId": "machineRuntimeDefinition-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/machine-runtime-instances/versions": {
+            "get": {
+                "description": "Get the supported API versions for machine runtime instances.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetMachineRuntimeInstanceVersions gets the supported versions for the machine runtime instance API.",
+                "operationId": "machineRuntimeInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/machine-workload-definitions/versions": {
+            "get": {
+                "description": "Get the supported API versions for machine workload definitions.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetMachineWorkloadDefinitionVersions gets the supported versions for the machine workload definition API.",
+                "operationId": "machineWorkloadDefinition-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/machine-workload-instances/versions": {
+            "get": {
+                "description": "Get the supported API versions for machine workload instances.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetMachineWorkloadInstanceVersions gets the supported versions for the machine workload instance API.",
+                "operationId": "machineWorkloadInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
         "/metrics-definitions/versions": {
             "get": {
                 "description": "Get the supported API versions for metrics definitions.",
@@ -547,6 +637,78 @@ const docTemplate = `{
                 ],
                 "summary": "GetMetricsInstanceVersions gets the supported versions for the metrics instance API.",
                 "operationId": "metricsInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/module-api-routes/versions": {
+            "get": {
+                "description": "Get the supported API versions for module api routes.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetModuleApiRouteVersions gets the supported versions for the module api route API.",
+                "operationId": "moduleApiRoute-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/module-apis/versions": {
+            "get": {
+                "description": "Get the supported API versions for module apis.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetModuleApiVersions gets the supported versions for the module api API.",
+                "operationId": "moduleApi-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/module-controllers/versions": {
+            "get": {
+                "description": "Get the supported API versions for module controllers.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetModuleControllerVersions gets the supported versions for the module controller API.",
+                "operationId": "moduleController-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/module-objects/versions": {
+            "get": {
+                "description": "Get the supported API versions for module objects.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetModuleObjectVersions gets the supported versions for the module object API.",
+                "operationId": "moduleObject-get-versions",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -619,6 +781,60 @@ const docTemplate = `{
                 ],
                 "summary": "GetObservabilityStackInstanceVersions gets the supported versions for the observability stack instance API.",
                 "operationId": "observabilityStackInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/oci-oke-kubernetes-runtime-definitions/versions": {
+            "get": {
+                "description": "Get the supported API versions for oci oke kubernetes runtime definitions.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetOciOkeKubernetesRuntimeDefinitionVersions gets the supported versions for the oci oke kubernetes runtime definition API.",
+                "operationId": "ociOkeKubernetesRuntimeDefinition-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/oci-oke-kubernetes-runtime-instances/versions": {
+            "get": {
+                "description": "Get the supported API versions for oci oke kubernetes runtime instances.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetOciOkeKubernetesRuntimeInstanceVersions gets the supported versions for the oci oke kubernetes runtime instance API.",
+                "operationId": "ociOkeKubernetesRuntimeInstance-get-versions",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.ApiObjectVersions"
+                        }
+                    }
+                }
+            }
+        },
+        "/oci-providers/versions": {
+            "get": {
+                "description": "Get the supported API versions for oci providers.",
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "GetOciProviderVersions gets the supported versions for the oci provider API.",
+                "operationId": "ociProvider-get-versions",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -751,7 +967,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "attached object reference search by name",
+                        "description": "filter by exact attached object reference name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -811,6 +1027,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -843,6 +1065,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -908,6 +1136,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -938,6 +1172,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1009,283 +1249,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-accounts": {
-            "get": {
-                "description": "Get all aws accounts from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all aws accounts.",
-                "operationId": "get-v0-awsAccounts",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "aws account search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new aws account to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new aws account.",
-                "operationId": "add-v0-awsAccount",
-                "parameters": [
-                    {
-                        "description": "AwsAccount object",
-                        "name": "awsAccount",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsAccount"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-accounts/{id}": {
-            "get": {
-                "description": "Get a particular aws account from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a aws account.",
-                "operationId": "get-v0-awsAccount",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a aws account in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating aws account objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing aws account by replacing the entire object.",
-                "operationId": "replace-v0-awsAccount",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsAccount object",
-                        "name": "awsAccount",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsAccount"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a aws account by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a aws account.",
-                "operationId": "delete-v0-awsAccount",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
                     "409": {
                         "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a aws account in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating aws account objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing aws account.",
-                "operationId": "update-v0-awsAccount",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsAccount object",
-                        "name": "awsAccount",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsAccount"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1313,7 +1278,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "aws eks kubernetes runtime definition search by name",
+                        "description": "filter by exact aws eks kubernetes runtime definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -1373,6 +1338,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1405,6 +1376,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1470,6 +1447,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1500,6 +1483,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1571,6 +1560,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1594,7 +1589,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "aws eks kubernetes runtime instance search by name",
+                        "description": "filter by exact aws eks kubernetes runtime instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -1654,6 +1649,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1686,6 +1687,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1751,6 +1758,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1781,6 +1794,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1852,6 +1871,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1861,21 +1886,21 @@ const docTemplate = `{
                 }
             }
         },
-        "/v0/aws-object-storage-bucket-definitions": {
+        "/v0/aws-providers": {
             "get": {
-                "description": "Get all aws object storage bucket definitions from the Threeport database.",
+                "description": "Get all aws providers from the Threeport database.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "gets all aws object storage bucket definitions.",
-                "operationId": "get-v0-awsObjectStorageBucketDefinitions",
+                "summary": "gets all aws providers.",
+                "operationId": "get-v0-awsProviders",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "aws object storage bucket definition search by name",
+                        "description": "filter by exact aws provider name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -1902,23 +1927,23 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Add a new aws object storage bucket definition to the Threeport database.",
+                "description": "Add a new aws provider to the Threeport database.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "adds a new aws object storage bucket definition.",
-                "operationId": "add-v0-awsObjectStorageBucketDefinition",
+                "summary": "adds a new aws provider.",
+                "operationId": "add-v0-awsProvider",
                 "parameters": [
                     {
-                        "description": "AwsObjectStorageBucketDefinition object",
-                        "name": "awsObjectStorageBucketDefinition",
+                        "description": "AwsProvider object",
+                        "name": "awsProvider",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v0.AwsObjectStorageBucketDefinition"
+                            "$ref": "#/definitions/v0.AwsProvider"
                         }
                     }
                 ],
@@ -1935,6 +1960,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1944,17 +1975,17 @@ const docTemplate = `{
                 }
             }
         },
-        "/v0/aws-object-storage-bucket-definitions/{id}": {
+        "/v0/aws-providers/{id}": {
             "get": {
-                "description": "Get a particular aws object storage bucket definition from the database.",
+                "description": "Get a particular aws provider from the database.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "gets a aws object storage bucket definition.",
-                "operationId": "get-v0-awsObjectStorageBucketDefinition",
+                "summary": "gets a aws provider.",
+                "operationId": "get-v0-awsProvider",
                 "parameters": [
                     {
                         "type": "integer",
@@ -1967,6 +1998,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -1986,15 +2023,15 @@ const docTemplate = `{
                 }
             },
             "put": {
-                "description": "Replace a aws object storage bucket definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating aws object storage bucket definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "description": "Replace a aws provider in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating aws provider objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "updates an existing aws object storage bucket definition by replacing the entire object.",
-                "operationId": "replace-v0-awsObjectStorageBucketDefinition",
+                "summary": "updates an existing aws provider by replacing the entire object.",
+                "operationId": "replace-v0-awsProvider",
                 "parameters": [
                     {
                         "type": "integer",
@@ -2004,12 +2041,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "AwsObjectStorageBucketDefinition object",
-                        "name": "awsObjectStorageBucketDefinition",
+                        "description": "AwsProvider object",
+                        "name": "awsProvider",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v0.AwsObjectStorageBucketDefinition"
+                            "$ref": "#/definitions/v0.AwsProvider"
                         }
                     }
                 ],
@@ -2032,6 +2069,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -2041,15 +2084,15 @@ const docTemplate = `{
                 }
             },
             "delete": {
-                "description": "Delete a aws object storage bucket definition by ID from the database.",
+                "description": "Delete a aws provider by ID from the database.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "deletes a aws object storage bucket definition.",
-                "operationId": "delete-v0-awsObjectStorageBucketDefinition",
+                "summary": "deletes a aws provider.",
+                "operationId": "delete-v0-awsProvider",
                 "parameters": [
                     {
                         "type": "integer",
@@ -2062,6 +2105,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -2087,15 +2136,15 @@ const docTemplate = `{
                 }
             },
             "patch": {
-                "description": "Update a aws object storage bucket definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating aws object storage bucket definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "description": "Update a aws provider in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating aws provider objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "updates specific fields for an existing aws object storage bucket definition.",
-                "operationId": "update-v0-awsObjectStorageBucketDefinition",
+                "summary": "updates specific fields for an existing aws provider.",
+                "operationId": "update-v0-awsProvider",
                 "parameters": [
                     {
                         "type": "integer",
@@ -2105,12 +2154,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "AwsObjectStorageBucketDefinition object",
-                        "name": "awsObjectStorageBucketDefinition",
+                        "description": "AwsProvider object",
+                        "name": "awsProvider",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v0.AwsObjectStorageBucketDefinition"
+                            "$ref": "#/definitions/v0.AwsProvider"
                         }
                     }
                 ],
@@ -2123,226 +2172,6 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-object-storage-bucket-instances": {
-            "get": {
-                "description": "Get all aws object storage bucket instances from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all aws object storage bucket instances.",
-                "operationId": "get-v0-awsObjectStorageBucketInstances",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "aws object storage bucket instance search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new aws object storage bucket instance to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new aws object storage bucket instance.",
-                "operationId": "add-v0-awsObjectStorageBucketInstance",
-                "parameters": [
-                    {
-                        "description": "AwsObjectStorageBucketInstance object",
-                        "name": "awsObjectStorageBucketInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsObjectStorageBucketInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-object-storage-bucket-instances/{id}": {
-            "get": {
-                "description": "Get a particular aws object storage bucket instance from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a aws object storage bucket instance.",
-                "operationId": "get-v0-awsObjectStorageBucketInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a aws object storage bucket instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating aws object storage bucket instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing aws object storage bucket instance by replacing the entire object.",
-                "operationId": "replace-v0-awsObjectStorageBucketInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsObjectStorageBucketInstance object",
-                        "name": "awsObjectStorageBucketInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsObjectStorageBucketInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a aws object storage bucket instance by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a aws object storage bucket instance.",
-                "operationId": "delete-v0-awsObjectStorageBucketInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -2355,623 +2184,6 @@ const docTemplate = `{
                     },
                     "409": {
                         "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a aws object storage bucket instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating aws object storage bucket instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing aws object storage bucket instance.",
-                "operationId": "update-v0-awsObjectStorageBucketInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsObjectStorageBucketInstance object",
-                        "name": "awsObjectStorageBucketInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsObjectStorageBucketInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-relational-database-definitions": {
-            "get": {
-                "description": "Get all aws relational database definitions from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all aws relational database definitions.",
-                "operationId": "get-v0-awsRelationalDatabaseDefinitions",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "aws relational database definition search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new aws relational database definition to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new aws relational database definition.",
-                "operationId": "add-v0-awsRelationalDatabaseDefinition",
-                "parameters": [
-                    {
-                        "description": "AwsRelationalDatabaseDefinition object",
-                        "name": "awsRelationalDatabaseDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsRelationalDatabaseDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-relational-database-definitions/{id}": {
-            "get": {
-                "description": "Get a particular aws relational database definition from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a aws relational database definition.",
-                "operationId": "get-v0-awsRelationalDatabaseDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a aws relational database definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating aws relational database definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing aws relational database definition by replacing the entire object.",
-                "operationId": "replace-v0-awsRelationalDatabaseDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsRelationalDatabaseDefinition object",
-                        "name": "awsRelationalDatabaseDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsRelationalDatabaseDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a aws relational database definition by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a aws relational database definition.",
-                "operationId": "delete-v0-awsRelationalDatabaseDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a aws relational database definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating aws relational database definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing aws relational database definition.",
-                "operationId": "update-v0-awsRelationalDatabaseDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsRelationalDatabaseDefinition object",
-                        "name": "awsRelationalDatabaseDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsRelationalDatabaseDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-relational-database-instances": {
-            "get": {
-                "description": "Get all aws relational database instances from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all aws relational database instances.",
-                "operationId": "get-v0-awsRelationalDatabaseInstances",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "aws relational database instance search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new aws relational database instance to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new aws relational database instance.",
-                "operationId": "add-v0-awsRelationalDatabaseInstance",
-                "parameters": [
-                    {
-                        "description": "AwsRelationalDatabaseInstance object",
-                        "name": "awsRelationalDatabaseInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsRelationalDatabaseInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/aws-relational-database-instances/{id}": {
-            "get": {
-                "description": "Get a particular aws relational database instance from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a aws relational database instance.",
-                "operationId": "get-v0-awsRelationalDatabaseInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a aws relational database instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating aws relational database instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing aws relational database instance by replacing the entire object.",
-                "operationId": "replace-v0-awsRelationalDatabaseInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsRelationalDatabaseInstance object",
-                        "name": "awsRelationalDatabaseInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsRelationalDatabaseInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a aws relational database instance by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a aws relational database instance.",
-                "operationId": "delete-v0-awsRelationalDatabaseInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a aws relational database instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating aws relational database instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing aws relational database instance.",
-                "operationId": "update-v0-awsRelationalDatabaseInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "AwsRelationalDatabaseInstance object",
-                        "name": "awsRelationalDatabaseInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.AwsRelationalDatabaseInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -2999,7 +2211,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "control plane definition search by name",
+                        "description": "filter by exact control plane definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -3059,6 +2271,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3091,6 +2309,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3156,6 +2380,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3186,6 +2416,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3257,6 +2493,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3280,7 +2522,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "control plane instance search by name",
+                        "description": "filter by exact control plane instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -3340,6 +2582,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3372,6 +2620,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3437,6 +2691,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3467,6 +2727,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3538,6 +2804,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3561,7 +2833,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "domain name definition search by name",
+                        "description": "filter by exact domain name definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -3621,6 +2893,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3653,6 +2931,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3718,6 +3002,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3748,6 +3038,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3819,6 +3115,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3842,7 +3144,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "domain name instance search by name",
+                        "description": "filter by exact domain name instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -3902,6 +3204,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -3934,6 +3242,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -3999,6 +3313,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -4029,6 +3349,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -4100,6 +3426,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -4123,7 +3455,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "event search by name",
+                        "description": "filter by exact event name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -4183,6 +3515,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -4192,22 +3530,64 @@ const docTemplate = `{
                 }
             }
         },
-        "/v0/events-join-attached-object-references": {
+        "/v0/events-filtered": {
             "get": {
-                "description": "Get all events joined with attached object references",
+                "description": "Get events from the Threeport database, narrowed by the object_type and object_id columns each event row carries.",
                 "consumes": [
                     "application/json"
                 ],
                 "produces": [
                     "application/json"
                 ],
-                "summary": "gets all events joined with attached object references.",
-                "operationId": "get-v0-events-join-attached-object-references",
+                "summary": "gets all events, filtered by subject.",
+                "operationId": "get-v0-events-filtered",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "events joined with attached object references search by objectId",
-                        "name": "name",
+                        "description": "filter events by object ID",
+                        "name": "objectid",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter events by object type name; CamelCase Go TypeName like 'KubernetesWorkloadInstance'. Filters on its own, and narrows objectid, objectname, or objectnameprefix to one kind",
+                        "name": "objecttypename",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "narrow objecttypename match to one version (e.g. 'v0')",
+                        "name": "objectversion",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "narrow objecttypename match to one api namespace (e.g. 'threeport.io')",
+                        "name": "objectnamespace",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter events by exact object name; matches every subject type carrying that name, deleted subjects included, unless objecttypename narrows it",
+                        "name": "objectname",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter events by object name prefix; matches every subject whose name starts with this token, deleted subjects included, across every subject type unless objecttypename narrows it",
+                        "name": "objectnameprefix",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter events by exact Reason match (case-sensitive CamelCase, e.g. 'SuccessfulCreate')",
+                        "name": "reason",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "filter events by Reason prefix (case-sensitive CamelCase, matches Reason values starting with this token)",
+                        "name": "reasonprefix",
                         "in": "query"
                     }
                 ],
@@ -4256,6 +3636,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -4321,6 +3707,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -4351,6 +3743,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -4422,564 +3820,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/extension-api-routes": {
-            "get": {
-                "description": "Get all extension api routes from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all extension api routes.",
-                "operationId": "get-v0-extensionApiRoutes",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "extension api route search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new extension api route to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new extension api route.",
-                "operationId": "add-v0-extensionApiRoute",
-                "parameters": [
-                    {
-                        "description": "ExtensionApiRoute object",
-                        "name": "extensionApiRoute",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.ExtensionApiRoute"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/extension-api-routes/{id}": {
-            "get": {
-                "description": "Get a particular extension api route from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a extension api route.",
-                "operationId": "get-v0-extensionApiRoute",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a extension api route in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating extension api route objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing extension api route by replacing the entire object.",
-                "operationId": "replace-v0-extensionApiRoute",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "ExtensionApiRoute object",
-                        "name": "extensionApiRoute",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.ExtensionApiRoute"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a extension api route by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a extension api route.",
-                "operationId": "delete-v0-extensionApiRoute",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
                     "409": {
                         "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a extension api route in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating extension api route objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing extension api route.",
-                "operationId": "update-v0-extensionApiRoute",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "ExtensionApiRoute object",
-                        "name": "extensionApiRoute",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.ExtensionApiRoute"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/extension-apis": {
-            "get": {
-                "description": "Get all extension apis from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all extension apis.",
-                "operationId": "get-v0-extensionApis",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "extension api search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new extension api to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new extension api.",
-                "operationId": "add-v0-extensionApi",
-                "parameters": [
-                    {
-                        "description": "ExtensionApi object",
-                        "name": "extensionApi",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.ExtensionApi"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/extension-apis/{id}": {
-            "get": {
-                "description": "Get a particular extension api from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a extension api.",
-                "operationId": "get-v0-extensionApi",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a extension api in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating extension api objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing extension api by replacing the entire object.",
-                "operationId": "replace-v0-extensionApi",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "ExtensionApi object",
-                        "name": "extensionApi",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.ExtensionApi"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a extension api by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a extension api.",
-                "operationId": "delete-v0-extensionApi",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a extension api in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating extension api objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing extension api.",
-                "operationId": "update-v0-extensionApi",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "ExtensionApi object",
-                        "name": "extensionApi",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.ExtensionApi"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5007,7 +3849,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "gateway definition search by name",
+                        "description": "filter by exact gateway definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -5067,6 +3909,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5099,6 +3947,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5164,6 +4018,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5194,6 +4054,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5265,6 +4131,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5288,7 +4160,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "gateway http port search by name",
+                        "description": "filter by exact gateway http port name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -5348,6 +4220,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5380,6 +4258,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5445,6 +4329,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5475,6 +4365,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5546,6 +4442,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5569,7 +4471,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "gateway instance search by name",
+                        "description": "filter by exact gateway instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -5629,6 +4531,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5661,6 +4569,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5726,6 +4640,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5756,6 +4676,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -5827,6 +4753,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5850,7 +4782,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "gateway tcp port search by name",
+                        "description": "filter by exact gateway tcp port name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -5910,6 +4842,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -5942,6 +4880,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6007,6 +4951,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6037,6 +4987,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6108,6 +5064,945 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/gcp-gke-kubernetes-runtime-definitions": {
+            "get": {
+                "description": "Get all gcp gke kubernetes runtime definitions from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all gcp gke kubernetes runtime definitions.",
+                "operationId": "get-v0-gcpGkeKubernetesRuntimeDefinitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact gcp gke kubernetes runtime definition name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new gcp gke kubernetes runtime definition to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new gcp gke kubernetes runtime definition.",
+                "operationId": "add-v0-gcpGkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "description": "GcpGkeKubernetesRuntimeDefinition object",
+                        "name": "gcpGkeKubernetesRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/gcp-gke-kubernetes-runtime-definitions/{id}": {
+            "get": {
+                "description": "Get a particular gcp gke kubernetes runtime definition from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a gcp gke kubernetes runtime definition.",
+                "operationId": "get-v0-gcpGkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a gcp gke kubernetes runtime definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating gcp gke kubernetes runtime definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing gcp gke kubernetes runtime definition by replacing the entire object.",
+                "operationId": "replace-v0-gcpGkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GcpGkeKubernetesRuntimeDefinition object",
+                        "name": "gcpGkeKubernetesRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a gcp gke kubernetes runtime definition by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a gcp gke kubernetes runtime definition.",
+                "operationId": "delete-v0-gcpGkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a gcp gke kubernetes runtime definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating gcp gke kubernetes runtime definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing gcp gke kubernetes runtime definition.",
+                "operationId": "update-v0-gcpGkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GcpGkeKubernetesRuntimeDefinition object",
+                        "name": "gcpGkeKubernetesRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/gcp-gke-kubernetes-runtime-instances": {
+            "get": {
+                "description": "Get all gcp gke kubernetes runtime instances from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all gcp gke kubernetes runtime instances.",
+                "operationId": "get-v0-gcpGkeKubernetesRuntimeInstances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact gcp gke kubernetes runtime instance name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new gcp gke kubernetes runtime instance to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new gcp gke kubernetes runtime instance.",
+                "operationId": "add-v0-gcpGkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "description": "GcpGkeKubernetesRuntimeInstance object",
+                        "name": "gcpGkeKubernetesRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/gcp-gke-kubernetes-runtime-instances/{id}": {
+            "get": {
+                "description": "Get a particular gcp gke kubernetes runtime instance from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a gcp gke kubernetes runtime instance.",
+                "operationId": "get-v0-gcpGkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a gcp gke kubernetes runtime instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating gcp gke kubernetes runtime instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing gcp gke kubernetes runtime instance by replacing the entire object.",
+                "operationId": "replace-v0-gcpGkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GcpGkeKubernetesRuntimeInstance object",
+                        "name": "gcpGkeKubernetesRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a gcp gke kubernetes runtime instance by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a gcp gke kubernetes runtime instance.",
+                "operationId": "delete-v0-gcpGkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a gcp gke kubernetes runtime instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating gcp gke kubernetes runtime instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing gcp gke kubernetes runtime instance.",
+                "operationId": "update-v0-gcpGkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GcpGkeKubernetesRuntimeInstance object",
+                        "name": "gcpGkeKubernetesRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/gcp-providers": {
+            "get": {
+                "description": "Get all gcp providers from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all gcp providers.",
+                "operationId": "get-v0-gcpProviders",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact gcp provider name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new gcp provider to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new gcp provider.",
+                "operationId": "add-v0-gcpProvider",
+                "parameters": [
+                    {
+                        "description": "GcpProvider object",
+                        "name": "gcpProvider",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/gcp-providers/{id}": {
+            "get": {
+                "description": "Get a particular gcp provider from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a gcp provider.",
+                "operationId": "get-v0-gcpProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a gcp provider in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating gcp provider objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing gcp provider by replacing the entire object.",
+                "operationId": "replace-v0-gcpProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GcpProvider object",
+                        "name": "gcpProvider",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a gcp provider by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a gcp provider.",
+                "operationId": "delete-v0-gcpProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a gcp provider in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating gcp provider objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing gcp provider.",
+                "operationId": "update-v0-gcpProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "GcpProvider object",
+                        "name": "gcpProvider",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.GcpProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6131,7 +6026,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "helm workload definition search by name",
+                        "description": "filter by exact helm workload definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -6191,6 +6086,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6223,6 +6124,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6288,6 +6195,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6318,6 +6231,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6389,6 +6308,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6412,7 +6337,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "helm workload instance search by name",
+                        "description": "filter by exact helm workload instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -6472,6 +6397,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6504,6 +6435,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6569,6 +6506,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6599,6 +6542,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6670,6 +6619,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6693,7 +6648,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "kubernetes runtime definition search by name",
+                        "description": "filter by exact kubernetes runtime definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -6753,6 +6708,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6785,6 +6746,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6850,6 +6817,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6880,6 +6853,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -6951,6 +6930,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -6974,7 +6959,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "kubernetes runtime instance search by name",
+                        "description": "filter by exact kubernetes runtime instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -7034,6 +7019,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7066,6 +7057,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7131,6 +7128,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7161,6 +7164,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7232,6 +7241,1303 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-definitions": {
+            "get": {
+                "description": "Get all kubernetes workload definitions from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all kubernetes workload definitions.",
+                "operationId": "get-v0-kubernetesWorkloadDefinitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact kubernetes workload definition name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new kubernetes workload definition to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new kubernetes workload definition.",
+                "operationId": "add-v0-kubernetesWorkloadDefinition",
+                "parameters": [
+                    {
+                        "description": "KubernetesWorkloadDefinition object",
+                        "name": "kubernetesWorkloadDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-definitions/{id}": {
+            "get": {
+                "description": "Get a particular kubernetes workload definition from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a kubernetes workload definition.",
+                "operationId": "get-v0-kubernetesWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a kubernetes workload definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating kubernetes workload definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing kubernetes workload definition by replacing the entire object.",
+                "operationId": "replace-v0-kubernetesWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadDefinition object",
+                        "name": "kubernetesWorkloadDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a kubernetes workload definition by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a kubernetes workload definition.",
+                "operationId": "delete-v0-kubernetesWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a kubernetes workload definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating kubernetes workload definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing kubernetes workload definition.",
+                "operationId": "update-v0-kubernetesWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadDefinition object",
+                        "name": "kubernetesWorkloadDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-instances": {
+            "get": {
+                "description": "Get all kubernetes workload instances from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all kubernetes workload instances.",
+                "operationId": "get-v0-kubernetesWorkloadInstances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact kubernetes workload instance name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new kubernetes workload instance to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new kubernetes workload instance.",
+                "operationId": "add-v0-kubernetesWorkloadInstance",
+                "parameters": [
+                    {
+                        "description": "KubernetesWorkloadInstance object",
+                        "name": "kubernetesWorkloadInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-instances/{id}": {
+            "get": {
+                "description": "Get a particular kubernetes workload instance from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a kubernetes workload instance.",
+                "operationId": "get-v0-kubernetesWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a kubernetes workload instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating kubernetes workload instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing kubernetes workload instance by replacing the entire object.",
+                "operationId": "replace-v0-kubernetesWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadInstance object",
+                        "name": "kubernetesWorkloadInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a kubernetes workload instance by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a kubernetes workload instance.",
+                "operationId": "delete-v0-kubernetesWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a kubernetes workload instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating kubernetes workload instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing kubernetes workload instance.",
+                "operationId": "update-v0-kubernetesWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadInstance object",
+                        "name": "kubernetesWorkloadInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-resource-definition-sets": {
+            "post": {
+                "description": "Add a set of new kubernetes workload resource definitions to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new set of kubernetes workload resource definitions.",
+                "operationId": "add-kubernetesWorkloadResourceDefinitions",
+                "parameters": [
+                    {
+                        "description": "KubernetesWorkloadResourceDefinition object array",
+                        "name": "kubernetesWorkloadResourceDefinitions",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/v0.KubernetesWorkloadResourceDefinition"
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-resource-definitions": {
+            "get": {
+                "description": "Get all kubernetes workload resource definitions from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all kubernetes workload resource definitions.",
+                "operationId": "get-v0-kubernetesWorkloadResourceDefinitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact kubernetes workload resource definition name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new kubernetes workload resource definition to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new kubernetes workload resource definition.",
+                "operationId": "add-v0-kubernetesWorkloadResourceDefinition",
+                "parameters": [
+                    {
+                        "description": "KubernetesWorkloadResourceDefinition object",
+                        "name": "kubernetesWorkloadResourceDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadResourceDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-resource-definitions/{id}": {
+            "get": {
+                "description": "Get a particular kubernetes workload resource definition from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a kubernetes workload resource definition.",
+                "operationId": "get-v0-kubernetesWorkloadResourceDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a kubernetes workload resource definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating kubernetes workload resource definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing kubernetes workload resource definition by replacing the entire object.",
+                "operationId": "replace-v0-kubernetesWorkloadResourceDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadResourceDefinition object",
+                        "name": "kubernetesWorkloadResourceDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadResourceDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a kubernetes workload resource definition by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a kubernetes workload resource definition.",
+                "operationId": "delete-v0-kubernetesWorkloadResourceDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a kubernetes workload resource definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating kubernetes workload resource definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing kubernetes workload resource definition.",
+                "operationId": "update-v0-kubernetesWorkloadResourceDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadResourceDefinition object",
+                        "name": "kubernetesWorkloadResourceDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadResourceDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-resource-instances": {
+            "get": {
+                "description": "Get all kubernetes workload resource instances from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all kubernetes workload resource instances.",
+                "operationId": "get-v0-kubernetesWorkloadResourceInstances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact kubernetes workload resource instance name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new kubernetes workload resource instance to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new kubernetes workload resource instance.",
+                "operationId": "add-v0-kubernetesWorkloadResourceInstance",
+                "parameters": [
+                    {
+                        "description": "KubernetesWorkloadResourceInstance object",
+                        "name": "kubernetesWorkloadResourceInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadResourceInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/kubernetes-workload-resource-instances/{id}": {
+            "get": {
+                "description": "Get a particular kubernetes workload resource instance from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a kubernetes workload resource instance.",
+                "operationId": "get-v0-kubernetesWorkloadResourceInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a kubernetes workload resource instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating kubernetes workload resource instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing kubernetes workload resource instance by replacing the entire object.",
+                "operationId": "replace-v0-kubernetesWorkloadResourceInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadResourceInstance object",
+                        "name": "kubernetesWorkloadResourceInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadResourceInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a kubernetes workload resource instance by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a kubernetes workload resource instance.",
+                "operationId": "delete-v0-kubernetesWorkloadResourceInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a kubernetes workload resource instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating kubernetes workload resource instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing kubernetes workload resource instance.",
+                "operationId": "update-v0-kubernetesWorkloadResourceInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "KubernetesWorkloadResourceInstance object",
+                        "name": "kubernetesWorkloadResourceInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.KubernetesWorkloadResourceInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7255,7 +8561,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "log backend search by name",
+                        "description": "filter by exact log backend name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -7315,6 +8621,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7347,6 +8659,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7412,6 +8730,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7442,6 +8766,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7513,6 +8843,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7536,7 +8872,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "log storage definition search by name",
+                        "description": "filter by exact log storage definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -7596,6 +8932,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7628,6 +8970,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7693,6 +9041,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7723,6 +9077,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7794,6 +9154,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7817,7 +9183,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "log storage instance search by name",
+                        "description": "filter by exact log storage instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -7877,6 +9243,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -7909,6 +9281,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -7974,6 +9352,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8004,6 +9388,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8075,6 +9465,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8098,7 +9494,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "logging definition search by name",
+                        "description": "filter by exact logging definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -8158,6 +9554,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8190,6 +9592,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8255,6 +9663,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8285,6 +9699,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8356,6 +9776,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8379,7 +9805,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "logging instance search by name",
+                        "description": "filter by exact logging instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -8439,6 +9865,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8471,6 +9903,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8536,6 +9974,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8566,6 +10010,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8637,6 +10087,1256 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-runtime-definitions": {
+            "get": {
+                "description": "Get all machine runtime definitions from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all machine runtime definitions.",
+                "operationId": "get-v0-machineRuntimeDefinitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact machine runtime definition name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new machine runtime definition to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new machine runtime definition.",
+                "operationId": "add-v0-machineRuntimeDefinition",
+                "parameters": [
+                    {
+                        "description": "MachineRuntimeDefinition object",
+                        "name": "machineRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-runtime-definitions/{id}": {
+            "get": {
+                "description": "Get a particular machine runtime definition from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a machine runtime definition.",
+                "operationId": "get-v0-machineRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a machine runtime definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating machine runtime definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing machine runtime definition by replacing the entire object.",
+                "operationId": "replace-v0-machineRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineRuntimeDefinition object",
+                        "name": "machineRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a machine runtime definition by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a machine runtime definition.",
+                "operationId": "delete-v0-machineRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a machine runtime definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating machine runtime definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing machine runtime definition.",
+                "operationId": "update-v0-machineRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineRuntimeDefinition object",
+                        "name": "machineRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-runtime-instances": {
+            "get": {
+                "description": "Get all machine runtime instances from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all machine runtime instances.",
+                "operationId": "get-v0-machineRuntimeInstances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact machine runtime instance name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new machine runtime instance to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new machine runtime instance.",
+                "operationId": "add-v0-machineRuntimeInstance",
+                "parameters": [
+                    {
+                        "description": "MachineRuntimeInstance object",
+                        "name": "machineRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-runtime-instances/{id}": {
+            "get": {
+                "description": "Get a particular machine runtime instance from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a machine runtime instance.",
+                "operationId": "get-v0-machineRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a machine runtime instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating machine runtime instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing machine runtime instance by replacing the entire object.",
+                "operationId": "replace-v0-machineRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineRuntimeInstance object",
+                        "name": "machineRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a machine runtime instance by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a machine runtime instance.",
+                "operationId": "delete-v0-machineRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a machine runtime instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating machine runtime instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing machine runtime instance.",
+                "operationId": "update-v0-machineRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineRuntimeInstance object",
+                        "name": "machineRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-workload-definitions": {
+            "get": {
+                "description": "Get all machine workload definitions from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all machine workload definitions.",
+                "operationId": "get-v0-machineWorkloadDefinitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact machine workload definition name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new machine workload definition to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new machine workload definition.",
+                "operationId": "add-v0-machineWorkloadDefinition",
+                "parameters": [
+                    {
+                        "description": "MachineWorkloadDefinition object",
+                        "name": "machineWorkloadDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineWorkloadDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-workload-definitions/{id}": {
+            "get": {
+                "description": "Get a particular machine workload definition from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a machine workload definition.",
+                "operationId": "get-v0-machineWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a machine workload definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating machine workload definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing machine workload definition by replacing the entire object.",
+                "operationId": "replace-v0-machineWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineWorkloadDefinition object",
+                        "name": "machineWorkloadDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineWorkloadDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a machine workload definition by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a machine workload definition.",
+                "operationId": "delete-v0-machineWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a machine workload definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating machine workload definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing machine workload definition.",
+                "operationId": "update-v0-machineWorkloadDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineWorkloadDefinition object",
+                        "name": "machineWorkloadDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineWorkloadDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-workload-instances": {
+            "get": {
+                "description": "Get all machine workload instances from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all machine workload instances.",
+                "operationId": "get-v0-machineWorkloadInstances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact machine workload instance name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new machine workload instance to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new machine workload instance.",
+                "operationId": "add-v0-machineWorkloadInstance",
+                "parameters": [
+                    {
+                        "description": "MachineWorkloadInstance object",
+                        "name": "machineWorkloadInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineWorkloadInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/machine-workload-instances/{id}": {
+            "get": {
+                "description": "Get a particular machine workload instance from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a machine workload instance.",
+                "operationId": "get-v0-machineWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a machine workload instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating machine workload instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing machine workload instance by replacing the entire object.",
+                "operationId": "replace-v0-machineWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineWorkloadInstance object",
+                        "name": "machineWorkloadInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineWorkloadInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a machine workload instance by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a machine workload instance.",
+                "operationId": "delete-v0-machineWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a machine workload instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating machine workload instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing machine workload instance.",
+                "operationId": "update-v0-machineWorkloadInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "MachineWorkloadInstance object",
+                        "name": "machineWorkloadInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.MachineWorkloadInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8660,7 +11360,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "metrics definition search by name",
+                        "description": "filter by exact metrics definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -8720,6 +11420,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8752,6 +11458,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8817,6 +11529,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8847,6 +11565,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -8918,6 +11642,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -8941,7 +11671,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "metrics instance search by name",
+                        "description": "filter by exact metrics instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -9001,6 +11731,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9033,6 +11769,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9098,6 +11840,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9128,6 +11876,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9199,6 +11953,1439 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-api-route-with-module-object-reference": {
+            "post": {
+                "description": "Add a new module api route to the Threeport database with a module object reference.  This allows an API call to create a module api route that also populates the many-to-many relationship between the module api route and the module object.  This handler does not create the module object.  The module object must be created separately.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new module api route with a module object reference.",
+                "operationId": "add-v0-moduleApiRouteWithModuleObjectReference",
+                "parameters": [
+                    {
+                        "description": "ModuleApiRoute object",
+                        "name": "moduleApiRoute",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApiRoute"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-api-routes": {
+            "get": {
+                "description": "Get all module api routes from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all module api routes.",
+                "operationId": "get-v0-moduleApiRoutes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact module api route name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new module api route to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new module api route.",
+                "operationId": "add-v0-moduleApiRoute",
+                "parameters": [
+                    {
+                        "description": "ModuleApiRoute object",
+                        "name": "moduleApiRoute",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApiRoute"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-api-routes/{id}": {
+            "get": {
+                "description": "Get a particular module api route from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a module api route.",
+                "operationId": "get-v0-moduleApiRoute",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a module api route in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating module api route objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing module api route by replacing the entire object.",
+                "operationId": "replace-v0-moduleApiRoute",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleApiRoute object",
+                        "name": "moduleApiRoute",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApiRoute"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a module api route by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a module api route.",
+                "operationId": "delete-v0-moduleApiRoute",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a module api route in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating module api route objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing module api route.",
+                "operationId": "update-v0-moduleApiRoute",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleApiRoute object",
+                        "name": "moduleApiRoute",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApiRoute"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-apis": {
+            "get": {
+                "description": "Get all module apis from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all module apis.",
+                "operationId": "get-v0-moduleApis",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact module api name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new module api to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new module api.",
+                "operationId": "add-v0-moduleApi",
+                "parameters": [
+                    {
+                        "description": "ModuleApi object",
+                        "name": "moduleApi",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApi"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-apis/{id}": {
+            "get": {
+                "description": "Get a particular module api from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a module api.",
+                "operationId": "get-v0-moduleApi",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a module api in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating module api objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing module api by replacing the entire object.",
+                "operationId": "replace-v0-moduleApi",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleApi object",
+                        "name": "moduleApi",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApi"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a module api by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a module api.",
+                "operationId": "delete-v0-moduleApi",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a module api in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating module api objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing module api.",
+                "operationId": "update-v0-moduleApi",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleApi object",
+                        "name": "moduleApi",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleApi"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-controller-reclaim": {
+            "post": {
+                "description": "Rebinds the module controller with the provided name to the provided module api, but only when the module api that currently owns it no longer exists. The ownership check and the rebind run in one database transaction, so an owner that re-registers between the two cannot lose its controller. If the current owner still exists the request is rejected with a 409. If the controller is already bound to the provided module api the existing object is returned unchanged. If no controller with that name exists it is created.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "reclaims a module controller whose owning module api is gone.",
+                "operationId": "reclaim-v0-moduleController",
+                "parameters": [
+                    {
+                        "description": "ModuleController object",
+                        "name": "moduleController",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleController"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-controllers": {
+            "get": {
+                "description": "Get all module controllers from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all module controllers.",
+                "operationId": "get-v0-moduleControllers",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact module controller name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new module controller to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new module controller.",
+                "operationId": "add-v0-moduleController",
+                "parameters": [
+                    {
+                        "description": "ModuleController object",
+                        "name": "moduleController",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleController"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-controllers/{id}": {
+            "get": {
+                "description": "Get a particular module controller from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a module controller.",
+                "operationId": "get-v0-moduleController",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a module controller in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating module controller objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing module controller by replacing the entire object.",
+                "operationId": "replace-v0-moduleController",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleController object",
+                        "name": "moduleController",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleController"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a module controller by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a module controller.",
+                "operationId": "delete-v0-moduleController",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a module controller in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating module controller objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing module controller.",
+                "operationId": "update-v0-moduleController",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleController object",
+                        "name": "moduleController",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleController"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-objects": {
+            "get": {
+                "description": "Get all module objects from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all module objects.",
+                "operationId": "get-v0-moduleObjects",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact module object name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new module object to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new module object.",
+                "operationId": "add-v0-moduleObject",
+                "parameters": [
+                    {
+                        "description": "ModuleObject object",
+                        "name": "moduleObject",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleObject"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-objects-with-module-api-routes": {
+            "get": {
+                "description": "Get all module objects from the Threeport database with associated module api routes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all module objects with associated module api routes.",
+                "operationId": "get-v0-moduleObjectsModuleApiRoutes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact module object name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-objects-with-module-api-routes/{id}": {
+            "get": {
+                "description": "Get a module object from the Threeport database by ID with associated module api routes.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a module object by ID with associated module api routes.",
+                "operationId": "get-v0-moduleObjectWithModuleApiRoutesByID",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/module-objects/{id}": {
+            "get": {
+                "description": "Get a particular module object from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a module object.",
+                "operationId": "get-v0-moduleObject",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a module object in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating module object objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing module object by replacing the entire object.",
+                "operationId": "replace-v0-moduleObject",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleObject object",
+                        "name": "moduleObject",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleObject"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a module object by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a module object.",
+                "operationId": "delete-v0-moduleObject",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a module object in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating module object objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing module object.",
+                "operationId": "update-v0-moduleObject",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "ModuleObject object",
+                        "name": "moduleObject",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.ModuleObject"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9222,7 +13409,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "observability dashboard definition search by name",
+                        "description": "filter by exact observability dashboard definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -9282,6 +13469,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9314,6 +13507,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9379,6 +13578,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9409,6 +13614,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9480,6 +13691,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9503,7 +13720,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "observability dashboard instance search by name",
+                        "description": "filter by exact observability dashboard instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -9563,6 +13780,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9595,6 +13818,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9660,6 +13889,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9690,6 +13925,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9761,6 +14002,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9784,7 +14031,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "observability stack definition search by name",
+                        "description": "filter by exact observability stack definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -9844,6 +14091,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9876,6 +14129,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -9941,6 +14200,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -9971,6 +14236,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10042,6 +14313,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10065,7 +14342,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "observability stack instance search by name",
+                        "description": "filter by exact observability stack instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -10125,6 +14402,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10157,6 +14440,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10222,6 +14511,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10252,6 +14547,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10323,6 +14624,945 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/oci-oke-kubernetes-runtime-definitions": {
+            "get": {
+                "description": "Get all oci oke kubernetes runtime definitions from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all oci oke kubernetes runtime definitions.",
+                "operationId": "get-v0-ociOkeKubernetesRuntimeDefinitions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact oci oke kubernetes runtime definition name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new oci oke kubernetes runtime definition to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new oci oke kubernetes runtime definition.",
+                "operationId": "add-v0-ociOkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "description": "OciOkeKubernetesRuntimeDefinition object",
+                        "name": "ociOkeKubernetesRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/oci-oke-kubernetes-runtime-definitions/{id}": {
+            "get": {
+                "description": "Get a particular oci oke kubernetes runtime definition from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a oci oke kubernetes runtime definition.",
+                "operationId": "get-v0-ociOkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a oci oke kubernetes runtime definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating oci oke kubernetes runtime definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing oci oke kubernetes runtime definition by replacing the entire object.",
+                "operationId": "replace-v0-ociOkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "OciOkeKubernetesRuntimeDefinition object",
+                        "name": "ociOkeKubernetesRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a oci oke kubernetes runtime definition by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a oci oke kubernetes runtime definition.",
+                "operationId": "delete-v0-ociOkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a oci oke kubernetes runtime definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating oci oke kubernetes runtime definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing oci oke kubernetes runtime definition.",
+                "operationId": "update-v0-ociOkeKubernetesRuntimeDefinition",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "OciOkeKubernetesRuntimeDefinition object",
+                        "name": "ociOkeKubernetesRuntimeDefinition",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeDefinition"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/oci-oke-kubernetes-runtime-instances": {
+            "get": {
+                "description": "Get all oci oke kubernetes runtime instances from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all oci oke kubernetes runtime instances.",
+                "operationId": "get-v0-ociOkeKubernetesRuntimeInstances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact oci oke kubernetes runtime instance name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new oci oke kubernetes runtime instance to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new oci oke kubernetes runtime instance.",
+                "operationId": "add-v0-ociOkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "description": "OciOkeKubernetesRuntimeInstance object",
+                        "name": "ociOkeKubernetesRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/oci-oke-kubernetes-runtime-instances/{id}": {
+            "get": {
+                "description": "Get a particular oci oke kubernetes runtime instance from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a oci oke kubernetes runtime instance.",
+                "operationId": "get-v0-ociOkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a oci oke kubernetes runtime instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating oci oke kubernetes runtime instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing oci oke kubernetes runtime instance by replacing the entire object.",
+                "operationId": "replace-v0-ociOkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "OciOkeKubernetesRuntimeInstance object",
+                        "name": "ociOkeKubernetesRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a oci oke kubernetes runtime instance by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a oci oke kubernetes runtime instance.",
+                "operationId": "delete-v0-ociOkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a oci oke kubernetes runtime instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating oci oke kubernetes runtime instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing oci oke kubernetes runtime instance.",
+                "operationId": "update-v0-ociOkeKubernetesRuntimeInstance",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "OciOkeKubernetesRuntimeInstance object",
+                        "name": "ociOkeKubernetesRuntimeInstance",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeInstance"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/oci-providers": {
+            "get": {
+                "description": "Get all oci providers from the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets all oci providers.",
+                "operationId": "get-v0-ociProviders",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "filter by exact oci provider name (case sensitive)",
+                        "name": "name",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Add a new oci provider to the Threeport database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "adds a new oci provider.",
+                "operationId": "add-v0-ociProvider",
+                "parameters": [
+                    {
+                        "description": "OciProvider object",
+                        "name": "ociProvider",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/v0/oci-providers/{id}": {
+            "get": {
+                "description": "Get a particular oci provider from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "gets a oci provider.",
+                "operationId": "get-v0-ociProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Replace a oci provider in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating oci provider objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates an existing oci provider by replacing the entire object.",
+                "operationId": "replace-v0-ociProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "OciProvider object",
+                        "name": "ociProvider",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a oci provider by ID from the database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "deletes a oci provider.",
+                "operationId": "delete-v0-ociProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Update a oci provider in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating oci provider objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "summary": "updates specific fields for an existing oci provider.",
+                "operationId": "update-v0-ociProvider",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "OciProvider object",
+                        "name": "ociProvider",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/v0.OciProvider"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10346,7 +15586,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "profile search by name",
+                        "description": "filter by exact profile name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -10406,6 +15646,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10438,6 +15684,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10503,6 +15755,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10533,6 +15791,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10604,6 +15868,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10627,7 +15897,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "secret definition search by name",
+                        "description": "filter by exact secret definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -10687,6 +15957,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10719,6 +15995,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10784,6 +16066,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10814,6 +16102,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -10885,6 +16179,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -10908,7 +16208,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "secret instance search by name",
+                        "description": "filter by exact secret instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -10968,6 +16268,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11000,6 +16306,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11065,6 +16377,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11095,6 +16413,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11166,6 +16490,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11189,7 +16519,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "terraform definition search by name",
+                        "description": "filter by exact terraform definition name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -11249,6 +16579,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11281,6 +16617,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11346,6 +16688,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11376,6 +16724,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11447,6 +16801,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11470,7 +16830,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "terraform instance search by name",
+                        "description": "filter by exact terraform instance name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -11530,6 +16890,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11562,6 +16928,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11627,6 +16999,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11657,6 +17035,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11728,6 +17112,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11751,7 +17141,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "tier search by name",
+                        "description": "filter by exact tier name (case sensitive)",
                         "name": "name",
                         "in": "query"
                     }
@@ -11811,6 +17201,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11843,6 +17239,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -11908,6 +17310,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -11938,6 +17346,12 @@ const docTemplate = `{
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/v0.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
                         }
@@ -12009,226 +17423,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/v0.Response"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-definitions": {
-            "get": {
-                "description": "Get all workload definitions from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all workload definitions.",
-                "operationId": "get-v0-workloadDefinitions",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "workload definition search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new workload definition to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new workload definition.",
-                "operationId": "add-v0-workloadDefinition",
-                "parameters": [
-                    {
-                        "description": "WorkloadDefinition object",
-                        "name": "workloadDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-definitions/{id}": {
-            "get": {
-                "description": "Get a particular workload definition from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a workload definition.",
-                "operationId": "get-v0-workloadDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a workload definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating workload definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing workload definition by replacing the entire object.",
-                "operationId": "replace-v0-workloadDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadDefinition object",
-                        "name": "workloadDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a workload definition by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a workload definition.",
-                "operationId": "delete-v0-workloadDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
                     "409": {
                         "description": "Conflict",
                         "schema": {
@@ -12239,1361 +17433,6 @@ const docTemplate = `{
                         "description": "Internal Server Error",
                         "schema": {
                             "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a workload definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating workload definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing workload definition.",
-                "operationId": "update-v0-workloadDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadDefinition object",
-                        "name": "workloadDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-events": {
-            "get": {
-                "description": "Get all workload events from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all workload events.",
-                "operationId": "get-v0-workloadEvents",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "workload event search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new workload event to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new workload event.",
-                "operationId": "add-v0-workloadEvent",
-                "parameters": [
-                    {
-                        "description": "WorkloadEvent object",
-                        "name": "workloadEvent",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadEvent"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Deletes workload events by query parameter from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes workload events by query parameter.",
-                "operationId": "delete-workloadEvents",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "workload event search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-events/{id}": {
-            "get": {
-                "description": "Get a particular workload event from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a workload event.",
-                "operationId": "get-v0-workloadEvent",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a workload event in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating workload event objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing workload event by replacing the entire object.",
-                "operationId": "replace-v0-workloadEvent",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadEvent object",
-                        "name": "workloadEvent",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadEvent"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a workload event by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a workload event.",
-                "operationId": "delete-v0-workloadEvent",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a workload event in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating workload event objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing workload event.",
-                "operationId": "update-v0-workloadEvent",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadEvent object",
-                        "name": "workloadEvent",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadEvent"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-instances": {
-            "get": {
-                "description": "Get all workload instances from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all workload instances.",
-                "operationId": "get-v0-workloadInstances",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "workload instance search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new workload instance to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new workload instance.",
-                "operationId": "add-v0-workloadInstance",
-                "parameters": [
-                    {
-                        "description": "WorkloadInstance object",
-                        "name": "workloadInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-instances/{id}": {
-            "get": {
-                "description": "Get a particular workload instance from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a workload instance.",
-                "operationId": "get-v0-workloadInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a workload instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating workload instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing workload instance by replacing the entire object.",
-                "operationId": "replace-v0-workloadInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadInstance object",
-                        "name": "workloadInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a workload instance by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a workload instance.",
-                "operationId": "delete-v0-workloadInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a workload instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating workload instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing workload instance.",
-                "operationId": "update-v0-workloadInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadInstance object",
-                        "name": "workloadInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-resource-definition-sets": {
-            "post": {
-                "description": "Add a set of new workload resource definition to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new set of workload resource definitions.",
-                "operationId": "add-workloadResourceDefinitions",
-                "parameters": [
-                    {
-                        "description": "WorkloadResourceDefinition object array",
-                        "name": "workloadResourceDefinitions",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/v0.WorkloadResourceDefinition"
-                            }
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-resource-definitions": {
-            "get": {
-                "description": "Get all workload resource definitions from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all workload resource definitions.",
-                "operationId": "get-v0-workloadResourceDefinitions",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "workload resource definition search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new workload resource definition to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new workload resource definition.",
-                "operationId": "add-v0-workloadResourceDefinition",
-                "parameters": [
-                    {
-                        "description": "WorkloadResourceDefinition object",
-                        "name": "workloadResourceDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadResourceDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-resource-definitions/{id}": {
-            "get": {
-                "description": "Get a particular workload resource definition from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a workload resource definition.",
-                "operationId": "get-v0-workloadResourceDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a workload resource definition in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating workload resource definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing workload resource definition by replacing the entire object.",
-                "operationId": "replace-v0-workloadResourceDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadResourceDefinition object",
-                        "name": "workloadResourceDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadResourceDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a workload resource definition by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a workload resource definition.",
-                "operationId": "delete-v0-workloadResourceDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a workload resource definition in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating workload resource definition objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing workload resource definition.",
-                "operationId": "update-v0-workloadResourceDefinition",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadResourceDefinition object",
-                        "name": "workloadResourceDefinition",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadResourceDefinition"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-resource-instances": {
-            "get": {
-                "description": "Get all workload resource instances from the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets all workload resource instances.",
-                "operationId": "get-v0-workloadResourceInstances",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "workload resource instance search by name",
-                        "name": "name",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "description": "Add a new workload resource instance to the Threeport database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "adds a new workload resource instance.",
-                "operationId": "add-v0-workloadResourceInstance",
-                "parameters": [
-                    {
-                        "description": "WorkloadResourceInstance object",
-                        "name": "workloadResourceInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadResourceInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/v0/workload-resource-instances/{id}": {
-            "get": {
-                "description": "Get a particular workload resource instance from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "gets a workload resource instance.",
-                "operationId": "get-v0-workloadResourceInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Replace a workload resource instance in the database.  All required fields must be provided.\nIf any optional fields are not provided, they will be null post-update.\nNote: This API endpint is for updating workload resource instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates an existing workload resource instance by replacing the entire object.",
-                "operationId": "replace-v0-workloadResourceInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadResourceInstance object",
-                        "name": "workloadResourceInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadResourceInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "description": "Delete a workload resource instance by ID from the database.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "deletes a workload resource instance.",
-                "operationId": "delete-v0-workloadResourceInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "409": {
-                        "description": "Conflict",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "description": "Update a workload resource instance in the database.  Provide one or more fields to update.\nNote: This API endpint is for updating workload resource instance objects only.\nRequest bodies that include related objects will be accepted, however\nthe related objects will not be changed.  Call the patch or put method for\neach particular existing object to change them.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "updates specific fields for an existing workload resource instance.",
-                "operationId": "update-v0-workloadResourceInstance",
-                "parameters": [
-                    {
-                        "type": "integer",
-                        "description": "ID",
-                        "name": "id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "WorkloadResourceInstance object",
-                        "name": "workloadResourceInstance",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/v0.WorkloadResourceInstance"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/v0.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/workload-definitions/versions": {
-            "get": {
-                "description": "Get the supported API versions for workload definitions.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetWorkloadDefinitionVersions gets the supported versions for the workload definition API.",
-                "operationId": "workloadDefinition-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/workload-events/versions": {
-            "get": {
-                "description": "Get the supported API versions for workload events.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetWorkloadEventVersions gets the supported versions for the workload event API.",
-                "operationId": "workloadEvent-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/workload-instances/versions": {
-            "get": {
-                "description": "Get the supported API versions for workload instances.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetWorkloadInstanceVersions gets the supported versions for the workload instance API.",
-                "operationId": "workloadInstance-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/workload-resource-definitions/versions": {
-            "get": {
-                "description": "Get the supported API versions for workload resource definitions.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetWorkloadResourceDefinitionVersions gets the supported versions for the workload resource definition API.",
-                "operationId": "workloadResourceDefinition-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
-                        }
-                    }
-                }
-            }
-        },
-        "/workload-resource-instances/versions": {
-            "get": {
-                "description": "Get the supported API versions for workload resource instances.",
-                "produces": [
-                    "application/json"
-                ],
-                "summary": "GetWorkloadResourceInstanceVersions gets the supported versions for the workload resource instance API.",
-                "operationId": "workloadResourceInstance-get-versions",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/v0.ApiObjectVersions"
                         }
                     }
                 }
@@ -13631,76 +17470,34 @@ const docTemplate = `{
             ],
             "properties": {
                 "AttachedObjectID": {
-                    "description": "The object ID of the attached object.",
+                    "description": "AttachedObjectID is the database ID of the attaching object.",
                     "type": "integer"
                 },
                 "AttachedObjectType": {
-                    "description": "The object type of the attached object.",
+                    "description": "AttachedObjectType is the kind of the object doing the attaching;\nthe side that can determine the base object's lifecycle. Stored\nas a fully qualified type name in the form\n\"\u003capi-namespace\u003e/\u003cversion\u003e.\u003cTypeName\u003e\".",
                     "type": "string"
                 },
                 "ObjectID": {
-                    "description": "The object ID of the base object.",
+                    "description": "ObjectID is the database ID of the base object.",
                     "type": "integer"
                 },
                 "ObjectType": {
-                    "description": "The object type of the base object.",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.AwsAccount": {
-            "type": "object",
-            "required": [
-                "AccountID",
-                "DefaultRegion",
-                "Name"
-            ],
-            "properties": {
-                "AccessKeyID": {
-                    "description": "The access key ID credentials for the AWS account.",
+                    "description": "ObjectType is the kind of the base object being attached to. Read\n\"this attached object attaches to that object\": the no-prefix\nObject* fields name the \"that\" (anchor) side. The naming is\ndirectional because the attached object is the side that can\ndetermine the base object's lifecycle, depending on the type of\nrelationship (see below). Stored as a fully qualified type name\nin the form \"\u003capi-namespace\u003e/\u003cversion\u003e.\u003cTypeName\u003e\".",
                     "type": "string"
                 },
-                "AccountID": {
-                    "description": "The account ID for the AWS account.",
-                    "type": "string"
-                },
-                "AwsEksKubernetesRuntimeDefinitions": {
-                    "description": "The cluster instances deployed in this AWS account.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.AwsEksKubernetesRuntimeDefinition"
-                    }
-                },
-                "DefaultAccount": {
-                    "description": "If true is the AWS Account used if none specified in a definition.",
-                    "type": "boolean"
-                },
-                "DefaultRegion": {
-                    "description": "The region to use for AWS managed services if not specified.",
-                    "type": "string"
-                },
-                "ExternalId": {
-                    "description": "The ExternalId to use when assuming a RoleArn for the AWS account. This is\nautomatically generated by the API server if RoleArn is set.",
-                    "type": "string"
-                },
-                "Name": {
-                    "description": "The unique name of an AWS account.",
-                    "type": "string"
-                },
-                "RoleArn": {
-                    "description": "The RoleArn to assume for the AWS account.",
-                    "type": "string"
-                },
-                "SecretAccessKey": {
-                    "description": "The secret key credentials for the AWS account.",
-                    "type": "string"
+                "Relationship": {
+                    "description": "Relationship classifies this reference:\n  - \"describes\": informational; does not block delete or update of the base.\n  - \"requires\": blocks any caller from deleting the base while this\n    reference exists, control plane callers included.\n  - \"owns\": blocks both delete and update of the base, except for a\n    caller whose mTLS certificate carries the control plane\n    organizational unit. That exemption covers every control plane\n    component, not only the controller registered for the attached\n    object's type.\n    An owned base has at most one owner; an owner may own many bases.\n  - \"marries\": enforces 1-to-1 cardinality between base and attacher\n    and blocks both delete and update of the base under the same\n    control plane exemption as \"owns\".",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/v0.Relationship"
+                        }
+                    ]
                 }
             }
         },
         "v0.AwsEksKubernetesRuntimeDefinition": {
             "type": "object",
             "required": [
-                "AWSAccountID",
                 "DefaultNodeGroupInitialSize",
                 "DefaultNodeGroupInstanceType",
                 "DefaultNodeGroupMaximumSize",
@@ -13710,9 +17507,16 @@ const docTemplate = `{
                 "ZoneCount"
             ],
             "properties": {
-                "AWSAccountID": {
-                    "description": "The AWS account in which the EKS cluster is provisioned.",
-                    "type": "integer"
+                "AllowedCidrs": {
+                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's\nAllowedCidrs.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AuditLog": {
+                    "description": "If true, the clusters' Kubernetes API server audit log, with its API and\nauthenticator logs, is sent to CloudWatch Logs, in the log group\n/aws/eks/\u003ccluster\u003e/cluster, which keeps it for 90 days and is deleted\nwith the cluster.  It can't be changed after creation.",
+                    "type": "boolean"
                 },
                 "AwsEksKubernetesRuntimeInstances": {
                     "description": "The AWS EKS kubernetes runtime instances derived from this definition.",
@@ -13737,13 +17541,29 @@ const docTemplate = `{
                     "description": "The minimum number of nodes the default initial node group should have.",
                     "type": "integer"
                 },
+                "DeletionProtection": {
+                    "description": "If true, the runtime instances derived from this definition can't be\ndeleted, Pulumi refuses to destroy or replace their clusters and node\ngroups, and EKS refuses to delete the clusters through its own API.  Set\nit to false to let every instance of the definition be deleted.  If\nunset, it is false.",
+                    "type": "boolean"
+                },
                 "KubernetesRuntimeDefinitionID": {
                     "description": "The kubernetes runtime definition for an EKS cluster in AWS.",
                     "type": "integer"
                 },
+                "KubernetesVersion": {
+                    "description": "The Kubernetes minor version of the clusters, such as \"1.36\": the\nKubernetesRuntimeDefinition's KubernetesVersion, or the default version\nwhen that is unset.  If unset here, the default version is used.\nRaising it to another supported version upgrades the clusters, one minor\nversion at a time.  It can't be lowered, since a cluster can't be\ndowngraded, or cleared.",
+                    "type": "string"
+                },
                 "Name": {
                     "description": "An arbitrary name for the definition.",
                     "type": "string"
+                },
+                "NodeGroupPerZone": {
+                    "description": "If true, the clusters run a node group in each zone, each with the\ndefault node group's instance type and sizes, rather than one node\ngroup spanning every zone.  The cluster autoscaler can then add a node\nin a given zone, as a pod bound to a volume there needs.  The zones are\nchosen from those that offer the instance type.  It can't be changed\nafter creation, since that replaces the node groups.",
+                    "type": "boolean"
+                },
+                "PrivateApi": {
+                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nSet from the KubernetesRuntimeDefinition's PrivateApi.",
+                    "type": "boolean"
                 },
                 "ProfileID": {
                     "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
@@ -13763,12 +17583,21 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "AwsEksKubernetesRuntimeDefinitionID",
+                "AwsProviderID",
                 "KubernetesRuntimeInstanceID",
                 "Name"
             ],
             "properties": {
+                "AbandonInfrastructure": {
+                    "description": "Set by an operator to allow this instance to be deleted even though its\ncreation was confirmed and no resource inventory is recorded, or the\nrecorded inventory cannot be restored. The controller refuses that delete\notherwise, because cloud resources may still exist. Setting this orphans\nany resources the controller cannot find: they keep running and are no\nlonger tracked by Threeport. Resources it has recorded and can restore are\nstill destroyed. It is rejected on create, and once set it stays set until\nchanged, so tptctl sets it back to false if the delete fails.",
+                    "type": "boolean"
+                },
                 "AwsEksKubernetesRuntimeDefinitionID": {
                     "description": "The definition that configures this instance.",
+                    "type": "integer"
+                },
+                "AwsProviderID": {
+                    "description": "The AWS provider in which the EKS cluster is provisioned.",
                     "type": "integer"
                 },
                 "CreationAcknowledged": {
@@ -13803,6 +17632,10 @@ const docTemplate = `{
                     "description": "The kubernetes runtime instance associated with the AWS EKS cluster.",
                     "type": "integer"
                 },
+                "KubernetesVersion": {
+                    "description": "The Kubernetes minor version the cluster runs, such as \"1.36\", as the\ncontroller last read it from the provider.  That is the\nlower of its control plane's and its node group's, which EKS upgrades\nseparately.",
+                    "type": "string"
+                },
                 "Name": {
                     "description": "An arbitrary name the instance",
                     "type": "string"
@@ -13812,266 +17645,89 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "Region": {
-                    "description": "The AWS Region in which the cluster is provisioned.  This field is\nstored in the instance (as well as definition) since a change to the\ndefinition will not move a cluster.",
+                    "description": "The AWS region in which the cluster is provisioned.",
                     "type": "string"
                 },
                 "ResourceInventory": {
                     "description": "An inventory of all AWS resources for the EKS cluster.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "Status": {
-                    "description": "The status of the instance.\nTODO: use a custom type",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.AwsObjectStorageBucketDefinition": {
-            "type": "object",
-            "required": [
-                "AwsAccountID",
-                "Name",
-                "WorkloadBucketEnvVar",
-                "WorkloadServiceAccountName"
-            ],
-            "properties": {
-                "AwsAccountID": {
-                    "description": "The AWS account in which the RDS instance will be provisioned.",
-                    "type": "integer"
-                },
-                "AwsObjectStorageBucketInstances": {
-                    "description": "The associated object storage bucket instances that are derived from this definition.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.AwsObjectStorageBucketInstance"
-                    }
-                },
-                "Name": {
-                    "description": "An arbitrary name for the definition.",
-                    "type": "string"
-                },
-                "ProfileID": {
-                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
-                    "type": "integer"
-                },
-                "PublicReadAccess": {
-                    "description": "When true, objects in the bucket are publicly readable by anyone - for use\ncases such as storing static assets for public websites.  When false,\nonly the workload attached to an AWSObjectStorageBucketInstance and the AWS users\non the account may access the bucket for read or write.",
-                    "type": "boolean"
-                },
-                "TierID": {
-                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
-                    "type": "integer"
-                },
-                "WorkloadBucketEnvVar": {
-                    "description": "The environment variable key that the workload is expecting to reference\nfor the name of the S3 bucket managed by threeport.",
-                    "type": "string"
-                },
-                "WorkloadServiceAccountName": {
-                    "description": "The name of the Kubernetes service account for the workload that will\naccess the S3 bucket.  Used to provide secure access using IAM roles for\nservice accounts (IRSA).",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.AwsObjectStorageBucketInstance": {
-            "type": "object",
-            "required": [
-                "AwsObjectStorageBucketDefinitionID",
-                "Name",
-                "WorkloadInstanceID"
-            ],
-            "properties": {
-                "AwsObjectStorageBucketDefinitionID": {
-                    "description": "The definition that configures this instance.",
-                    "type": "integer"
-                },
-                "CreationAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "CreationConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "CreationFailed": {
-                    "description": "Gets set to true if creation process fails.",
-                    "type": "boolean"
-                },
-                "DeletionAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "DeletionConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "DeletionScheduled": {
-                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
-                    "type": "string"
-                },
-                "InterruptReconciliation": {
-                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
-                    "type": "boolean"
-                },
-                "Name": {
-                    "description": "An arbitrary name the instance",
-                    "type": "string"
-                },
-                "Reconciled": {
-                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
-                    "type": "boolean"
-                },
-                "ResourceInventory": {
-                    "description": "An inventory of all AWS resources for the S3 bucket.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
                     "type": "string"
                 },
-                "WorkloadInstanceID": {
-                    "description": "The ID of the workload instance that uses the S3 bucket.",
-                    "type": "integer"
+                "UpgradeAcknowledged": {
+                    "description": "Set by the controller when it starts upgrading the cluster to the\ndefinition's KubernetesVersion, and refreshed while the upgrade runs.",
+                    "type": "string"
+                },
+                "UpgradeFailed": {
+                    "description": "True when the last upgrade failed.  The controller tries it again after\na wait.",
+                    "type": "boolean"
+                },
+                "UpgradeRefused": {
+                    "description": "True when the controller refused to upgrade the cluster: because the\nupgrade would replace or delete any of its resources, or because\nThreeport didn't create the cluster.  It doesn't try again until the\ndefinition's KubernetesVersion changes, or this is set back to false.",
+                    "type": "boolean"
+                },
+                "UpgradeRequestedVersion": {
+                    "description": "The definition's KubernetesVersion the cluster was last asked to be\nupgraded to.  The API server sets it when an update of the EKS\ndefinition asks the cluster to upgrade, once the cluster's controller\nhas been notified, so a request it couldn't finish is made again by the\ndefinition's next update.",
+                    "type": "string"
+                },
+                "UpgradeStatus": {
+                    "description": "What the controller last did to upgrade the cluster, or why it\ncouldn't.",
+                    "type": "string"
+                },
+                "Upgrading": {
+                    "description": "True while the controller upgrades the cluster.",
+                    "type": "boolean"
                 }
             }
         },
-        "v0.AwsRelationalDatabaseDefinition": {
+        "v0.AwsProvider": {
             "type": "object",
             "required": [
-                "AwsAccountID",
-                "DatabaseName",
-                "DatabasePort",
-                "Engine",
-                "EngineVersion",
-                "MachineSize",
-                "Name",
-                "StorageGb",
-                "WorkloadSecretName"
+                "AccountID",
+                "DefaultRegion",
+                "Name"
             ],
             "properties": {
-                "AwsAccountID": {
-                    "description": "The AWS account in which the RDS instance will be provisioned.",
-                    "type": "integer"
+                "AccessKeyID": {
+                    "description": "The access key ID credentials for the AWS account.",
+                    "type": "string"
                 },
-                "AwsRelationalDatabaseInstances": {
-                    "description": "The associated object storage bucket instances that are derived from this definition.",
+                "AccountID": {
+                    "description": "The account ID for the AWS account.",
+                    "type": "string"
+                },
+                "AwsEksKubernetesRuntimeInstances": {
+                    "description": "The cluster instances deployed with this AWS provider.",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/v0.AwsRelationalDatabaseInstance"
+                        "$ref": "#/definitions/v0.AwsEksKubernetesRuntimeInstance"
                     }
                 },
-                "BackupDays": {
-                    "description": "The number of days to retain database backups for.",
-                    "type": "integer"
+                "DefaultProvider": {
+                    "description": "If true is the AWS provider used if none specified in a definition.",
+                    "type": "boolean"
                 },
-                "DatabaseName": {
-                    "description": "The name of the database that will be used by the client workload.",
+                "DefaultRegion": {
+                    "description": "The region to use for AWS managed services if not specified.",
                     "type": "string"
                 },
-                "DatabasePort": {
-                    "description": "The port to use to connect to the database.",
-                    "type": "integer"
-                },
-                "Engine": {
-                    "description": "The database engine for the instance.  One of:\n* mysql\n* postgres\n* mariadb",
-                    "type": "string"
-                },
-                "EngineVersion": {
-                    "description": "The version of the database engine for the instance.",
-                    "type": "string"
-                },
-                "MachineSize": {
-                    "description": "The amount of compute capacity to use for the database virtual machine.",
+                "ExternalId": {
+                    "description": "The ExternalId to use when assuming a RoleArn for the AWS account. This is\nautomatically generated by the API server if RoleArn is set.",
                     "type": "string"
                 },
                 "Name": {
-                    "description": "An arbitrary name for the definition.",
+                    "description": "The unique name of an AWS provider.",
                     "type": "string"
                 },
-                "ProfileID": {
-                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
-                    "type": "integer"
-                },
-                "StorageGb": {
-                    "description": "The amount of storage in Gb to allocate for the database.",
-                    "type": "integer"
-                },
-                "TierID": {
-                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
-                    "type": "integer"
-                },
-                "WorkloadSecretName": {
-                    "description": "The name of the Kubernetes secret that will be attached to the\nrunning workload from which database connection configuration will be\nsupplied.  This secret name must be referred to in the Kubernetes\nmanifest, .e.g Deployment, for the workload.",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.AwsRelationalDatabaseInstance": {
-            "type": "object",
-            "required": [
-                "AwsRelationalDatabaseDefinitionID",
-                "Name",
-                "WorkloadInstanceID"
-            ],
-            "properties": {
-                "AwsRelationalDatabaseDefinitionID": {
-                    "description": "The definition that configures this instance.",
-                    "type": "integer"
-                },
-                "CreationAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                "RoleArn": {
+                    "description": "The RoleArn to assume for the AWS account.",
                     "type": "string"
                 },
-                "CreationConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
+                "SecretAccessKey": {
+                    "description": "The secret key credentials for the AWS account.",
                     "type": "string"
-                },
-                "CreationFailed": {
-                    "description": "Gets set to true if creation process fails.",
-                    "type": "boolean"
-                },
-                "DeletionAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "DeletionConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "DeletionScheduled": {
-                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
-                    "type": "string"
-                },
-                "InterruptReconciliation": {
-                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
-                    "type": "boolean"
-                },
-                "Name": {
-                    "description": "An arbitrary name the instance",
-                    "type": "string"
-                },
-                "Reconciled": {
-                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
-                    "type": "boolean"
-                },
-                "ResourceInventory": {
-                    "description": "An inventory of all AWS resources for the EKS cluster.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "Status": {
-                    "description": "The status of the instance.\nTODO: use a custom type",
-                    "type": "string"
-                },
-                "WorkloadInstanceID": {
-                    "description": "The ID of the workload instance that the database instance serves.",
-                    "type": "integer"
                 }
             }
         },
@@ -14082,65 +17738,69 @@ const docTemplate = `{
                 "Name"
             ],
             "properties": {
+                "Additional": {
+                    "description": "Marks a component of your own, one that is not part of the default control\nplane. A component that matches no default component by name is rejected\nunless this is true, so a mistyped name cannot silently install a\ncomponent nobody asked for.",
+                    "type": "boolean"
+                },
                 "AdditionalEnvRef": {
-                    "description": "The additional env reference to be added to the environment variables of the component",
+                    "description": "The additional env reference to be added to the environment variables of the component.",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "AdditionalVolumeMounts": {
-                    "description": "The additional volume mounts to be added to the deployment spec of the component",
+                    "description": "The additional volume mounts to be added to the deployment spec of the component.",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "AdditionalVolumes": {
-                    "description": "The additional volumes to be added to the deployment spec of the component",
+                    "description": "The additional volumes to be added to the deployment spec of the component.",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "object"
                     }
                 },
                 "BinaryName": {
-                    "description": "The binary name of the component",
+                    "description": "The binary name of the component.",
                     "type": "string"
                 },
                 "ControlPlaneInstanceID": {
-                    "description": "The control plane instance ID that this component belongs to",
+                    "description": "The control plane instance ID that this component belongs to.",
                     "type": "integer"
                 },
                 "Enabled": {
-                    "description": "Indicate whether the component is enabled to be deployed. Currently only respected by controllers",
+                    "description": "Indicate whether the component is enabled to be deployed. Currently only respected by controllers.",
                     "type": "boolean"
                 },
                 "ImageName": {
-                    "description": "The image name of the component",
+                    "description": "The image name of the control plane component.  If the complete image\nreference is 'ghcr.io/threeport/threeport-rest-api:v0.6.1', the ImageName\ncomponent would be 'threeport-rest-api'.",
+                    "type": "string"
+                },
+                "ImageNamespace": {
+                    "description": "The image registry and namespace of the control planecomponent.  If the complete image\nreference is 'ghcr.io/threeport/threeport-rest-api:v0.6.1', the ImageNamespace\ncomponent would be 'ghcr.io/threeport'.",
                     "type": "string"
                 },
                 "ImagePullSecretName": {
-                    "description": "The name of the secret with credentials to pull a private container image",
-                    "type": "string"
-                },
-                "ImageRepo": {
-                    "description": "The image repo of the component",
+                    "description": "The name of the secret with credentials to pull a private container image.",
                     "type": "string"
                 },
                 "ImageTag": {
-                    "description": "The image tag of the component",
+                    "description": "The image tag of the control plane component.  If the complete image\nreference is 'ghcr.io/threeport/threeport-rest-api:v0.6.1', the ImageTag\ncomponent would be 'v0.6.1'.",
                     "type": "string"
                 },
                 "Name": {
-                    "description": "The name of the component",
+                    "description": "The name of the component.",
                     "type": "string"
                 },
                 "ServiceAccountName": {
-                    "description": "The service account name to use when deploying",
+                    "description": "The service account name to use when deploying.",
                     "type": "string"
                 },
                 "ServiceResourceName": {
-                    "description": "The service resource name to use when deploying",
+                    "description": "The service resource name to use when deploying.",
                     "type": "string"
                 }
             }
@@ -14206,6 +17866,10 @@ const docTemplate = `{
                     "description": "Indicates if object is considered to be reconciled by the object's controller.",
                     "type": "boolean"
                 },
+                "Tier": {
+                    "description": "Whether this control plane is run as a development or a production\ndeployment. Tier-dependent behavior - replica counts, resource limits,\ndatabase topology, backups - is read from here rather than decided again\nper component, so a control plane answers what it is instead of each\ncaller inferring it from the infrastructure provider.",
+                    "type": "string"
+                },
                 "TierID": {
                     "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
                     "type": "integer"
@@ -14223,6 +17887,10 @@ const docTemplate = `{
             "properties": {
                 "ApiServerEndpoint": {
                     "description": "Information for connecting to the rest api for the control plane",
+                    "type": "string"
+                },
+                "Apis": {
+                    "description": "The controller groups this control plane installs.\nGroup names are separated by commas.\nAn empty or omitted value installs every controller.\nThe value 'none' installs no controllers.",
                     "type": "string"
                 },
                 "CACert": {
@@ -14260,7 +17928,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "CustomComponentInfo": {
-                    "description": "Passed in information for the different components of the control plane i.e. controller etc\nWhen not provided, the default values will be used. If provided, they will override the default values.\nDespite being a reference to another database entry, we dont validate association.\nThis allows a user to provide CustomComponentInfo at instance creation time so the reconciler has the info it needs",
+                    "description": "Passed in information for the different components of the control plane i.e. controller etc\nWhen not provided, a component takes the image its parent control plane runs, and the\ncompiled-in default for anything the parent did not record. If provided, they will override those values.\nA name that matches no default component is rejected unless the component is marked Additional.\nDespite being a reference to another database entry, we dont validate association.\nThis allows a user to provide CustomComponentInfo at instance creation time so the reconciler has the info it needs",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/v0.ControlPlaneComponent"
@@ -14278,9 +17946,21 @@ const docTemplate = `{
                     "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
                     "type": "string"
                 },
+                "FromNamespace": {
+                    "description": "The namespace of the control plane this install replaces",
+                    "type": "string"
+                },
                 "Genesis": {
                     "description": "Indicates whether this is was the first control plane that was spun up in a control plane group",
                     "type": "boolean"
+                },
+                "ImageNamespace": {
+                    "description": "The image registry and namespace for every default component of the\ncontrol plane, e.g. 'ghcr.io/threeport'. A component named in\nCustomComponentInfo takes its own value instead. When neither is set a\ncomponent takes the image its parent control plane runs.",
+                    "type": "string"
+                },
+                "ImageTag": {
+                    "description": "The image tag for every default component of the control plane. A\ncomponent named in CustomComponentInfo takes its own value instead. When\nneither is set a component takes the tag its parent control plane runs.",
+                    "type": "string"
                 },
                 "InterruptReconciliation": {
                     "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
@@ -14294,6 +17974,10 @@ const docTemplate = `{
                     "description": "the kubernetes runtime instance the control plane is running on",
                     "type": "integer"
                 },
+                "ModuleInstall": {
+                    "description": "The module install the parent controller runs, as name, image namespace, and tag separated by spaces",
+                    "type": "string"
+                },
                 "Name": {
                     "description": "An arbitrary name the instance",
                     "type": "string"
@@ -14301,6 +17985,13 @@ const docTemplate = `{
                 "Namespace": {
                     "description": "The namespace to deploy the control plane in",
                     "type": "string"
+                },
+                "NetworkCidrPool": {
+                    "description": "The address blocks from which this control plane allocates a /16\nnetwork range to each Kubernetes runtime it provisions, as a JSON array\nof IPv4 CIDR blocks such as [\"10.16.0.0/12\"].  Each block must be a /16\nor larger, and the blocks must not overlap.  If empty, the default pool\nis used: 10.16.0.0/16 through 10.255.0.0/16, except 10.96.0.0/16 and\n10.244.0.0/16.  A change affects only later allocations.  On a child\ncontrol plane, the pool must be clear of the ranges its parent has\nallocated and of its other children's pools, and the parent does not\nallocate from it.  A child's pool can only grow, since the child may\nhave allocated from any of its blocks: a block can be added, or replaced\nby a larger one that holds it.  On a control plane that is itself a\nchild, a child's pool must be inside this control plane's own pool.  A\nchild with no pool allocates no ranges, and its clusters keep the\nnetwork every cluster used to get.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "Parent": {
                     "$ref": "#/definitions/v0.ControlPlaneInstance"
@@ -14312,6 +18003,13 @@ const docTemplate = `{
                 "Reconciled": {
                     "description": "Indicates if object is considered to be reconciled by the object's controller.",
                     "type": "boolean"
+                },
+                "ReservedNetworkCidrs": {
+                    "description": "The address blocks this control plane doesn't allocate from, and that\nno runtime's range and no child control plane's pool may overlap, as a\nJSON array of IPv4 CIDR blocks.  They are the pools of its deleted\nchildren, recorded on the instance that represents this control plane\nas each child is deleted, since the clusters a child allocated from its\npool may outlive it.  Remove a block once the clusters allocated from it\nare gone; a control plane that is itself a child releases its own.  A\nwrite that leaves out a block is refused with a conflict when the\ninstance changed after the writer read it, so a write based on an\nearlier read can't release a block reserved since: read it again.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
@@ -14398,8 +18096,8 @@ const docTemplate = `{
             "required": [
                 "DomainNameDefinitionID",
                 "KubernetesRuntimeInstanceID",
-                "Name",
-                "WorkloadInstanceID"
+                "KubernetesWorkloadInstanceID",
+                "Name"
             ],
             "properties": {
                 "CreationAcknowledged": {
@@ -14435,7 +18133,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "KubernetesRuntimeInstanceID": {
-                    "description": "The cluster where the workload that is using the domain name is running.",
+                    "description": "The cluster where the kubernetes workload that is using the domain name is running.",
+                    "type": "integer"
+                },
+                "KubernetesWorkloadInstanceID": {
+                    "description": "The kubernetes workload instance this domain name belongs to.",
                     "type": "integer"
                 },
                 "Name": {
@@ -14449,10 +18151,6 @@ const docTemplate = `{
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
                     "type": "string"
-                },
-                "WorkloadInstanceID": {
-                    "description": "The workload instance this gateway belongs to.",
-                    "type": "integer"
                 }
             }
         },
@@ -14462,15 +18160,13 @@ const docTemplate = `{
                 "Count",
                 "EventTime",
                 "LastObservedTime",
+                "ObjectID",
+                "ObjectType",
                 "Reason",
                 "ReportingController",
                 "Type"
             ],
             "properties": {
-                "AttachedObjectReferenceID": {
-                    "description": "AttachedObjectReferenceID is a reference to an attached object.\nA foreign key is configured via db migration in cmd/database-migrator/migrations/000010_add_events_foreign_key.go",
-                    "type": "integer"
-                },
                 "Count": {
                     "description": "The number of times this event has occurred.",
                     "type": "integer"
@@ -14487,6 +18183,18 @@ const docTemplate = `{
                     "description": "A human-readable description of the status of this operation.",
                     "type": "string"
                 },
+                "ObjectID": {
+                    "description": "The id of the object this event is about",
+                    "type": "integer"
+                },
+                "ObjectName": {
+                    "description": "The name of the object this event is about, resolved on read",
+                    "type": "string"
+                },
+                "ObjectType": {
+                    "description": "The fully qualified type of the object this event is about",
+                    "type": "string"
+                },
                 "Reason": {
                     "description": "A short, machine understandable string that gives the reason for the event being generated.",
                     "type": "string"
@@ -14497,47 +18205,6 @@ const docTemplate = `{
                 },
                 "Type": {
                     "description": "Type of this event (Normal, Warning), new types could be added in the future.",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.ExtensionApi": {
-            "type": "object",
-            "required": [
-                "Endpoint",
-                "Name"
-            ],
-            "properties": {
-                "Endpoint": {
-                    "description": "The extension API server's endpoint to proxy requests to for extension\nobjects.",
-                    "type": "string"
-                },
-                "ExtensionApiRoutes": {
-                    "description": "The routes as URL paths to proxy requests to the API server's endpoint.\nAll supported routes for an extension API should be added so that it is\nproxied.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.ExtensionApiRoute"
-                    }
-                },
-                "Name": {
-                    "description": "An arbitrary name for the extension API.",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.ExtensionApiRoute": {
-            "type": "object",
-            "required": [
-                "ExtensionApiId",
-                "Path"
-            ],
-            "properties": {
-                "ExtensionApiId": {
-                    "description": "The extension Api this route belongs to.",
-                    "type": "integer"
-                },
-                "Path": {
-                    "description": "The URL path supported by the extension API.",
                     "type": "string"
                 }
             }
@@ -14594,6 +18261,10 @@ const docTemplate = `{
                     "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
                     "type": "boolean"
                 },
+                "KubernetesWorkloadDefinitionID": {
+                    "description": "The kubernetes workload definition that belongs to this resource.",
+                    "type": "integer"
+                },
                 "Name": {
                     "description": "An arbitrary name for the definition.",
                     "type": "string"
@@ -14623,10 +18294,6 @@ const docTemplate = `{
                 },
                 "TierID": {
                     "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
-                    "type": "integer"
-                },
-                "WorkloadDefinitionID": {
-                    "description": "The workload definition that belongs to this resource.",
                     "type": "integer"
                 }
             }
@@ -14665,10 +18332,14 @@ const docTemplate = `{
             "required": [
                 "GatewayDefinitionID",
                 "KubernetesRuntimeInstanceID",
-                "Name",
-                "WorkloadInstanceID"
+                "KubernetesWorkloadInstanceID",
+                "Name"
             ],
             "properties": {
+                "CertificatesComponentInstanceID": {
+                    "description": "The workload instance that runs the certificates component for this instance.",
+                    "type": "integer"
+                },
                 "CreationAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
                     "type": "string"
@@ -14694,7 +18365,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "GatewayDefinitionID": {
-                    "description": "GatewayDefinitionID is the definition used to configure the workload instance.",
+                    "description": "GatewayDefinitionID is the definition used to configure the gateway instance.",
+                    "type": "integer"
+                },
+                "IngressComponentInstanceID": {
+                    "description": "The workload instance that runs the ingress component for this instance.",
                     "type": "integer"
                 },
                 "InterruptReconciliation": {
@@ -14703,6 +18378,10 @@ const docTemplate = `{
                 },
                 "KubernetesRuntimeInstanceID": {
                     "description": "The kubernetes runtime where the ingress layer is installed.",
+                    "type": "integer"
+                },
+                "KubernetesWorkloadInstanceID": {
+                    "description": "The kubernetes workload instance this gateway belongs to.",
                     "type": "integer"
                 },
                 "Name": {
@@ -14716,10 +18395,6 @@ const docTemplate = `{
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
                     "type": "string"
-                },
-                "WorkloadInstanceID": {
-                    "description": "The workload instance this gateway belongs to.",
-                    "type": "integer"
                 }
             }
         },
@@ -14744,6 +18419,305 @@ const docTemplate = `{
                 }
             }
         },
+        "v0.GcpGkeKubernetesRuntimeDefinition": {
+            "type": "object",
+            "required": [
+                "DefaultNodeGroupInitialSize",
+                "DefaultNodeGroupInstanceType",
+                "DefaultNodeGroupMaximumSize",
+                "DefaultNodeGroupMinimumSize",
+                "KubernetesRuntimeDefinitionID",
+                "Name",
+                "ZoneCount"
+            ],
+            "properties": {
+                "AllowedCidrs": {
+                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's\nAllowedCidrs when the definition is created.  An update of it is applied\nto the clusters in place.  GKE admits up to 50 blocks, or 100 with\nPrivateApi.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AuditLog": {
+                    "description": "Recorded for the kubernetes runtime definition's AuditLog.  It has no\neffect on GKE, which always records the Kubernetes API's writes in\nCloud Audit Logs.  It can't be changed after creation.",
+                    "type": "boolean"
+                },
+                "BootDiskKmsKey": {
+                    "description": "The Cloud KMS key the nodes' boot disks are encrypted with, as its full\nresource name, as SecretsEncryptionKey is.  Threeport creates neither\nthe key nor its key ring: the project's Compute Engine service agent,\nservice-PROJECT_NUMBER@compute-system.iam.gserviceaccount.com, has\nroles/cloudkms.cryptoKeyEncrypterDecrypter on it.  GKE takes a key only\nfor a pd-standard or pd-ssd disk, so BootDiskType is one of those.  A\nnode pool's key can't change, so changing it on a definition with\nclusters replaces their node pools: a new one is created, and the old\none is removed once it is, its pods moving to the new one.  That can't\nbe done while DeletionProtection is set.  If unset, the disks are\nencrypted with a key Google manages.",
+                    "type": "string"
+                },
+                "BootDiskSizeGb": {
+                    "description": "The size of the nodes' boot disks in GB, from 10 to 65536.  If unset, a\nnew node pool gets 100, and one already there keeps the disk it has.\nChanging it moves every node onto a new disk, one node at a time, in\nthe node pool they are in.",
+                    "type": "integer"
+                },
+                "BootDiskType": {
+                    "description": "The type of the nodes' boot disks: pd-standard, pd-balanced or pd-ssd.\nIf unset, a new node pool gets pd-balanced, and one already there keeps\nthe disk it has.  Changing it moves every node onto a new disk, one\nnode at a time, in the node pool they are in.",
+                    "type": "string"
+                },
+                "DefaultNodeGroupInitialSize": {
+                    "description": "The number of nodes in the default initial node group.",
+                    "type": "integer"
+                },
+                "DefaultNodeGroupInstanceType": {
+                    "description": "The GCP instance type for the default initial node group.",
+                    "type": "string"
+                },
+                "DefaultNodeGroupMaximumSize": {
+                    "description": "The maximum number of nodes the default initial node group should have.",
+                    "type": "integer"
+                },
+                "DefaultNodeGroupMinimumSize": {
+                    "description": "The minimum number of nodes the default initial node group should have.",
+                    "type": "integer"
+                },
+                "DeletionProtection": {
+                    "description": "If true, the runtime instances derived from this definition can't be\ndeleted, and Pulumi refuses to destroy or replace their clusters and\nnode pools.  GKE has no deletion protection of its own, so a cluster can\nstill be deleted in the Google Cloud console or with gcloud.  Set it to\nfalse to let every instance of the definition be deleted.  If unset, it\nis false.",
+                    "type": "boolean"
+                },
+                "GcpGkeKubernetesRuntimeInstances": {
+                    "description": "The GCP GKE kubernetes runtime instances derived from this definition.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeInstance"
+                    }
+                },
+                "IntranodeVisibility": {
+                    "description": "If true, traffic between pods on the same node goes through the\ncluster's network, where flow logs, firewall rules and Network\nPolicies see it.  Changing it on a definition with clusters has GKE\nrecreate their nodes.  If unset, it is off.",
+                    "type": "boolean"
+                },
+                "KubernetesRuntimeDefinitionID": {
+                    "description": "The kubernetes runtime definition for a GKE cluster in GCP.",
+                    "type": "integer"
+                },
+                "KubernetesVersion": {
+                    "description": "The Kubernetes minor version of the clusters, such as \"1.36\": the\nKubernetesRuntimeDefinition's KubernetesVersion, or the default version\nwhen that is unset.  If unset here, the default version is used.\nRaising it to another supported version upgrades the clusters, one minor\nversion at a time.  It can't be lowered, since a cluster can't be\ndowngraded, or cleared.",
+                    "type": "string"
+                },
+                "MaintenanceWindowDays": {
+                    "description": "The days the clusters' maintenance window recurs on, in UTC, as an\nRRULE writes them: such as \"SA,SU\".  GKE upgrades a cluster only in that\nwindow, apart from an upgrade it can't defer.  If unset, \"SA,SU\" is used.\nIt can't be changed after creation.",
+                    "type": "string"
+                },
+                "MaintenanceWindowHours": {
+                    "description": "How many hours the maintenance window lasts, from 4 to 24.  If unset, 8\nis used.  It can't be changed after creation.",
+                    "type": "integer"
+                },
+                "MaintenanceWindowStart": {
+                    "description": "The time of day the maintenance window starts on each of its days, in\nUTC, such as \"04:00\".  If unset, \"04:00\" is used.  It can't be changed\nafter creation.",
+                    "type": "string"
+                },
+                "Name": {
+                    "description": "An arbitrary name for the definition.",
+                    "type": "string"
+                },
+                "PrivateApi": {
+                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nSet from the KubernetesRuntimeDefinition's PrivateApi when the\ndefinition is created.  An update of it is applied to the clusters in\nplace: the public IP endpoint of each is turned off or on, and its\nKubernetes API is briefly unavailable to clients that use the old\naddress.  Threeport reaches a private cluster through its DNS endpoint,\nso the control plane's controllers are granted container.clusters.connect\nfirst.",
+                    "type": "boolean"
+                },
+                "ProfileID": {
+                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
+                    "type": "integer"
+                },
+                "ReleaseChannel": {
+                    "description": "The GKE release channel of the clusters, REGULAR or STABLE.  GKE\nupgrades their control planes and nodes to its releases on its own,\nwithin the maintenance window.  If unset, REGULAR is used.  It can't be\nchanged after creation.",
+                    "type": "string"
+                },
+                "SecretsEncryptionKey": {
+                    "description": "The Cloud KMS key the clusters' Secrets are encrypted with, on top of\nthe encryption Google gives everything it stores, as the key's full\nresource name:\nprojects/PROJECT/locations/LOCATION/keyRings/RING/cryptoKeys/KEY.\nThreeport creates neither the key nor its key ring: the key is in the\nclusters' region, and the project's GKE service agent,\nservice-PROJECT_NUMBER@container-engine-robot.iam.gserviceaccount.com,\nhas roles/cloudkms.cryptoKeyEncrypterDecrypter on it.  Setting it on a\ndefinition with clusters encrypts their Secrets: GKE restarts each\ncontrol plane, so a zonal cluster's Kubernetes API is unavailable for a\nwhile, and the nodes stay.  It can be changed to another key, but not\ncleared once set.  If unset, Secrets are encrypted only with a key\nGoogle manages.",
+                    "type": "string"
+                },
+                "SecureBoot": {
+                    "description": "If true, the nodes boot only software signed by a key their firmware\ntrusts.  A node pool's Secure Boot can't change, so changing it on a\ndefinition with clusters replaces their node pools as a change of\nBootDiskKmsKey does, which can't be done while DeletionProtection is\nset.  If unset, Secure Boot is off.",
+                    "type": "boolean"
+                },
+                "TierID": {
+                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
+                    "type": "integer"
+                },
+                "ZoneCount": {
+                    "description": "The number of zones the cluster should span for availability.",
+                    "type": "integer"
+                }
+            }
+        },
+        "v0.GcpGkeKubernetesRuntimeInstance": {
+            "type": "object",
+            "required": [
+                "GcpGkeKubernetesRuntimeDefinitionID",
+                "GcpProviderID",
+                "KubernetesRuntimeInstanceID",
+                "Name"
+            ],
+            "properties": {
+                "AbandonInfrastructure": {
+                    "description": "Set by an operator to allow this instance to be deleted even though its\ncreation was confirmed and no resource inventory is recorded, or the\nrecorded inventory cannot be restored. The controller refuses that delete\notherwise, because cloud resources may still exist. Setting this orphans\nany resources the controller cannot find: they keep running and are no\nlonger tracked by Threeport. Resources it has recorded and can restore are\nstill destroyed. It is rejected on create, and once set it stays set until\nchanged, so tptctl sets it back to false if the delete fails.",
+                    "type": "boolean"
+                },
+                "AllowedCidrs": {
+                    "description": "The CIDR blocks allowed to reach the cluster's Kubernetes API, as the\ncontroller last applied the definition's AllowedCidrs.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "BootDiskKmsKey": {
+                    "description": "The Cloud KMS key of the nodes' boot disks the controller last\napplied, \"\" for none.",
+                    "type": "string"
+                },
+                "BootDiskSizeGb": {
+                    "description": "The size in GB of the nodes' boot disks the controller last applied.",
+                    "type": "integer"
+                },
+                "BootDiskType": {
+                    "description": "The type of the nodes' boot disks the controller last applied.",
+                    "type": "string"
+                },
+                "CreationAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "CreationConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "CreationFailed": {
+                    "description": "Gets set to true if creation process fails.",
+                    "type": "boolean"
+                },
+                "DeletionAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "DeletionConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "DeletionScheduled": {
+                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
+                    "type": "string"
+                },
+                "GcpGkeKubernetesRuntimeDefinitionID": {
+                    "description": "The definition that configures this instance.",
+                    "type": "integer"
+                },
+                "GcpProviderID": {
+                    "description": "The GCP provider in which the GKE cluster is provisioned.",
+                    "type": "integer"
+                },
+                "InterruptReconciliation": {
+                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
+                    "type": "boolean"
+                },
+                "IntranodeVisibility": {
+                    "description": "Whether the cluster has intranode visibility, as the controller last\napplied it.",
+                    "type": "boolean"
+                },
+                "KubernetesRuntimeInstanceID": {
+                    "description": "The kubernetes runtime instance associated with the GKE cluster.",
+                    "type": "integer"
+                },
+                "KubernetesVersion": {
+                    "description": "The Kubernetes minor version the cluster runs, such as \"1.36\", as the\ncontroller last read it from the provider.  That is its control\nplane's: GKE upgrades its nodes to it in the maintenance window.",
+                    "type": "string"
+                },
+                "Name": {
+                    "description": "An arbitrary name the instance",
+                    "type": "string"
+                },
+                "PrivateApi": {
+                    "description": "Whether the cluster's Kubernetes API has no public IP endpoint, as the\ncontroller last applied the definition's PrivateApi.",
+                    "type": "boolean"
+                },
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
+                    "type": "boolean"
+                },
+                "Region": {
+                    "description": "The GCP region in which the cluster is provisioned.",
+                    "type": "string"
+                },
+                "ReservedNatAddress": {
+                    "description": "If true, the cluster's Cloud NAT uses an address reserved for it, so\nthat its outbound traffic comes from one address that does not change\nand is recorded as the kubernetes runtime instance's EgressCidrs.  Set\non clusters created since Threeport reserves one; clusters created\nbefore keep the addresses Google allocates.  Cannot be changed after\ncreation.",
+                    "type": "boolean"
+                },
+                "ResourceInventory": {
+                    "description": "An inventory of all GCP resources for the GKE cluster.",
+                    "type": "object"
+                },
+                "SecretsEncryptionKey": {
+                    "description": "The Cloud KMS key the cluster's Secrets are encrypted with, \"\" for\nnone, as the controller last applied the definition's\nSecretsEncryptionKey.  The definition holds what was asked for, and\nthese applied settings hold what the cluster runs, so the controller\napplies what differs.  Each is unset on a cluster none was applied to.",
+                    "type": "string"
+                },
+                "SecureBoot": {
+                    "description": "Whether the nodes boot with Secure Boot, as the controller last\napplied it.",
+                    "type": "boolean"
+                },
+                "Status": {
+                    "description": "The status of the instance.\nTODO: use a custom type",
+                    "type": "string"
+                },
+                "UpgradeAcknowledged": {
+                    "description": "Set by the controller when it starts upgrading the cluster to the\ndefinition's KubernetesVersion, and refreshed while the upgrade runs.",
+                    "type": "string"
+                },
+                "UpgradeFailed": {
+                    "description": "True when the last upgrade failed.  The controller tries it again after\na wait.",
+                    "type": "boolean"
+                },
+                "UpgradeRefused": {
+                    "description": "True when the controller refused to upgrade the cluster: because the\nupgrade would replace or delete any of its resources, or because\nThreeport didn't create the cluster.  It doesn't try again until the\ndefinition's KubernetesVersion changes, or this is set back to false.",
+                    "type": "boolean"
+                },
+                "UpgradeRequestedVersion": {
+                    "description": "The definition's KubernetesVersion the cluster was last asked to be\nupgraded to.  The API server sets it when an update of the GKE\ndefinition asks the cluster to upgrade, once the cluster's controller\nhas been notified, so a request it couldn't finish is made again by the\ndefinition's next update.",
+                    "type": "string"
+                },
+                "UpgradeStatus": {
+                    "description": "What the controller last did to upgrade the cluster, or why it\ncouldn't.",
+                    "type": "string"
+                },
+                "Upgrading": {
+                    "description": "True while the controller upgrades the cluster.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "v0.GcpProvider": {
+            "type": "object",
+            "required": [
+                "DefaultRegion",
+                "Name",
+                "ProjectID"
+            ],
+            "properties": {
+                "DefaultProvider": {
+                    "description": "If true, is the GCP provider used when none specified for an instance.",
+                    "type": "boolean"
+                },
+                "DefaultRegion": {
+                    "description": "The region to use for GCP managed services if not specified.",
+                    "type": "string"
+                },
+                "GcpGkeKubernetesRuntimeInstances": {
+                    "description": "The cluster instances deployed with this GCP provider.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.GcpGkeKubernetesRuntimeInstance"
+                    }
+                },
+                "Name": {
+                    "description": "The unique name of a GCP provider.",
+                    "type": "string"
+                },
+                "ProjectID": {
+                    "description": "The GCP project ID for the Google Cloud account.",
+                    "type": "string"
+                },
+                "ServiceAccountCredentials": {
+                    "description": "The service account key JSON for authenticating to GCP from outside GCP.\nThis is the contents of a service account key file exported from GCP Console.\nUsed when the gcp-controller runs outside GCP (e.g., in AWS or on-prem).",
+                    "type": "string"
+                }
+            }
+        },
         "v0.HelmWorkloadDefinition": {
             "type": "object",
             "required": [
@@ -14756,10 +18730,7 @@ const docTemplate = `{
                     "description": "Complete kubernetes resources that will be appended to the provided\nhelm chart.",
                     "type": "array",
                     "items": {
-                        "type": "array",
-                        "items": {
-                            "type": "integer"
-                        }
+                        "type": "object"
                     }
                 },
                 "Chart": {
@@ -14843,10 +18814,7 @@ const docTemplate = `{
                     "description": "Complete kubernetes resources that will be appended to the provided\nhelm chart.",
                     "type": "array",
                     "items": {
-                        "type": "array",
-                        "items": {
-                            "type": "integer"
-                        }
+                        "type": "object"
                     }
                 },
                 "CreationAcknowledged": {
@@ -14874,7 +18842,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "HelmWorkloadDefinitionID": {
-                    "description": "The definition used to configure the workload instance.",
+                    "description": "The definition used to configure the kubernetes workload instance.",
                     "type": "integer"
                 },
                 "InterruptReconciliation": {
@@ -14914,6 +18882,17 @@ const docTemplate = `{
                 "Name"
             ],
             "properties": {
+                "AllowedCidrs": {
+                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  With PrivateApi false, this restricts the public\nendpoint.  With PrivateApi true, it lists the private networks, such as\na VPN or a peered network, that may reach the private endpoint.  Empty\nmeans no restriction beyond PrivateApi.  EKS admits up to 40 blocks,\nGKE up to 50 (100 with PrivateApi) and OKE up to 120.  It records the\nvalue asked for at creation and can't be changed afterwards: the GKE\ndefinition's AllowedCidrs is changed to change a running GKE cluster's.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AuditLog": {
+                    "description": "If true, the clusters' Kubernetes API server audit log is enabled and\nsent to the infra provider's logging service: CloudWatch Logs on EKS.\nGKE always records the API's writes in Cloud Audit Logs, and OKE has no\nAPI server audit log, so it has no effect on either.  It is copied into\nthe EKS, GKE or OKE definition, and can't be changed after creation.",
+                    "type": "boolean"
+                },
                 "CreationAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
                     "type": "string"
@@ -14933,6 +18912,10 @@ const docTemplate = `{
                 "DeletionConfirmed": {
                     "description": "Used by controllers to confirm deletion of an object.",
                     "type": "string"
+                },
+                "DeletionProtection": {
+                    "description": "If true, the clusters and their node groups are created protected from\ndeletion: their runtime instances can't be deleted, and Pulumi refuses\nto destroy or replace them, as EKS also refuses to delete the cluster.\nIt is copied into the EKS, GKE or OKE definition, whose\nDeletionProtection is the one that counts afterwards: this definition\ncan't be changed once that one exists.",
+                    "type": "boolean"
                 },
                 "DeletionScheduled": {
                     "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
@@ -14961,12 +18944,16 @@ const docTemplate = `{
                         "$ref": "#/definitions/v0.KubernetesRuntimeInstance"
                     }
                 },
+                "KubernetesVersion": {
+                    "description": "The Kubernetes minor version of the clusters, such as \"1.36\", on EKS,\nGKE and OKE.  If unset, the default version is used, and the EKS, GKE\nor OKE definition records it.  It records the version asked for at\ncreation and can't be changed: the clusters are upgraded by raising the\nEKS or GKE definition's KubernetesVersion.  A kind cluster's version\ncomes with its node image, so it takes none.",
+                    "type": "string"
+                },
                 "Name": {
                     "description": "An arbitrary name for the definition.",
                     "type": "string"
                 },
                 "NodeMaximum": {
-                    "description": "Sets the maximum number of nodes for the default node group.",
+                    "description": "Sets the maximum number of nodes for the default node group, across\nall its zones.  If unset, it is 60.",
                     "type": "integer"
                 },
                 "NodeProfile": {
@@ -14976,6 +18963,10 @@ const docTemplate = `{
                 "NodeSize": {
                     "description": "Sets the compute capacity of the machine type for the default node group.",
                     "type": "string"
+                },
+                "PrivateApi": {
+                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nIt is reachable only from the cluster's own network, from networks\nconnected to it and, on GKE, through the IAM-authorized DNS endpoint.\nSupported on GKE only.  It records the value asked for at creation and\ncan't be changed afterwards: the GKE definition's PrivateApi is changed\nto make the clusters' Kubernetes API private or public in place.",
+                    "type": "boolean"
                 },
                 "ProfileID": {
                     "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
@@ -15015,6 +19006,10 @@ const docTemplate = `{
                     "description": "The client certificate key to use for auth to the kube-api.",
                     "type": "string"
                 },
+                "CertificatesComponentInstanceID": {
+                    "description": "The workload that runs the certificates component for this runtime.",
+                    "type": "integer"
+                },
                 "ConnectionToken": {
                     "description": "Used to authenticate with a OIDC provider that implements auth for a\nKubernetes cluster.  It is an alternative to client cert authenticaion.",
                     "type": "string"
@@ -15023,7 +19018,7 @@ const docTemplate = `{
                     "description": "ConnectionTokenExpiration is the time when a ConnectionToken will expire.\nUsed to ensure a token will not expire before it can be used.",
                     "type": "string"
                 },
-                "ControlPlaneInstance": {
+                "ControlPlaneInstances": {
                     "description": "The associated control plane instances running on this kubernetes runtime instance.",
                     "type": "array",
                     "items": {
@@ -15042,6 +19037,10 @@ const docTemplate = `{
                     "description": "Gets set to true if creation process fails.",
                     "type": "boolean"
                 },
+                "DatabaseComponentInstanceID": {
+                    "description": "The workload that provides a database for this runtime.",
+                    "type": "integer"
+                },
                 "DefaultRuntime": {
                     "description": "If true, this Kubernetes cluster will be used for all workloads if not\notherwise assigned.",
                     "type": "boolean"
@@ -15058,16 +19057,15 @@ const docTemplate = `{
                     "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
                     "type": "string"
                 },
-                "DnsControllerInstanceId": {
-                    "description": "The WorkloadInstanceID of the gateway support service",
-                    "type": "integer"
+                "EgressCidrs": {
+                    "description": "The public addresses that this cluster's outbound internet traffic\ncomes from, as a JSON array of CIDR blocks, one /32 per address.\nRecorded for every cluster Threeport provisions.  Workload runtimes\nthat restrict their Kubernetes API with AllowedCidrs also admit the\naddresses of the runtime that hosts the control plane, so that the\ncontrol plane can reach them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
-                "ForceDelete": {
-                    "description": "If true, delete the runtime even if there are workloads present.",
-                    "type": "boolean"
-                },
-                "GatewayWorkloadInstanceID": {
-                    "description": "The WorkloadInstanceID of the gateway support service",
+                "IngressComponentInstanceID": {
+                    "description": "The workload that runs the ingress component for this runtime.",
                     "type": "integer"
                 },
                 "InterruptReconciliation": {
@@ -15078,8 +19076,175 @@ const docTemplate = `{
                     "description": "The kubernetes runtime definition for this instance.",
                     "type": "integer"
                 },
+                "KubernetesWorkloadInstances": {
+                    "description": "The associated kubernetes workload instances running on this kubernetes runtime.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.KubernetesWorkloadInstance"
+                    }
+                },
                 "Location": {
                     "description": "The geographical location for the runtime cluster.  This is an\nabstraction for the cloud provider regions that is mapped into the\nregions used by providers.",
+                    "type": "string"
+                },
+                "Name": {
+                    "description": "An arbitrary name the instance",
+                    "type": "string"
+                },
+                "NetworkCidr": {
+                    "description": "The IPv4 network range of the cluster's network, such as 10.16.0.0/16:\nits VPC on EKS, its VCN on OKE, and its node, Pod and Service ranges on\nGKE.  No two runtimes may overlap, so that their networks can be\nconnected.  If unset when the runtime is provisioned, the control plane\nallocates the next free /16 from its NetworkCidrPool.  If set, it must be\na /16 or larger, overlap no other runtime's range and no child control\nplane's pool, and stay clear of the ranges clusters use internally\n(10.96.0.0/16, 10.244.0.0/16, 172.20.0.0/16 and 172.16.0.0/28); it does\nnot have to be in the pool.  A range larger than a /16 is reserved\nwhole, and the cluster's network is laid out in its first /16, as AWS\nand OCI networks are no larger.  Cannot be changed once set.",
+                    "type": "string"
+                },
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
+                    "type": "boolean"
+                },
+                "SecretsComponentInstanceID": {
+                    "description": "The workload that stores secrets for this runtime.",
+                    "type": "integer"
+                },
+                "Status": {
+                    "description": "The status of the instance.\nTODO: use a custom type",
+                    "type": "string"
+                },
+                "StorageComponentInstanceID": {
+                    "description": "The workload that provides object storage for this runtime.",
+                    "type": "integer"
+                },
+                "ThreeportAgentImage": {
+                    "description": "An alternate threeport image to use when deploying threeport agent to\nmanaged Kubernetes runtime clusters.  If not supplied, the official image\nwith the correct version will be used.",
+                    "type": "string"
+                },
+                "ThreeportControlPlaneHost": {
+                    "description": "If true, the Kubernetes cluster is hosting a threeport control plane and\nany controllers that connect to the kube API will use internal cluster\nDNS rather than the external APIEndpoint.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "v0.KubernetesWorkloadDefinition": {
+            "type": "object",
+            "required": [
+                "Name",
+                "YAMLDocument"
+            ],
+            "properties": {
+                "CreationAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "CreationConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "CreationFailed": {
+                    "description": "Gets set to true if creation process fails.",
+                    "type": "boolean"
+                },
+                "DeletionAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "DeletionConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "DeletionScheduled": {
+                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
+                    "type": "string"
+                },
+                "InterruptReconciliation": {
+                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
+                    "type": "boolean"
+                },
+                "KubernetesWorkloadInstances": {
+                    "description": "The associated kubernetes workload instances that are deployed from this definition.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.KubernetesWorkloadInstance"
+                    }
+                },
+                "KubernetesWorkloadResourceDefinitions": {
+                    "description": "The associated kubernetes workload resource definitions that are derived.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.KubernetesWorkloadResourceDefinition"
+                    }
+                },
+                "Name": {
+                    "description": "An arbitrary name for the definition.",
+                    "type": "string"
+                },
+                "ProfileID": {
+                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
+                    "type": "integer"
+                },
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
+                    "type": "boolean"
+                },
+                "TierID": {
+                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
+                    "type": "integer"
+                },
+                "YAMLDocument": {
+                    "description": "The yaml manifests that define the workload configuration.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.KubernetesWorkloadInstance": {
+            "type": "object",
+            "required": [
+                "KubernetesRuntimeInstanceID",
+                "KubernetesWorkloadDefinitionID",
+                "Name"
+            ],
+            "properties": {
+                "CreationAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "CreationConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "CreationFailed": {
+                    "description": "Gets set to true if creation process fails.",
+                    "type": "boolean"
+                },
+                "DeletionAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "DeletionConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "DeletionScheduled": {
+                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
+                    "type": "string"
+                },
+                "InterruptReconciliation": {
+                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
+                    "type": "boolean"
+                },
+                "KubernetesRuntimeInstanceID": {
+                    "description": "The kubernetes runtime to which the workload is deployed.",
+                    "type": "integer"
+                },
+                "KubernetesWorkloadDefinitionID": {
+                    "description": "The definition used to configure the kubernetes workload instance.",
+                    "type": "integer"
+                },
+                "KubernetesWorkloadResourceInstances": {
+                    "description": "The associated kubernetes workload resource instances that are derived.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.KubernetesWorkloadResourceInstance"
+                    }
+                },
+                "KustomizeOverlay": {
+                    "description": "KustomizeOverlay is the body of a kustomization.yaml applied on top of\nthe workload definition's base manifests for this instance alone -\npatches, configMapGenerator, secretGenerator, images, replicas, etc.\nThe ` + "`" + `resources:` + "`" + ` key is injected automatically from the definition's\nresource definitions (not its raw YAMLDocument - reconciliation\nalways renders from the same resource definitions a plain instance\nof this workload would use) and must not be set here. Limited to 64\nKiB (65536 bytes). Immutable once set: it is only ever rendered at\ninstance creation, so a later request that changes it is rejected\nrather than silently accepted and never applied.",
                     "type": "string"
                 },
                 "Name": {
@@ -15090,28 +19255,59 @@ const docTemplate = `{
                     "description": "Indicates if object is considered to be reconciled by the object's controller.",
                     "type": "boolean"
                 },
-                "SecretsControllerInstanceId": {
-                    "description": "The WorkloadInstanceID of the secrets support service",
+                "Status": {
+                    "description": "The latest status of a kubernetes workload instance.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.KubernetesWorkloadResourceDefinition": {
+            "type": "object",
+            "required": [
+                "JSONDefinition",
+                "KubernetesWorkloadDefinitionID"
+            ],
+            "properties": {
+                "JSONDefinition": {
+                    "description": "The individual manifest in JSON format.",
+                    "type": "object"
+                },
+                "KubernetesWorkloadDefinitionID": {
+                    "description": "The kubernetes workload definition this resource belongs to.",
+                    "type": "integer"
+                }
+            }
+        },
+        "v0.KubernetesWorkloadResourceInstance": {
+            "type": "object",
+            "required": [
+                "JSONDefinition",
+                "KubernetesWorkloadInstanceID"
+            ],
+            "properties": {
+                "JSONDefinition": {
+                    "description": "The individual manifest in JSON format.  This field is a superset of\nKubernetesWorkloadResourceDefinition.JSONDefinition in that it has\nnamespace management and other configuration — such as resource\nallocation management — added.",
+                    "type": "object"
+                },
+                "KubernetesWorkloadInstanceID": {
+                    "description": "The kubernetes workload instance this resource belongs to.",
                     "type": "integer"
                 },
-                "Status": {
-                    "description": "The status of the instance.\nTODO: use a custom type",
+                "LastOperation": {
+                    "description": "The most recent operation performed on a Kubernetes resource in the\nkubernetes runtime.",
                     "type": "string"
                 },
-                "ThreeportAgentImage": {
-                    "description": "An alternate threeport image to use when deploying threeport agent to\nmanaged Kubernetes runtime clusters.  If not supplied, the official image\nwith the correct version will be used.",
-                    "type": "string"
-                },
-                "ThreeportControlPlaneHost": {
-                    "description": "If true, the Kubernetes cluster is hosting a threeport control plane and\nany controllers that connect to the kube API will use internal cluster\nDNS rather than the external APIEndpoint.",
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by kubernetes\nkubernetes workload controller.",
                     "type": "boolean"
                 },
-                "WorkloadInstance": {
-                    "description": "The associated workload instances running on this kubernetes runtime.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.WorkloadInstance"
-                    }
+                "RuntimeDefinition": {
+                    "description": "The JSON definition of a Kubernetes resource as stored in etcd in the\nkubernetes runtime.",
+                    "type": "object"
+                },
+                "ScheduledForDeletion": {
+                    "description": "Whether another controller has scheduled this resource for deletion",
+                    "type": "string"
                 }
             }
         },
@@ -15232,7 +19428,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "LoggingInstances": {
-                    "description": "The associated metrics instances that are deployed from this definition.",
+                    "description": "The associated logging instances that are deployed from this definition.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/v0.LoggingInstance"
@@ -15317,19 +19513,19 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime where the ingress layer is installed.",
+                    "description": "The kubernetes runtime where the logging is installed.",
                     "type": "integer"
                 },
                 "LoggingDefinitionID": {
-                    "description": "MetricsDefinitionID is the definition used to configure the workload instance.",
+                    "description": "The logging definition that belongs to this resource.",
                     "type": "integer"
                 },
                 "LokiHelmValuesDocument": {
-                    "description": "Optional Helm workload definition values that can be provided to configure the\nunderlying loki chart.",
+                    "description": "Optional Helm workload instance values that can be provided to configure the\nunderlying loki chart.",
                     "type": "string"
                 },
                 "LokiHelmWorkloadInstanceID": {
-                    "description": "The loki Helm workload definition that belongs to this resource.",
+                    "description": "The loki helm workload instance that belongs to this resource.",
                     "type": "integer"
                 },
                 "Name": {
@@ -15337,11 +19533,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "PromtailHelmValuesDocument": {
-                    "description": "Optional Helm workload definition values that can be provided to configure the\nunderlying promtail chart.",
+                    "description": "Optional Helm workload instance values that can be provided to configure the\nunderlying promtail chart.",
                     "type": "string"
                 },
                 "PromtailHelmWorkloadInstanceID": {
-                    "description": "The promtail Helm workload definition that belongs to this resource.",
+                    "description": "The promtail helm workload instance that belongs to this resource.",
                     "type": "integer"
                 },
                 "Reconciled": {
@@ -15354,23 +19550,284 @@ const docTemplate = `{
                 }
             }
         },
+        "v0.MachineRuntimeDefinition": {
+            "type": "object",
+            "required": [
+                "Name"
+            ],
+            "properties": {
+                "ImageID": {
+                    "description": "The provider image identifier used to boot the machine",
+                    "type": "string"
+                },
+                "InfraProvider": {
+                    "description": "The infrastructure provider that provisions machines from this definition",
+                    "type": "string"
+                },
+                "MachineRuntimeInstances": {
+                    "description": "The associated machine runtime instances that are deployed from this\ndefinition.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.MachineRuntimeInstance"
+                    }
+                },
+                "MachineType": {
+                    "description": "The provider-specific machine type to provision",
+                    "type": "string"
+                },
+                "Name": {
+                    "description": "An arbitrary name for the definition.",
+                    "type": "string"
+                },
+                "ProfileID": {
+                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
+                    "type": "integer"
+                },
+                "TierID": {
+                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
+                    "type": "integer"
+                }
+            }
+        },
+        "v0.MachineRuntimeInstance": {
+            "type": "object",
+            "required": [
+                "Name"
+            ],
+            "properties": {
+                "CreationAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "CreationConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "CreationFailed": {
+                    "description": "Gets set to true if creation process fails.",
+                    "type": "boolean"
+                },
+                "DeletionAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "DeletionConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "DeletionScheduled": {
+                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
+                    "type": "string"
+                },
+                "HostKey": {
+                    "description": "The remote machine's SSH public host key, used to verify identity on\nconnection. If not provided, captured on first connection.",
+                    "type": "string"
+                },
+                "Hostname": {
+                    "description": "The hostname or IP address used to reach the machine. Optional at\ncreate so the abstract instance can exist before the machine is\nprovisioned; populated once the machine is reachable.",
+                    "type": "string"
+                },
+                "InterruptReconciliation": {
+                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
+                    "type": "boolean"
+                },
+                "MachineRuntimeDefinitionID": {
+                    "description": "The machine runtime definition for this instance.  Optional because\nimported machines may not have an associated definition.",
+                    "type": "integer"
+                },
+                "MachineWorkloadInstances": {
+                    "description": "The associated machine workload instances running on this machine runtime.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.MachineWorkloadInstance"
+                    }
+                },
+                "Name": {
+                    "description": "An arbitrary name the instance",
+                    "type": "string"
+                },
+                "NetworkID": {
+                    "description": "The provider network identifier the machine attaches to",
+                    "type": "string"
+                },
+                "Port": {
+                    "description": "The SSH port on the machine.",
+                    "type": "integer"
+                },
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
+                    "type": "boolean"
+                },
+                "Region": {
+                    "description": "The provider region in which the machine is provisioned",
+                    "type": "string"
+                },
+                "SSHKey": {
+                    "description": "The SSH private key for authenticating to the machine.",
+                    "type": "string"
+                },
+                "SSHPassword": {
+                    "description": "The SSH password for authenticating to the machine.",
+                    "type": "string"
+                },
+                "SSHUser": {
+                    "description": "The SSH username for authenticating to the machine. Optional at create\nfor the same reason as the hostname; populated once the machine is\nprovisioned.",
+                    "type": "string"
+                },
+                "Status": {
+                    "description": "The status of the instance.\nTODO: use a custom type",
+                    "type": "string"
+                },
+                "SubnetID": {
+                    "description": "The provider subnet identifier the machine attaches to",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.MachineWorkloadDefinition": {
+            "type": "object",
+            "required": [
+                "CreateScript",
+                "DeleteScript",
+                "Name"
+            ],
+            "properties": {
+                "CreateScript": {
+                    "description": "The shell script to run when a machine workload instance is created.",
+                    "type": "string"
+                },
+                "DeleteScript": {
+                    "description": "The shell script to run when a machine workload instance is deleted.",
+                    "type": "string"
+                },
+                "Env": {
+                    "description": "The environment variables to set for the workload as KEY=VALUE entries.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "MachineWorkloadInstances": {
+                    "description": "The associated machine workload instances that are deployed from this\ndefinition.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.MachineWorkloadInstance"
+                    }
+                },
+                "Name": {
+                    "description": "An arbitrary name for the definition.",
+                    "type": "string"
+                },
+                "ProfileID": {
+                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
+                    "type": "integer"
+                },
+                "Shell": {
+                    "description": "The shell to use for script execution.",
+                    "type": "string"
+                },
+                "TierID": {
+                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
+                    "type": "integer"
+                },
+                "Timeout": {
+                    "description": "The timeout in seconds for script execution.",
+                    "type": "integer"
+                },
+                "UpdateScript": {
+                    "description": "The shell script to run when a machine workload instance is updated.",
+                    "type": "string"
+                },
+                "WorkingDir": {
+                    "description": "The working directory for script execution.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.MachineWorkloadInstance": {
+            "type": "object",
+            "required": [
+                "MachineRuntimeInstanceID",
+                "MachineWorkloadDefinitionID",
+                "Name"
+            ],
+            "properties": {
+                "CreationAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "CreationConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "CreationFailed": {
+                    "description": "Gets set to true if creation process fails.",
+                    "type": "boolean"
+                },
+                "DeletionAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "DeletionConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "DeletionScheduled": {
+                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
+                    "type": "string"
+                },
+                "Env": {
+                    "description": "The environment variables set for the workload as KEY=VALUE entries.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "InterruptReconciliation": {
+                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
+                    "type": "boolean"
+                },
+                "MachineRuntimeInstanceID": {
+                    "description": "The machine runtime on which the workload is deployed.",
+                    "type": "integer"
+                },
+                "MachineWorkloadDefinitionID": {
+                    "description": "The definition used to configure the machine workload instance.",
+                    "type": "integer"
+                },
+                "Name": {
+                    "description": "An arbitrary name the instance",
+                    "type": "string"
+                },
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
+                    "type": "boolean"
+                },
+                "Status": {
+                    "description": "The latest status of the workload instance as observed by the reconciler\nwhen the most recent script execution completed.",
+                    "type": "string"
+                },
+                "UpdateScriptDigest": {
+                    "description": "A digest of the inputs the update script last ran successfully with.\nThe update script is operator-authored and Threeport cannot know whether\nrunning it again is safe, so it is run when these inputs differ from the\nones recorded here and not merely because a notification arrived.",
+                    "type": "string"
+                }
+            }
+        },
         "v0.Meta": {
             "type": "object",
             "properties": {
-                "Page": {
-                    "description": "current Page",
+                "ObjectCount": {
+                    "description": "The number of objects returned in the response.",
                     "type": "integer",
                     "example": 1
                 },
-                "Size": {
-                    "description": "Size of the current page (number of returned Object elements)",
-                    "type": "integer",
-                    "example": 1
-                },
-                "TotalCount": {
-                    "description": "TotalCount of returned Object elements",
-                    "type": "integer",
-                    "example": 1
+                "Pagination": {
+                    "description": "Pagination contains the pagination information for a paginated response.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/v0.Pagination"
+                        }
+                    ]
                 }
             }
         },
@@ -15482,19 +19939,19 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "KubePrometheusStackHelmValuesDocument": {
-                    "description": "Optional Helm workload definition values that can be provided to configure the\nunderlying kube-prometheus-stack chart.",
+                    "description": "Optional Helm workload instance values that can be provided to configure the\nunderlying kube-prometheus-stack chart.",
                     "type": "string"
                 },
                 "KubePrometheusStackHelmWorkloadInstanceID": {
-                    "description": "The kube-prometheus-stack Helm workload definition that belongs to this resource.",
+                    "description": "The kube-prometheus-stack helm workload instance that belongs to this resource.",
                     "type": "integer"
                 },
                 "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime where the ingress layer is installed.",
+                    "description": "The kubernetes runtime where the metrics is installed.",
                     "type": "integer"
                 },
                 "MetricsDefinitionID": {
-                    "description": "MetricsDefinitionID is the definition used to configure the workload instance.",
+                    "description": "The metrics definition that belongs to this resource.",
                     "type": "integer"
                 },
                 "Name": {
@@ -15507,6 +19964,143 @@ const docTemplate = `{
                 },
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.ModuleApi": {
+            "type": "object",
+            "required": [
+                "Endpoint",
+                "Name"
+            ],
+            "properties": {
+                "ApiNamespace": {
+                    "description": "The reverse-DNS namespace identifying this module API (e.g. \"example.com\").",
+                    "type": "string"
+                },
+                "Core": {
+                    "description": "If true, represents the core Threeport API.",
+                    "type": "boolean"
+                },
+                "Endpoint": {
+                    "description": "The module API server's endpoint to proxy requests to for module\nobjects.",
+                    "type": "string"
+                },
+                "ImageNamespace": {
+                    "description": "The repository the module's images are pulled from.",
+                    "type": "string"
+                },
+                "ImageTag": {
+                    "description": "The tag on each of the module's images.",
+                    "type": "string"
+                },
+                "ModuleApiRoutes": {
+                    "description": "The routes as URL paths to proxy requests to the API server's endpoint.\nAll supported routes for an module API should be added so that it is\nproxied.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.ModuleApiRoute"
+                    }
+                },
+                "ModuleControllers": {
+                    "description": "The controllers that are serviced by this module API.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.ModuleController"
+                    }
+                },
+                "ModuleObjects": {
+                    "description": "The API objects that are handled by this module API.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.ModuleObject"
+                    }
+                },
+                "Name": {
+                    "description": "An arbitrary name for the module API.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.ModuleApiRoute": {
+            "type": "object",
+            "required": [
+                "ModuleApiID",
+                "Path"
+            ],
+            "properties": {
+                "ModuleApiID": {
+                    "description": "The module API this route belongs to.",
+                    "type": "integer"
+                },
+                "ModuleObjects": {
+                    "description": "The module object this route serves.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.ModuleObject"
+                    }
+                },
+                "Path": {
+                    "description": "The URL path supported by the module API.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.ModuleController": {
+            "type": "object",
+            "required": [
+                "DeploymentName",
+                "ModuleApiID",
+                "Name"
+            ],
+            "properties": {
+                "DeploymentName": {
+                    "description": "The K8s deployment name for the controller.  This allows actions to be executed against the\nthe controller workload.  Examples:\n* disable a controller altogether when the API objects it manages are not in use.\n* allow the Threeport agent to watch and scale-to-zero the controller.",
+                    "type": "string"
+                },
+                "ModuleApiID": {
+                    "description": "The module API this controller is connected to.",
+                    "type": "integer"
+                },
+                "Name": {
+                    "description": "The name of the controller.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.ModuleObject": {
+            "type": "object",
+            "required": [
+                "ModuleApiID",
+                "Name",
+                "Version"
+            ],
+            "properties": {
+                "Description": {
+                    "description": "A description of the API object.",
+                    "type": "string"
+                },
+                "ModuleApiID": {
+                    "description": "The module API this controller is connected to.",
+                    "type": "integer"
+                },
+                "ModuleApiRoutes": {
+                    "description": "The routes that service this module object.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.ModuleApiRoute"
+                    }
+                },
+                "ModuleControllerID": {
+                    "description": "The controller that reconciles state for this API object, if applicable.  Note: some API objects\ndo not require reconciliation by a controller - this field will be null in those cases.",
+                    "type": "integer"
+                },
+                "Name": {
+                    "description": "The name of the API object.",
+                    "type": "string"
+                },
+                "Version": {
+                    "description": "The version of the API object, expressed as ` + "`" + `v0` + "`" + `, ` + "`" + `v1` + "`" + `, ` + "`" + `v2` + "`" + `, etc.",
                     "type": "string"
                 }
             }
@@ -15619,7 +20213,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "GrafanaHelmWorkloadInstanceID": {
-                    "description": "The Grafana Helm workload definition that belongs to this resource.",
+                    "description": "The Grafana Helm workload instance that belongs to this resource.",
                     "type": "integer"
                 },
                 "InterruptReconciliation": {
@@ -15627,7 +20221,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime where the ingress layer is installed.",
+                    "description": "The kubernetes runtime where the observability dashboard is installed.",
                     "type": "integer"
                 },
                 "Name": {
@@ -15635,7 +20229,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "ObservabilityDashboardDefinitionID": {
-                    "description": "ObservabilityDashboardDefinitionID is the definition used to configure the workload instance.",
+                    "description": "The observability dashboard definition that belongs to this resource.",
                     "type": "integer"
                 },
                 "Reconciled": {
@@ -15796,7 +20390,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime where the ingress layer is installed.",
+                    "description": "The kubernetes runtime where the observability stack is installed.",
                     "type": "integer"
                 },
                 "LoggingEnabled": {
@@ -15828,11 +20422,11 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "ObservabilityStackDefinitionID": {
-                    "description": "ObservabilityStackDefinitionID is the definition used to configure the workload instance.",
+                    "description": "The observability stack definition that belongs to this resource.",
                     "type": "integer"
                 },
                 "PromtailHelmValuesDocument": {
-                    "description": "Optional Helm workload Instancehat can be provided to configure the\nunderlying promtail chart.",
+                    "description": "Optional Helm workload instance values that can be provided to configure the\nunderlying promtail chart.",
                     "type": "string"
                 },
                 "Reconciled": {
@@ -15842,6 +20436,228 @@ const docTemplate = `{
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
                     "type": "string"
+                }
+            }
+        },
+        "v0.OciOkeKubernetesRuntimeDefinition": {
+            "type": "object",
+            "required": [
+                "KubernetesRuntimeDefinitionID",
+                "Name",
+                "WorkerNodeInitialCount",
+                "WorkerNodeShape"
+            ],
+            "properties": {
+                "AllowedCidrs": {
+                    "description": "The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of\nIPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's\nAllowedCidrs.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "AuditLog": {
+                    "description": "Recorded for the kubernetes runtime definition's AuditLog.  It has no\neffect on OKE, which has no Kubernetes API server audit log.  It can't\nbe changed after creation.",
+                    "type": "boolean"
+                },
+                "DeletionProtection": {
+                    "description": "If true, the runtime instances derived from this definition can't be\ndeleted, and Pulumi refuses to destroy or replace their clusters and\nnode pools.  OKE has no deletion protection of its own, so a cluster can\nstill be deleted in the OCI console or with the OCI CLI.  Set it to false\nto let every instance of the definition be deleted.  If unset, it is\nfalse.",
+                    "type": "boolean"
+                },
+                "KubernetesRuntimeDefinitionID": {
+                    "description": "The kubernetes runtime definition for an OKE cluster in OCI.",
+                    "type": "integer"
+                },
+                "KubernetesVersion": {
+                    "description": "The Kubernetes minor version of the clusters, such as \"1.36\": the\nKubernetesRuntimeDefinition's KubernetesVersion, or the default version\nwhen that is unset.  If unset here, the default version is used.  It\ncan't be changed after creation.",
+                    "type": "string"
+                },
+                "Name": {
+                    "description": "An arbitrary name for the definition.",
+                    "type": "string"
+                },
+                "OciOkeKubernetesRuntimeInstances": {
+                    "description": "The OCI OKE kubernetes runtime instances derived from this definition.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeInstance"
+                    }
+                },
+                "PrivateApi": {
+                    "description": "If true, the Kubernetes API is not reachable from the public internet.\nSet from the KubernetesRuntimeDefinition's PrivateApi.",
+                    "type": "boolean"
+                },
+                "ProfileID": {
+                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
+                    "type": "integer"
+                },
+                "TierID": {
+                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
+                    "type": "integer"
+                },
+                "WorkerNodeInitialCount": {
+                    "description": "The number of nodes in the worker node pool.",
+                    "type": "integer"
+                },
+                "WorkerNodeShape": {
+                    "description": "The OCI shape for the worker nodes.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.OciOkeKubernetesRuntimeInstance": {
+            "type": "object",
+            "required": [
+                "KubernetesRuntimeInstanceID",
+                "Name",
+                "OciOkeKubernetesRuntimeDefinitionID",
+                "OciProviderID"
+            ],
+            "properties": {
+                "AbandonInfrastructure": {
+                    "description": "Set by an operator to allow this instance to be deleted even though its\ncreation was confirmed and no resource inventory is recorded, or the\nrecorded inventory cannot be restored. The controller refuses that delete\notherwise, because cloud resources may still exist. Setting this orphans\nany resources the controller cannot find: they keep running and are no\nlonger tracked by Threeport. Resources it has recorded and can restore are\nstill destroyed. It is rejected on create, and once set it stays set until\nchanged, so tptctl sets it back to false if the delete fails.",
+                    "type": "boolean"
+                },
+                "ClusterOCID": {
+                    "description": "The OCID for the OKE cluster. Populated by the controller after cluster creation.",
+                    "type": "string"
+                },
+                "CreationAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "CreationConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "CreationFailed": {
+                    "description": "Gets set to true if creation process fails.",
+                    "type": "boolean"
+                },
+                "DeletionAcknowledged": {
+                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
+                    "type": "string"
+                },
+                "DeletionConfirmed": {
+                    "description": "Used by controllers to confirm deletion of an object.",
+                    "type": "string"
+                },
+                "DeletionScheduled": {
+                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
+                    "type": "string"
+                },
+                "InterruptReconciliation": {
+                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
+                    "type": "boolean"
+                },
+                "KubernetesRuntimeInstanceID": {
+                    "description": "The kubernetes runtime instance associated with the OCI OKE cluster.",
+                    "type": "integer"
+                },
+                "Name": {
+                    "description": "An arbitrary name the instance",
+                    "type": "string"
+                },
+                "OciOkeKubernetesRuntimeDefinitionID": {
+                    "description": "The definition that configures this instance.",
+                    "type": "integer"
+                },
+                "OciProviderID": {
+                    "description": "The OCI provider used to provision this instance.",
+                    "type": "integer"
+                },
+                "Reconciled": {
+                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
+                    "type": "boolean"
+                },
+                "Region": {
+                    "description": "The OCI Region in which the cluster is provisioned. This field is\nstored in the instance (as well as definition) since a change to the\ndefinition will not move a cluster.",
+                    "type": "string"
+                },
+                "ResourceInventory": {
+                    "description": "An inventory of all OCI resources for the OKE cluster.",
+                    "type": "object"
+                },
+                "Status": {
+                    "description": "The status of the instance.\nTODO: use a custom type",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.OciProvider": {
+            "type": "object",
+            "required": [
+                "CompartmentOCID",
+                "DefaultRegion",
+                "KeyFingerprint",
+                "Name",
+                "PrivateKey",
+                "TenancyOCID",
+                "UserOCID"
+            ],
+            "properties": {
+                "CompartmentOCID": {
+                    "description": "The compartment OCID for the OCI provider.",
+                    "type": "string"
+                },
+                "DefaultProvider": {
+                    "description": "If true is the OCI provider used if none specified in an instance.",
+                    "type": "boolean"
+                },
+                "DefaultRegion": {
+                    "description": "The region to use for OCI managed services if not specified.",
+                    "type": "string"
+                },
+                "KeyFingerprint": {
+                    "description": "The fingerprint of the API key for the OCI provider.",
+                    "type": "string"
+                },
+                "Name": {
+                    "description": "The unique name of an OCI provider.",
+                    "type": "string"
+                },
+                "OciOkeKubernetesRuntimeInstances": {
+                    "description": "The cluster instances deployed with this OCI provider.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/v0.OciOkeKubernetesRuntimeInstance"
+                    }
+                },
+                "PrivateKey": {
+                    "description": "The private key for the OCI provider.",
+                    "type": "string"
+                },
+                "TenancyOCID": {
+                    "description": "The tenancy OCID for the OCI provider account.",
+                    "type": "string"
+                },
+                "UserOCID": {
+                    "description": "The user OCID credentials for the OCI provider.",
+                    "type": "string"
+                }
+            }
+        },
+        "v0.Pagination": {
+            "type": "object",
+            "properties": {
+                "HasMore": {
+                    "description": "HasMore is a boolean indicating if there are more objects to fetch after the current page.",
+                    "type": "boolean",
+                    "example": true
+                },
+                "Limit": {
+                    "description": "Limit is the maximum number of objects returned.  This is either set in the client's\nrequest or set to a default value by the server.  In any case, this field informs the\nclient of the maximum number of objects they can expect to receive.",
+                    "type": "integer",
+                    "example": 1
+                },
+                "NextCursor": {
+                    "description": "NextCursor is the ID of the last object in the previous page of results.",
+                    "type": "integer",
+                    "example": 1234567890
+                },
+                "QueryId": {
+                    "description": "QueryId is the ID of the query that produced the paginated objects.  This must be\nreferenced by the client to fetch subsequent pages of results.",
+                    "type": "string",
+                    "example": "1234567890-1234567890-1234567890"
                 }
             }
         },
@@ -15857,12 +20673,26 @@ const docTemplate = `{
                 }
             }
         },
+        "v0.Relationship": {
+            "type": "string",
+            "enum": [
+                "describes",
+                "requires",
+                "owns",
+                "marries"
+            ],
+            "x-enum-varnames": [
+                "RelationshipDescribes",
+                "RelationshipRequires",
+                "RelationshipOwns",
+                "RelationshipMarries"
+            ]
+        },
         "v0.Response": {
-            "description": "Meta info with ObjectType array of Data of Object",
             "type": "object",
             "properties": {
                 "Data": {
-                    "description": "Data contains array of returned Object elements",
+                    "description": "Data contains array of returned Object elements.",
                     "type": "array",
                     "items": {}
                 },
@@ -15875,7 +20705,7 @@ const docTemplate = `{
                     ]
                 },
                 "Status": {
-                    "description": "Status represents an error that occurred while handling a request",
+                    "description": "Status represents an error that occurred while handling a request.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/v0.Status"
@@ -15883,9 +20713,9 @@ const docTemplate = `{
                     ]
                 },
                 "Type": {
-                    "description": "Type contains ObjectType of returned Data elements",
+                    "description": "Type is \u003capi-namespace\u003e/\u003cversion\u003e.\u003cTypeName\u003e, set even when Data is empty.",
                     "type": "string",
-                    "example": "Transfer"
+                    "example": "threeport.io/v0.KubernetesWorkloadInstance"
                 }
             }
         },
@@ -15896,7 +20726,7 @@ const docTemplate = `{
                 "Name"
             ],
             "properties": {
-                "AwsAccountID": {
+                "AwsProviderID": {
                     "description": "The AWS account ID, if the provider is AWS.",
                     "type": "integer"
                 },
@@ -15914,10 +20744,7 @@ const docTemplate = `{
                 },
                 "Data": {
                     "description": "The secret value to be stored in the provider.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "DeletionAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
@@ -16001,7 +20828,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime to which the helm workload is deployed.",
+                    "description": "The kubernetes runtime to which the secret is deployed.",
+                    "type": "integer"
+                },
+                "KubernetesWorkloadInstanceID": {
+                    "description": "The kubernetes workload instance that the secret is associated with.",
                     "type": "integer"
                 },
                 "Name": {
@@ -16016,13 +20847,13 @@ const docTemplate = `{
                     "description": "The SecretDefinition that the secret instance is derived from.",
                     "type": "integer"
                 },
+                "SecretsComponentInstanceID": {
+                    "description": "The workload instance that runs the secrets component for this instance.",
+                    "type": "integer"
+                },
                 "Status": {
                     "description": "The status of the instance.\nTODO: use a custom type",
                     "type": "string"
-                },
-                "WorkloadInstanceID": {
-                    "description": "The workload instance that the secret is associated with.",
-                    "type": "integer"
                 }
             }
         },
@@ -16113,13 +20944,13 @@ const docTemplate = `{
         "v0.TerraformInstance": {
             "type": "object",
             "required": [
-                "AwsAccountID",
+                "AwsProviderID",
                 "Name",
                 "TerraformDefinitionID"
             ],
             "properties": {
-                "AwsAccountID": {
-                    "description": "The AWS account in which the resources will be provisioned.",
+                "AwsProviderID": {
+                    "description": "The AWS provider in which the resources will be provisioned.",
                     "type": "integer"
                 },
                 "CreationAcknowledged": {
@@ -16196,266 +21027,13 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },
-        "v0.WorkloadDefinition": {
-            "type": "object",
-            "required": [
-                "Name",
-                "YAMLDocument"
-            ],
-            "properties": {
-                "CreationAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "CreationConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "CreationFailed": {
-                    "description": "Gets set to true if creation process fails.",
-                    "type": "boolean"
-                },
-                "DeletionAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "DeletionConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "DeletionScheduled": {
-                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
-                    "type": "string"
-                },
-                "InterruptReconciliation": {
-                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
-                    "type": "boolean"
-                },
-                "Name": {
-                    "description": "An arbitrary name for the definition.",
-                    "type": "string"
-                },
-                "ProfileID": {
-                    "description": "The profile to associate with the definition.  Profile is a named\nstandard configuration for a definition object.",
-                    "type": "integer"
-                },
-                "Reconciled": {
-                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
-                    "type": "boolean"
-                },
-                "TierID": {
-                    "description": "The tier to associate with the definition.  Tier is a level of\ncriticality for access control.",
-                    "type": "integer"
-                },
-                "WorkloadInstances": {
-                    "description": "The associated workload instances that are deployed from this definition.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.WorkloadInstance"
-                    }
-                },
-                "WorkloadResourceDefinitions": {
-                    "description": "The associated workload resource definitions that are derived.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.WorkloadResourceDefinition"
-                    }
-                },
-                "YAMLDocument": {
-                    "description": "The yaml manifests that define the workload configuration.",
-                    "type": "string"
-                }
-            }
-        },
-        "v0.WorkloadEvent": {
-            "type": "object",
-            "required": [
-                "Message",
-                "Reason",
-                "RuntimeEventUID",
-                "Timestamp",
-                "Type"
-            ],
-            "properties": {
-                "HelmWorkloadInstanceID": {
-                    "description": "The related helm workload instance.",
-                    "type": "integer"
-                },
-                "Message": {
-                    "description": "The message associated with the event.",
-                    "type": "string"
-                },
-                "Reason": {
-                    "description": "The reason for the event.",
-                    "type": "string"
-                },
-                "RuntimeEventUID": {
-                    "description": "A unique ID for de-duplicating purposes.  It is one of two thing:\n* The Kubernetes Event resource UID: when the WorkloadEvent is derived\ndirectly from a Kubernetes Event.\n* The workload controller ID: when the WorkloadEvent is emitted by the\nworkload controller.",
-                    "type": "string"
-                },
-                "Timestamp": {
-                    "description": "The timestamp for the event in the kubernetes runtime.",
-                    "type": "string"
-                },
-                "Type": {
-                    "description": "The type of event that occurred in Kubernetes.",
-                    "type": "string"
-                },
-                "WorkloadInstanceID": {
-                    "description": "The related workload instance.",
-                    "type": "integer"
-                },
-                "WorkloadResourceInstanceID": {
-                    "description": "The related workload resource instance.",
-                    "type": "integer"
-                }
-            }
-        },
-        "v0.WorkloadInstance": {
-            "type": "object",
-            "required": [
-                "KubernetesRuntimeInstanceID",
-                "Name",
-                "WorkloadDefinitionID"
-            ],
-            "properties": {
-                "CreationAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "CreationConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "CreationFailed": {
-                    "description": "Gets set to true if creation process fails.",
-                    "type": "boolean"
-                },
-                "DeletionAcknowledged": {
-                    "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
-                    "type": "string"
-                },
-                "DeletionConfirmed": {
-                    "description": "Used by controllers to confirm deletion of an object.",
-                    "type": "string"
-                },
-                "DeletionScheduled": {
-                    "description": "Used to inform reconcilers that an object is being deleted so they may\ncomplete delete reconciliation before actually deleting the object from the database.",
-                    "type": "string"
-                },
-                "Events": {
-                    "description": "All events generated for the workload instance that aren't related to a\nparticular workload resource instance.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.WorkloadEvent"
-                    }
-                },
-                "InterruptReconciliation": {
-                    "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
-                    "type": "boolean"
-                },
-                "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime to which the workload is deployed.",
-                    "type": "integer"
-                },
-                "Name": {
-                    "description": "An arbitrary name the instance",
-                    "type": "string"
-                },
-                "Reconciled": {
-                    "description": "Indicates if object is considered to be reconciled by the object's controller.",
-                    "type": "boolean"
-                },
-                "Status": {
-                    "description": "The latest status of a workload instance.",
-                    "type": "string"
-                },
-                "WorkloadDefinitionID": {
-                    "description": "The definition used to configure the workload instance.",
-                    "type": "integer"
-                },
-                "WorkloadResourceInstances": {
-                    "description": "The associated workload resource definitions that are derived.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.WorkloadResourceInstance"
-                    }
-                }
-            }
-        },
-        "v0.WorkloadResourceDefinition": {
-            "type": "object",
-            "required": [
-                "JSONDefinition",
-                "WorkloadDefinitionID"
-            ],
-            "properties": {
-                "JSONDefinition": {
-                    "description": "The individual manifest in JSON format.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "WorkloadDefinitionID": {
-                    "description": "The workload definition this resource belongs to.",
-                    "type": "integer"
-                }
-            }
-        },
-        "v0.WorkloadResourceInstance": {
-            "type": "object",
-            "required": [
-                "JSONDefinition",
-                "WorkloadInstanceID"
-            ],
-            "properties": {
-                "Events": {
-                    "description": "All events that have occured related to this object.",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/v0.WorkloadEvent"
-                    }
-                },
-                "JSONDefinition": {
-                    "description": "The individual manifest in JSON format.  This field is a superset of\nWorkloadResourceDefinition.JSONDefinition in that it has namespace\nmanagement and other configuration - such as resource allocation\nmanagement - added.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "LastOperation": {
-                    "description": "The most recent operation performed on a Kubernete resource in the\nkubernetes runtime.",
-                    "type": "string"
-                },
-                "Reconciled": {
-                    "description": "Indicates if object is considered to be reconciled by workload controller.",
-                    "type": "boolean"
-                },
-                "RuntimeDefinition": {
-                    "description": "The JSON definition of a Kubernetes resource as stored in etcd in the\nkubernetes runtime.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
-                },
-                "ScheduledForDeletion": {
-                    "description": "Whether another controller has scheduled this resource for deletion",
-                    "type": "string"
-                },
-                "WorkloadInstanceID": {
-                    "description": "The workload definition this resource belongs to.",
-                    "type": "integer"
-                }
-            }
         }
     }
 }`
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "v0.6.0",
+	Version:          "v0.7.0-rc.10",
 	Host:             "",
 	BasePath:         "/",
 	Schemes:          []string{},

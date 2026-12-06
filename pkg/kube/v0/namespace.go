@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"gorm.io/datatypes"
 	kubemetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -17,13 +19,33 @@ import (
 )
 
 // SetNamespaces adds the namespace resource and namespace assignment as needed
-// to an array of workload resource instances.
+// to an array of kubernetes workload resource instances.
 func SetNamespaces(
-	workloadResourceInstances *[]v0.WorkloadResourceInstance,
+	workloadResourceInstances *[]v0.KubernetesWorkloadResourceInstance,
 	workloadInstanceName *string,
 	workloadInstanceID *uint,
 	discoveryClient *discovery.DiscoveryClient,
-) (*[]v0.WorkloadResourceInstance, error) {
+) (*[]v0.KubernetesWorkloadResourceInstance, error) {
+	return SetNamespacesWith(
+		workloadResourceInstances,
+		workloadInstanceName,
+		workloadInstanceID,
+		func(jsonDef string) (bool, error) {
+			return IsNamespaced(jsonDef, discoveryClient)
+		},
+	)
+}
+
+// SetNamespacesWith does what SetNamespaces does, asking isNamespaced rather than
+// the cluster whether each resource is namespaced - for a caller that already
+// knows of some resources, and must not depend on the cluster still serving
+// the API version they were written in.
+func SetNamespacesWith(
+	workloadResourceInstances *[]v0.KubernetesWorkloadResourceInstance,
+	workloadInstanceName *string,
+	workloadInstanceID *uint,
+	isNamespaced func(jsonDef string) (bool, error),
+) (*[]v0.KubernetesWorkloadResourceInstance, error) {
 	// first check to see if any namespaces are included - if so assume
 	// namespaces are managed by client and do nothing
 	clientManagedNS := ""
@@ -43,20 +65,17 @@ func SetNamespaces(
 	namespace := ""
 	if clientManagedNS == "" {
 		// we are managing namespaces for the client - create namespace and add to
-		// array of processed workload resource instances
-		namespace = fmt.Sprintf("%s-%s", *workloadInstanceName, util.RandomAlphaNumericString(10))
+		// array of processed kubernetes workload resource instances
+		namespace = managedNamespaceName(*workloadInstanceName, *workloadInstanceID)
 	} else {
 		namespace = clientManagedNS
 	}
 
-	processedWRIs := []v0.WorkloadResourceInstance{}
+	processedWRIs := []v0.KubernetesWorkloadResourceInstance{}
 	namespacedObjectCount := 0
 	for _, wri := range *workloadResourceInstances {
 		// check to see if this is a namespaced resource
-		namespaced, err := IsNamespaced(
-			string(*wri.JSONDefinition),
-			discoveryClient,
-		)
+		namespaced, err := isNamespaced(string(*wri.JSONDefinition))
 		if err != nil {
 			return &processedWRIs, fmt.Errorf("failed to determine if workload resource instance is namespaced: %w", err)
 		}
@@ -65,7 +84,10 @@ func SetNamespaces(
 			processedWRIs = append(processedWRIs, wri)
 			continue
 		}
-		namespacedObjectCount++
+		// an operator namespace or a gateway does not get a managed namespace
+		if util.CountsTowardManagedNamespace(*wri.JSONDefinition) {
+			namespacedObjectCount++
+		}
 
 		// update the resource to set the namespace
 		updatedJSONDef, err := util.UpdateNamespace(*wri.JSONDefinition, namespace)
@@ -95,6 +117,19 @@ func SetNamespaces(
 		processedWRIs[0] = *namespaceWRI
 	}
 	return &processedWRIs, nil
+}
+
+// managedNamespaceName returns the namespace threeport creates for a workload
+// instance. The name comes from the instance, so a retry uses the same one.
+func managedNamespaceName(instanceName string, instanceID uint) string {
+	// keep the instance id, and shorten the name so the label fits 63 characters
+	suffix := strconv.FormatUint(uint64(instanceID), 10)
+	maxName := 63 - len(suffix) - 1
+	name := strings.ToLower(instanceName)
+	if len(name) > maxName {
+		name = strings.TrimRight(name[:maxName], "-")
+	}
+	return name + "-" + suffix
 }
 
 // GetManagedNamespaceNames returns the names of the namespaces created and manged
@@ -140,12 +175,12 @@ func IsNamespaced(
 	return apiResource.Namespaced, nil
 }
 
-// CreateNamespaceWorkloadResourceInstance returns a workload instance for a
-// Kubernetes namespace resource with the desired name.
+// CreateNamespaceWorkloadResourceInstance returns a kubernetes workload resource
+// instance for a Kubernetes namespace resource with the desired name.
 func CreateNamespaceWorkloadResourceInstance(
 	namespaceName string,
 	workloadInstanceID uint,
-) (*v0.WorkloadResourceInstance, error) {
+) (*v0.KubernetesWorkloadResourceInstance, error) {
 	// create the namespace resource with the desired name
 	namespace := &unstructured.Unstructured{
 		Object: map[string]interface{}{
@@ -161,14 +196,14 @@ func CreateNamespaceWorkloadResourceInstance(
 		return nil, fmt.Errorf("failed to marshal json for namespace object: %w", err)
 	}
 
-	// construct the workload resource instance
+	// construct the kubernetes workload resource instance
 	var JSONDef datatypes.JSON
 	JSONDef = namespaceJSON
 	reconciled := false
-	workloadResourceInstance := v0.WorkloadResourceInstance{
-		JSONDefinition:     &JSONDef,
-		WorkloadInstanceID: &workloadInstanceID,
-		Reconciled:         &reconciled,
+	workloadResourceInstance := v0.KubernetesWorkloadResourceInstance{
+		JSONDefinition:               &JSONDef,
+		KubernetesWorkloadInstanceID: &workloadInstanceID,
+		Reconciled:                   &reconciled,
 	}
 
 	return &workloadResourceInstance, nil

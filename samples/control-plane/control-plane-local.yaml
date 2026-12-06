@@ -1,0 +1,8 @@
+ControlPlane:
+  Name: "congoport"
+  Namespace: "congoport"
+  AuthEnabled: true
+  OnboardParent: true
+  # every default component pulls from the local registry. Without these a
+  # child runs the images its parent runs.
+  ImageNamespace: "localhost:5001"
