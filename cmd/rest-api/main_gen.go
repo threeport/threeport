@@ -6,11 +6,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"flag"
-	stdlog "log"
-	"net/http"
-	"os"
-	"path/filepath"
-
 	validator "github.com/go-playground/validator/v10"
 	godotenv "github.com/joho/godotenv"
 	echo "github.com/labstack/echo/v4"
@@ -28,6 +23,10 @@ import (
 	log "github.com/threeport/threeport/pkg/log/v0"
 	messagebroker "github.com/threeport/threeport/pkg/messagebroker/v0"
 	zap "go.uber.org/zap"
+	stdlog "log"
+	"net/http"
+	"os"
+	"path/filepath"
 )
 
 // @title Threeport RESTful API
