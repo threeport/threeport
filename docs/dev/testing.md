@@ -5,6 +5,12 @@ Tests are run in CI and must pass before merging PRs to feature branches.
 ## End-To-End
 
 The end-to-end tests use `tptctl` to deploy workloads and verify their results.
+They run with [ginkgo](https://onsi.github.io/ginkgo/), which is pinned in
+`go.mod` as a Go tool.  Install it from the root of this repo with:
+
+```bash
+go install tool
+```
 
 The end-to-end tests will build `tptctl` and `tptdev`, create a local container
 registry, build and push all control plane images to that local registry, and
@@ -80,7 +86,7 @@ local container registry, then run e2e tests.  The final `false` argument does
 not clean up the kind cluster and registry.
 
 ```bash
-mage test:e2e kind local false
+mage test:e2e local false
 ```
 
 You can now use this control plane for integration tests.

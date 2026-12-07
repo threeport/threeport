@@ -346,5 +346,6 @@ require (
 
 tool (
 	github.com/magefile/mage
+	github.com/onsi/ginkgo/v2/ginkgo
 	github.com/swaggo/swag/cmd/swag
 )
