@@ -73,7 +73,7 @@ func TestUp000018_CreatesTheTableWhenItIsMissing(t *testing.T) {
 	require.NoError(t, indexRows.Close())
 }
 
-// TestUp000018_LeavesAnExistingTable covers a database 000001 already built.
+// TestUp000018_LeavesAnExistingTable covers a second run on a table already there.
 func TestUp000018_LeavesAnExistingTable(t *testing.T) {
 	// open sqlite and create the table once
 	ctx, sqlDB := migrationDB(t)

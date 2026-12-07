@@ -129,7 +129,6 @@ func dbInterfaces000001() []interface{} {
 		&v0.Tier{},
 		&v0.KubernetesWorkloadDefinition{},
 		&v0.KubernetesWorkloadInstance{},
-		&v0.KubernetesWorkloadDiff{},
 		&v0.KubernetesWorkloadResourceDefinition{},
 		&v0.KubernetesWorkloadResourceInstance{},
 	}

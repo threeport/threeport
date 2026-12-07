@@ -16,8 +16,7 @@ func init() {
 }
 
 // Up000018 creates the kubernetes workload diff table when it is missing.
-// 000001 builds its tables from the current models, so a database it created
-// after the model was added has the table already.
+// No earlier migration creates that table.
 func Up000018(ctx context.Context, db *sql.DB) error {
 	// create the table an older database does not have
 	gormDb, err := getGormDbFromContext(ctx)
