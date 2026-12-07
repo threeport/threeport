@@ -168,26 +168,6 @@ func (kwd *KubernetesWorkloadDiff) ScheduledForDeletion() *time.Time {
 	return kwd.DeletionScheduled
 }
 
-// RelationshipTaggedForeignKeys returns the relationship-tagged foreign keys on KubernetesWorkloadDiff.
-func (k *KubernetesWorkloadDiff) RelationshipTaggedForeignKeys() []RelationshipTaggedForeignKey {
-	return []RelationshipTaggedForeignKey{{
-		FieldName:    "BaselineKubernetesWorkloadDefinitionID",
-		ObjectID:     k.BaselineKubernetesWorkloadDefinitionID,
-		ObjectType:   new(KubernetesWorkloadDefinition).GetFullyQualifiedType(),
-		Relationship: RelationshipRequires,
-	}, {
-		FieldName:    "KubernetesRuntimeInstanceID",
-		ObjectID:     k.KubernetesRuntimeInstanceID,
-		ObjectType:   new(KubernetesRuntimeInstance).GetFullyQualifiedType(),
-		Relationship: RelationshipRequires,
-	}, {
-		FieldName:    "KubernetesWorkloadInstanceID",
-		ObjectID:     k.KubernetesWorkloadInstanceID,
-		ObjectType:   new(KubernetesWorkloadInstance).GetFullyQualifiedType(),
-		Relationship: RelationshipRequires,
-	}}
-}
-
 // NotificationPayload returns the notification payload that is delivered to the
 // controller when a change is made.  It includes the object as presented by the
 // client when the change was made.

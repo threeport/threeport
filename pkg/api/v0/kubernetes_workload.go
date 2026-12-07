@@ -107,14 +107,8 @@ type KubernetesWorkloadDiff struct {
 	// An arbitrary name for the workload diff.
 	Name *string `validate:"required" gorm:"not null;uniqueIndex:,where:deleted_at IS NULL"`
 
-	// The kubernetes runtime whose live objects are read.
-	KubernetesRuntimeInstanceID *uint `validate:"required" gorm:"not null" relationship:"requires"`
-
-	// The kubernetes workload instance the proposed objects belong to.
-	KubernetesWorkloadInstanceID *uint `validate:"optional" relationship:"requires"`
-
-	// The deployed workload definition whose instances this comparison covers.
-	BaselineKubernetesWorkloadDefinitionID *uint `validate:"required" gorm:"not null" relationship:"requires;type:KubernetesWorkloadDefinition"`
+	// The kubernetes workload instance whose runtime and definition are read.
+	KubernetesWorkloadInstanceID *uint `validate:"required" gorm:"not null"`
 
 	// The proposed workload manifests.
 	YAMLDocument *string `validate:"optional"`

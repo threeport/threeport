@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/datatypes"
+	corev1 "k8s.io/api/core/v1"
 	kubeerr "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -226,47 +227,58 @@ func TestProposedWorkloadObjects_UsesStoredResources(t *testing.T) {
 	require.Equal(t, "7", objects[0].GetLabels()[agent.KubernetesWorkloadInstanceLabelKey])
 }
 
-// TestBaselineWorkloadDefinitionID_RejectsAnotherDefinition covers an instance of another definition.
-func TestBaselineWorkloadDefinitionID_RejectsAnotherDefinition(t *testing.T) {
-	// the row names definition 3 and the instance belongs to definition 9
-	baseline := uint(3)
-	other := uint(9)
-	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
-	instance := &api.KubernetesWorkloadInstance{KubernetesWorkloadDefinitionID: &other}
+// TestWorkloadObjectText_DropsClusterFields covers an object the apiserver has written.
+func TestWorkloadObjectText_DropsClusterFields(t *testing.T) {
+	// a live object carries the fields the cluster writes
+	object := configMap("one")
+	object.SetResourceVersion("9")
+	object.SetUID("abc")
+	object.SetGeneration(3)
+	object.SetCreationTimestamp(metav1.Now())
+	object.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: "kubectl"}})
+	object.SetAnnotations(map[string]string{
+		corev1.LastAppliedConfigAnnotation: "old",
+		"keep":                             "yes",
+	})
+	object.Object["status"] = map[string]interface{}{"phase": "ready"}
 
-	// the instance is not the workload the row names
-	_, err := baselineWorkloadDefinitionID(diff, instance)
-	require.ErrorIs(t, err, errWorkloadInstanceBaselineMismatch)
+	// the comparison text keeps the proposed data and the other annotation
+	text, err := workloadObjectText(object)
+	require.NoError(t, err)
+	require.NotContains(t, text, "resourceVersion")
+	require.NotContains(t, text, "uid:")
+	require.NotContains(t, text, "generation:")
+	require.NotContains(t, text, "creationTimestamp")
+	require.NotContains(t, text, "managedFields")
+	require.NotContains(t, text, "last-applied-configuration")
+	require.NotContains(t, text, "status:")
+	require.Contains(t, text, "keep: \"yes\"")
+	require.Contains(t, text, "key: one")
 }
 
-// TestBaselineWorkloadDefinitionID_AcceptsTheInstance covers an instance of the baseline definition.
+// TestBaselineWorkloadDefinitionID_AcceptsTheInstance covers the definition the instance records.
 func TestBaselineWorkloadDefinitionID_AcceptsTheInstance(t *testing.T) {
-	// the instance belongs to the baseline
+	// the instance belongs to definition 3
 	baseline := uint(3)
-	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
 	instance := &api.KubernetesWorkloadInstance{KubernetesWorkloadDefinitionID: &baseline}
 
 	// the comparison covers definition 3
-	got, err := baselineWorkloadDefinitionID(diff, instance)
+	got, err := baselineWorkloadDefinitionID(instance)
 	require.NoError(t, err)
 	require.Equal(t, baseline, got)
 }
 
-// TestBaselineWorkloadDefinitionID_RejectsAMissingInstance covers a baseline and no instance.
+// TestBaselineWorkloadDefinitionID_RejectsAMissingInstance covers a comparison with no instance.
 func TestBaselineWorkloadDefinitionID_RejectsAMissingInstance(t *testing.T) {
-	// the row names definition 3
-	baseline := uint(3)
-	diff := &api.KubernetesWorkloadDiff{BaselineKubernetesWorkloadDefinitionID: &baseline}
-
 	// the comparison has no workload instance to cover
-	_, err := baselineWorkloadDefinitionID(diff, nil)
+	_, err := baselineWorkloadDefinitionID(nil)
 	require.ErrorIs(t, err, errWorkloadInstanceUnset)
 }
 
-// TestBaselineWorkloadDefinitionID_RejectsAMissingBaseline covers a row with no baseline.
+// TestBaselineWorkloadDefinitionID_RejectsAMissingBaseline covers an instance with no definition.
 func TestBaselineWorkloadDefinitionID_RejectsAMissingBaseline(t *testing.T) {
-	// the row names no definition
-	_, err := baselineWorkloadDefinitionID(&api.KubernetesWorkloadDiff{}, nil)
+	// the instance records no definition
+	_, err := baselineWorkloadDefinitionID(&api.KubernetesWorkloadInstance{})
 
 	// the comparison has no workload to cover
 	require.ErrorIs(t, err, errBaselineWorkloadDefinitionUnset)
@@ -525,37 +537,4 @@ func resourceInstance(t *testing.T, object *unstructured.Unstructured) api.Kuber
 	jsonDefinition := datatypes.JSON(encoded)
 
 	return api.KubernetesWorkloadResourceInstance{JSONDefinition: &jsonDefinition}
-}
-
-// TestSameRuntime_RejectsADifferentRuntime covers a diff and an instance on different runtimes.
-func TestSameRuntime_RejectsADifferentRuntime(t *testing.T) {
-	// the two ids differ
-	err := sameRuntime(
-		&api.KubernetesWorkloadDiff{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
-		&api.KubernetesWorkloadInstance{KubernetesRuntimeInstanceID: util.Ptr(uint(2))},
-	)
-	require.Error(t, err)
-}
-
-// TestSameRuntime_AcceptsAMatchingRuntime covers a diff and an instance on one runtime.
-func TestSameRuntime_AcceptsAMatchingRuntime(t *testing.T) {
-	// the two ids match
-	err := sameRuntime(
-		&api.KubernetesWorkloadDiff{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
-		&api.KubernetesWorkloadInstance{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
-	)
-	require.NoError(t, err)
-}
-
-// TestSameRuntime_AcceptsOneRuntime covers a diff that names only one of the two runtimes.
-func TestSameRuntime_AcceptsOneRuntime(t *testing.T) {
-	// an instance alone and a diff alone each name one runtime
-	require.NoError(t, sameRuntime(
-		&api.KubernetesWorkloadDiff{KubernetesRuntimeInstanceID: util.Ptr(uint(1))},
-		nil,
-	))
-	require.NoError(t, sameRuntime(
-		&api.KubernetesWorkloadDiff{},
-		&api.KubernetesWorkloadInstance{KubernetesRuntimeInstanceID: util.Ptr(uint(2))},
-	))
 }

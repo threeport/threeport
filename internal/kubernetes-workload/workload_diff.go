@@ -7,7 +7,9 @@ import (
 
 	difflib "github.com/pmezard/go-difflib/difflib"
 	"gorm.io/datatypes"
+	corev1 "k8s.io/api/core/v1"
 	kubeerr "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
@@ -135,21 +137,22 @@ func compareLiveObjects(
 
 // workloadObjectText renders an object without the fields the cluster writes.
 func workloadObjectText(object *unstructured.Unstructured) (string, error) {
-	// copy so the caller's object stays intact
+	// copy the object, then clear the fields the cluster writes
 	comparable := object.DeepCopy()
-	unstructured.RemoveNestedField(comparable.Object, "status")
-	unstructured.RemoveNestedField(comparable.Object, "metadata", "resourceVersion")
-	unstructured.RemoveNestedField(comparable.Object, "metadata", "uid")
-	unstructured.RemoveNestedField(comparable.Object, "metadata", "generation")
-	unstructured.RemoveNestedField(comparable.Object, "metadata", "creationTimestamp")
-	unstructured.RemoveNestedField(comparable.Object, "metadata", "managedFields")
-	annotations, _, _ := unstructured.NestedStringMap(comparable.Object, "metadata", "annotations")
-	delete(annotations, "kubectl.kubernetes.io/last-applied-configuration")
+	delete(comparable.Object, "status")
+	comparable.SetResourceVersion("")
+	comparable.SetUID("")
+	comparable.SetGeneration(0)
+	comparable.SetCreationTimestamp(metav1.Time{})
+	comparable.SetManagedFields(nil)
+
+	// drop the annotation kubectl writes, and drop annotations when that was the last one
+	annotations := comparable.GetAnnotations()
+	delete(annotations, corev1.LastAppliedConfigAnnotation)
 	if len(annotations) == 0 {
-		unstructured.RemoveNestedField(comparable.Object, "metadata", "annotations")
-	} else if err := unstructured.SetNestedStringMap(comparable.Object, annotations, "metadata", "annotations"); err != nil {
-		return "", fmt.Errorf("failed to set annotations on %s: %w", workloadObjectLabel(object), err)
+		annotations = nil
 	}
+	comparable.SetAnnotations(annotations)
 
 	// yaml keeps a stable key order
 	text, err := yaml.Marshal(comparable.Object)
@@ -489,46 +492,22 @@ func proposedNamespaceMissing(err error, namespace string) bool {
 }
 
 var (
-	errBaselineWorkloadDefinitionUnset  = errors.New("baseline workload definition must be set")
-	errWorkloadInstanceUnset            = errors.New("workload instance must be set")
-	errWorkloadInstanceBaselineMismatch = errors.New("workload instance does not belong to the baseline workload definition")
+	errBaselineWorkloadDefinitionUnset = errors.New("baseline workload definition must be set")
+	errWorkloadInstanceUnset           = errors.New("workload instance must be set")
 )
 
-// baselineWorkloadDefinitionID returns the id of the baseline definition the comparison covers.
-// A missing instance is rejected, and so is an instance of another definition.
-func baselineWorkloadDefinitionID(
-	diff *api.KubernetesWorkloadDiff,
-	instance *api.KubernetesWorkloadInstance,
-) (uint, error) {
-	// require the baseline the row names
-	if diff == nil || diff.BaselineKubernetesWorkloadDefinitionID == nil {
-		return 0, errBaselineWorkloadDefinitionUnset
-	}
-
+// baselineWorkloadDefinitionID returns the definition id stored on the instance.
+// A missing instance is rejected, and so is an instance with no definition.
+func baselineWorkloadDefinitionID(instance *api.KubernetesWorkloadInstance) (uint, error) {
 	// require the instance that selects the workload
 	if instance == nil {
 		return 0, errWorkloadInstanceUnset
 	}
 
-	// reject an instance of another definition
-	if instance.KubernetesWorkloadDefinitionID == nil ||
-		*instance.KubernetesWorkloadDefinitionID != *diff.BaselineKubernetesWorkloadDefinitionID {
-		return 0, errWorkloadInstanceBaselineMismatch
+	// the instance records the definition it was deployed from
+	if instance.KubernetesWorkloadDefinitionID == nil {
+		return 0, errBaselineWorkloadDefinitionUnset
 	}
 
-	return *diff.BaselineKubernetesWorkloadDefinitionID, nil
-}
-
-// sameRuntime returns an error when the diff and the instance name different runtimes.
-func sameRuntime(diff *api.KubernetesWorkloadDiff, instance *api.KubernetesWorkloadInstance) error {
-	// a single runtime needs no comparison
-	if instance == nil || diff.KubernetesRuntimeInstanceID == nil {
-		return nil
-	}
-	if instance.KubernetesRuntimeInstanceID == nil ||
-		*instance.KubernetesRuntimeInstanceID != *diff.KubernetesRuntimeInstanceID {
-		return errors.New("kubernetes runtime instance does not match the workload instance")
-	}
-
-	return nil
+	return *instance.KubernetesWorkloadDefinitionID, nil
 }

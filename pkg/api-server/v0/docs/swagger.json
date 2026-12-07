@@ -19517,15 +19517,10 @@
         "v0.KubernetesWorkloadDiff": {
             "type": "object",
             "required": [
-                "BaselineKubernetesWorkloadDefinitionID",
-                "KubernetesRuntimeInstanceID",
+                "KubernetesWorkloadInstanceID",
                 "Name"
             ],
             "properties": {
-                "BaselineKubernetesWorkloadDefinitionID": {
-                    "description": "The deployed workload definition whose instances this comparison covers.",
-                    "type": "integer"
-                },
                 "CreationAcknowledged": {
                     "description": "Used by controllers to acknowledge deletion and indicate that deletion\nreconciliation has begun so that subsequent reconciliation attempts can\nact accordingly.",
                     "type": "string"
@@ -19558,12 +19553,8 @@
                     "description": "InterruptReconciliation is used by the controller to indicated that future\nreconcilation should be interrupted.  Useful in cases where there is a\nsituation where future reconciliation could be descructive such as\nspinning up more infrastructure when there is a unresolved problem.",
                     "type": "boolean"
                 },
-                "KubernetesRuntimeInstanceID": {
-                    "description": "The kubernetes runtime whose live objects are read.",
-                    "type": "integer"
-                },
                 "KubernetesWorkloadInstanceID": {
-                    "description": "The kubernetes workload instance the proposed objects belong to.",
+                    "description": "The kubernetes workload instance whose runtime and definition are read.",
                     "type": "integer"
                 },
                 "Name": {
