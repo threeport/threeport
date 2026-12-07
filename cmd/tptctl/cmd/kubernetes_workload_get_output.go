@@ -113,19 +113,14 @@ func outputGetv0K8sWorkloadInstancesCmd(
 func outputGetv0K8sWorkloadDiffsCmd(
 	workloadDiffs *[]config_v0.KubernetesWorkloadDiffConfig,
 ) error {
-	// write the name, the instance, the baseline, whether it is reconciled, and the age
+	// write the name, the instance, whether it is reconciled, and the age
 	writer := tabwriter.NewWriter(os.Stdout, 4, 4, 4, ' ', 0)
-	fmt.Fprintln(writer, "NAME\t WORKLOAD INSTANCE\t BASELINE DEFINITION\t RECONCILED\t AGE")
+	fmt.Fprintln(writer, "NAME\t WORKLOAD INSTANCE\t RECONCILED\t AGE")
 	for _, workloadDiff := range *workloadDiffs {
 		instanceName := ""
 		if workloadDiff.KubernetesWorkloadDiff.KubernetesWorkloadInstance != nil &&
 			workloadDiff.KubernetesWorkloadDiff.KubernetesWorkloadInstance.Name != nil {
 			instanceName = *workloadDiff.KubernetesWorkloadDiff.KubernetesWorkloadInstance.Name
-		}
-		baselineName := ""
-		if workloadDiff.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition != nil &&
-			workloadDiff.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name != nil {
-			baselineName = *workloadDiff.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name
 		}
 		reconciled := false
 		if workloadDiff.KubernetesWorkloadDiff.Reconciled != nil {
@@ -139,7 +134,6 @@ func outputGetv0K8sWorkloadDiffsCmd(
 			writer,
 			*workloadDiff.KubernetesWorkloadDiff.Name, "\t",
 			instanceName, "\t",
-			baselineName, "\t",
 			reconciled, "\t",
 			age,
 		)

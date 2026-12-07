@@ -26,16 +26,8 @@ type KubernetesWorkloadDiffValues struct {
 	// The name of the workload diff.
 	Name *string
 
-	// The kubernetes runtime that the comparison reads.
-	// The workload instance supplies this runtime when the config names none.
-	KubernetesRuntimeInstance *KubernetesRuntimeInstanceValues
-
 	// The workload instance that the comparison reads.
 	KubernetesWorkloadInstance *KubernetesWorkloadInstanceValues
-
-	// The deployed workload definition this comparison covers.
-	// The workload instance supplies this definition when the config names none.
-	BaselineKubernetesWorkloadDefinition *KubernetesWorkloadDefinitionValues
 
 	// The proposed workload manifests.
 	YAMLDocument *string
@@ -124,12 +116,10 @@ func (w *KubernetesWorkloadDiffConfig) Create(
 
 	return &KubernetesWorkloadDiffConfig{
 		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
-			Name:                                 created.Name,
-			KubernetesRuntimeInstance:            w.KubernetesWorkloadDiff.KubernetesRuntimeInstance,
-			KubernetesWorkloadInstance:           w.KubernetesWorkloadDiff.KubernetesWorkloadInstance,
-			BaselineKubernetesWorkloadDefinition: w.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition,
-			YAMLDocument:                         w.KubernetesWorkloadDiff.YAMLDocument,
-			Age:                                  util.Ptr(util.GetAgeFormatted(created.CreatedAt)),
+			Name:                       created.Name,
+			KubernetesWorkloadInstance: w.KubernetesWorkloadDiff.KubernetesWorkloadInstance,
+			YAMLDocument:               w.KubernetesWorkloadDiff.YAMLDocument,
+			Age:                        util.Ptr(util.GetAgeFormatted(created.CreatedAt)),
 		},
 	}, nil
 }
@@ -171,13 +161,11 @@ func (w *KubernetesWorkloadDiffConfig) Replace(
 
 	return &KubernetesWorkloadDiffConfig{
 		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
-			Name:                                 replaced.Name,
-			KubernetesRuntimeInstance:            w.KubernetesWorkloadDiff.KubernetesRuntimeInstance,
-			KubernetesWorkloadInstance:           w.KubernetesWorkloadDiff.KubernetesWorkloadInstance,
-			BaselineKubernetesWorkloadDefinition: w.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition,
-			YAMLDocument:                         w.KubernetesWorkloadDiff.YAMLDocument,
-			Diff:                                 replaced.Diff,
-			Age:                                  util.Ptr(util.GetAgeFormatted(replaced.CreatedAt)),
+			Name:                       replaced.Name,
+			KubernetesWorkloadInstance: w.KubernetesWorkloadDiff.KubernetesWorkloadInstance,
+			YAMLDocument:               w.KubernetesWorkloadDiff.YAMLDocument,
+			Diff:                       replaced.Diff,
+			Age:                        util.Ptr(util.GetAgeFormatted(replaced.CreatedAt)),
 		},
 	}, nil
 }
@@ -235,7 +223,6 @@ func (w *KubernetesWorkloadDiffConfig) Validate() error {
 }
 
 // workloadDiffReferences resolves the workload instance a workload diff stores.
-// A named definition or runtime must be the one that instance records.
 func workloadDiffReferences(
 	apiClient *http.Client,
 	apiEndpoint string,
@@ -260,55 +247,7 @@ func workloadDiffReferences(
 		)
 	}
 
-	// a named definition must be the one the instance was deployed from
-	if values.BaselineKubernetesWorkloadDefinition != nil &&
-		values.BaselineKubernetesWorkloadDefinition.Name != nil &&
-		*values.BaselineKubernetesWorkloadDefinition.Name != "" {
-		baseline, err := client.GetKubernetesWorkloadDefinitionByName(
-			apiClient,
-			apiEndpoint,
-			*values.BaselineKubernetesWorkloadDefinition.Name,
-		)
-		if err != nil {
-			return nil, fmt.Errorf(
-				"failed to get kubernetes workload definition by name %s: %w",
-				*values.BaselineKubernetesWorkloadDefinition.Name,
-				err,
-			)
-		}
-		if instance.KubernetesWorkloadDefinitionID == nil || baseline.ID == nil || *instance.KubernetesWorkloadDefinitionID != *baseline.ID {
-			return nil, errors.New("workload instance does not belong to the baseline workload definition")
-		}
-	}
-	if err := rejectDifferentRuntime(apiClient, apiEndpoint, values.KubernetesRuntimeInstance, instance.KubernetesRuntimeInstanceID); err != nil {
-		return nil, err
-	}
-
 	return instance.ID, nil
-}
-
-// rejectDifferentRuntime rejects a runtime name that is not the instance runtime.
-func rejectDifferentRuntime(
-	apiClient *http.Client,
-	apiEndpoint string,
-	runtime *KubernetesRuntimeInstanceValues,
-	instanceRuntimeID *uint,
-) error {
-	// an omitted runtime uses the instance runtime
-	if runtime == nil || runtime.Name == nil || *runtime.Name == "" {
-		return nil
-	}
-
-	// require the named runtime to be the instance runtime
-	named, err := client.GetKubernetesRuntimeInstanceByName(apiClient, apiEndpoint, *runtime.Name)
-	if err != nil {
-		return fmt.Errorf("failed to get kubernetes runtime instance by name %s: %w", *runtime.Name, err)
-	}
-	if named.ID == nil || instanceRuntimeID == nil || *named.ID != *instanceRuntimeID {
-		return errors.New("kubernetes runtime instance does not match the workload instance")
-	}
-
-	return nil
 }
 
 // workloadDiffConfig returns a config for one stored workload diff.
@@ -317,47 +256,23 @@ func workloadDiffConfig(
 	apiEndpoint string,
 	workloadDiff *api.KubernetesWorkloadDiff,
 ) (*KubernetesWorkloadDiffConfig, error) {
-	// read the instance, then the runtime and definition it records
-	var runtime *KubernetesRuntimeInstanceValues
+	// read the instance the comparison covers
 	var instance *KubernetesWorkloadInstanceValues
-	var baseline *KubernetesWorkloadDefinitionValues
 	if workloadDiff.KubernetesWorkloadInstanceID != nil {
 		found, err := client.GetKubernetesWorkloadInstanceByID(apiClient, apiEndpoint, *workloadDiff.KubernetesWorkloadInstanceID)
 		if err == nil {
 			instance = &KubernetesWorkloadInstanceValues{Name: found.Name}
-			if found.KubernetesRuntimeInstanceID != nil {
-				runtimeFound, runtimeErr := client.GetKubernetesRuntimeInstanceByID(
-					apiClient,
-					apiEndpoint,
-					*found.KubernetesRuntimeInstanceID,
-				)
-				if runtimeErr == nil {
-					runtime = &KubernetesRuntimeInstanceValues{Name: runtimeFound.Name}
-				}
-			}
-			if found.KubernetesWorkloadDefinitionID != nil {
-				definitionFound, definitionErr := client.GetKubernetesWorkloadDefinitionByID(
-					apiClient,
-					apiEndpoint,
-					*found.KubernetesWorkloadDefinitionID,
-				)
-				if definitionErr == nil {
-					baseline = &KubernetesWorkloadDefinitionValues{Name: definitionFound.Name}
-				}
-			}
 		}
 	}
 
 	return &KubernetesWorkloadDiffConfig{
 		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
-			Name:                                 workloadDiff.Name,
-			KubernetesRuntimeInstance:            runtime,
-			KubernetesWorkloadInstance:           instance,
-			BaselineKubernetesWorkloadDefinition: baseline,
-			YAMLDocument:                         workloadDiff.YAMLDocument,
-			Diff:                                 workloadDiff.Diff,
-			Reconciled:                           workloadDiff.Reconciled,
-			Age:                                  util.Ptr(util.GetAgeFormatted(workloadDiff.CreatedAt)),
+			Name:                       workloadDiff.Name,
+			KubernetesWorkloadInstance: instance,
+			YAMLDocument:               workloadDiff.YAMLDocument,
+			Diff:                       workloadDiff.Diff,
+			Reconciled:                 workloadDiff.Reconciled,
+			Age:                        util.Ptr(util.GetAgeFormatted(workloadDiff.CreatedAt)),
 		},
 	}, nil
 }

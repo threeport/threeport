@@ -1,6 +1,7 @@
 package v0
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,27 +31,21 @@ func TestKubernetesWorkloadDiffConfigValidateAcceptsAnInstance(t *testing.T) {
 			KubernetesWorkloadInstance: &KubernetesWorkloadInstanceValues{
 				Name: util.Ptr("app"),
 			},
-			BaselineKubernetesWorkloadDefinition: &KubernetesWorkloadDefinitionValues{
-				Name: util.Ptr("app"),
-			},
 			YAMLDocument: util.Ptr("kind: ConfigMap"),
 		},
 	}
 
-	// the instance supplies the runtime
+	// the named instance is enough
 	assert.NoError(t, config.Validate())
 }
 
 // TestKubernetesWorkloadDiffConfigValidateRejectsAMissingInstance covers a config
 // with no workload instance.
 func TestKubernetesWorkloadDiffConfigValidateRejectsAMissingInstance(t *testing.T) {
-	// set only the name and the baseline
+	// set only the name and the manifest
 	config := KubernetesWorkloadDiffConfig{
 		KubernetesWorkloadDiff: KubernetesWorkloadDiffValues{
-			Name: util.Ptr("app-proposal"),
-			BaselineKubernetesWorkloadDefinition: &KubernetesWorkloadDefinitionValues{
-				Name: util.Ptr("app"),
-			},
+			Name:         util.Ptr("app-proposal"),
 			YAMLDocument: util.Ptr("kind: ConfigMap"),
 		},
 	}
@@ -69,8 +64,6 @@ KubernetesWorkloadDiff:
   Name: app-proposal
   KubernetesWorkloadInstance:
     Name: app
-  BaselineKubernetesWorkloadDefinition:
-    Name: app
   YAMLDocument: |
     kind: ConfigMap
 `), &config)
@@ -81,7 +74,28 @@ KubernetesWorkloadDiff:
 	assert.Equal(t, "app-proposal", *config.KubernetesWorkloadDiff.Name)
 	require.NotNil(t, config.KubernetesWorkloadDiff.KubernetesWorkloadInstance)
 	assert.Equal(t, "app", *config.KubernetesWorkloadDiff.KubernetesWorkloadInstance.Name)
-	require.NotNil(t, config.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition)
-	assert.Equal(t, "app", *config.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name)
 	assert.Contains(t, *config.KubernetesWorkloadDiff.YAMLDocument, "kind: ConfigMap")
+}
+
+// TestKubernetesWorkloadDiffConfigRejectsARuntimeOrBaseline covers a config
+// that names a runtime or a baseline definition.
+func TestKubernetesWorkloadDiffConfigRejectsARuntimeOrBaseline(t *testing.T) {
+	fields := []string{
+		"KubernetesRuntimeInstance",
+		"BaselineKubernetesWorkloadDefinition",
+	}
+
+	// strict unmarshal rejects each unknown field
+	for _, field := range fields {
+		var config KubernetesWorkloadDiffConfig
+		err := yaml.UnmarshalStrict([]byte(fmt.Sprintf(`
+KubernetesWorkloadDiff:
+  Name: app-proposal
+  KubernetesWorkloadInstance:
+    Name: app
+  %s:
+    Name: app
+`, field)), &config)
+		require.ErrorContains(t, err, field)
+	}
 }
