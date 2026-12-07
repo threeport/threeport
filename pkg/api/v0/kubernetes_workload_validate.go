@@ -230,21 +230,33 @@ func (w *KubernetesWorkloadDiff) beforeCreate(tx *gorm.DB) error {
 }
 
 // beforeUpdate runs before the KubernetesWorkloadDiff is updated.
+// A changed instance or manifest clears completion.
 func (w *KubernetesWorkloadDiff) beforeUpdate(tx *gorm.DB) error {
 	// read the instance the update leaves in place
 	instanceID := w.KubernetesWorkloadInstanceID
-	if tx != nil && lib.IsPartialUpdate(tx) {
-		stored, err := lib.LoadObjectFromDB(tx)
-		if err != nil {
-			return err
-		}
-		row := stored.(*KubernetesWorkloadDiff)
+	if tx != nil {
 		instanceChanged, err := lib.IsFieldChanged(tx, "KubernetesWorkloadInstanceID")
 		if err != nil {
 			return err
 		}
-		if !instanceChanged {
-			instanceID = row.KubernetesWorkloadInstanceID
+		documentChanged, err := lib.IsFieldChanged(tx, "YAMLDocument")
+		if err != nil {
+			return err
+		}
+		if lib.IsPartialUpdate(tx) && !instanceChanged {
+			stored, err := lib.LoadObjectFromDB(tx)
+			if err != nil {
+				return err
+			}
+			instanceID = stored.(*KubernetesWorkloadDiff).KubernetesWorkloadInstanceID
+		}
+
+		// clear completion when the proposal changes
+		if instanceChanged || documentChanged {
+			tx.Statement.SetColumn("Reconciled", false)
+			if tx.Error != nil {
+				return tx.Error
+			}
 		}
 	}
 
