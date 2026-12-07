@@ -13,7 +13,7 @@ import (
 	kube "github.com/threeport/threeport/pkg/kube/v0"
 )
 
-const kindImage = "docker.io/kindest/node:v1.32.1"
+const kindImage = "docker.io/kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5"
 
 // KubernetesRuntimeInfraKind represents a kind cluster for local a threeport instance.
 type KubernetesRuntimeInfraKind struct {
