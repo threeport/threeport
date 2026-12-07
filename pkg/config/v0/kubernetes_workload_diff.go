@@ -136,7 +136,7 @@ func (w *KubernetesWorkloadDiffConfig) Create(
 
 // Replace writes the user fields of one stored workload diff.
 // The name argument selects the row, and the config supplies the fields.
-// Replace keeps the comparison text the controller wrote.
+// Replace keeps the comparison text and clears completion when the proposal changes.
 func (w *KubernetesWorkloadDiffConfig) Replace(
 	apiClient *http.Client,
 	apiEndpoint string,
@@ -159,11 +159,14 @@ func (w *KubernetesWorkloadDiffConfig) Replace(
 		return nil, err
 	}
 
-	// replace the user fields and keep the stored comparison
+	// keep the stored comparison and clear completion when the proposal changes
 	updated := util.Ptr(*existing)
 	updated.Name = w.KubernetesWorkloadDiff.Name
 	updated.KubernetesWorkloadInstanceID = instanceID
 	updated.YAMLDocument = w.KubernetesWorkloadDiff.YAMLDocument
+	if proposalChanged(existing, instanceID, w.KubernetesWorkloadDiff.YAMLDocument) {
+		updated.Reconciled = util.Ptr(false)
+	}
 	replaced, err := client.ReplaceKubernetesWorkloadDiff(apiClient, apiEndpoint, updated)
 	if err != nil {
 		return nil, fmt.Errorf("failed to replace kubernetes workload diff in threeport API: %w", err)
@@ -232,6 +235,32 @@ func (w *KubernetesWorkloadDiffConfig) Validate() error {
 	}
 
 	return multiError.Error()
+}
+
+// proposalChanged reports whether the replacement names another instance or another manifest.
+func proposalChanged(existing *api.KubernetesWorkloadDiff, instanceID *uint, yamlDocument *string) bool {
+	// a missing row has nothing to keep
+	if existing == nil {
+		return true
+	}
+
+	// the instance selects the live objects
+	if (existing.KubernetesWorkloadInstanceID == nil) != (instanceID == nil) {
+		return true
+	}
+	if existing.KubernetesWorkloadInstanceID != nil && *existing.KubernetesWorkloadInstanceID != *instanceID {
+		return true
+	}
+
+	// the manifest is the proposal
+	if (existing.YAMLDocument == nil) != (yamlDocument == nil) {
+		return true
+	}
+	if existing.YAMLDocument != nil && *existing.YAMLDocument != *yamlDocument {
+		return true
+	}
+
+	return false
 }
 
 // workloadDiffReferences resolves the workload instance a workload diff stores.

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 	yaml "sigs.k8s.io/yaml"
 
+	api "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -84,4 +85,46 @@ KubernetesWorkloadDiff:
 	require.NotNil(t, config.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition)
 	assert.Equal(t, "app", *config.KubernetesWorkloadDiff.BaselineKubernetesWorkloadDefinition.Name)
 	assert.Contains(t, *config.KubernetesWorkloadDiff.YAMLDocument, "kind: ConfigMap")
+}
+
+// TestProposalChanged_AcceptsTheStoredProposal covers a replacement of the same instance and manifest.
+func TestProposalChanged_AcceptsTheStoredProposal(t *testing.T) {
+	// the stored row already holds this proposal
+	instanceID := uint(2)
+	document := "kind: ConfigMap"
+	existing := &api.KubernetesWorkloadDiff{
+		KubernetesWorkloadInstanceID: &instanceID,
+		YAMLDocument:                 &document,
+	}
+
+	// the same instance and manifest are not a new proposal
+	require.False(t, proposalChanged(existing, &instanceID, &document))
+}
+
+// TestProposalChanged_RejectsAnotherManifest covers a replacement whose manifest differs.
+func TestProposalChanged_RejectsAnotherManifest(t *testing.T) {
+	// the stored row holds the first manifest
+	instanceID := uint(2)
+	document := "kind: ConfigMap"
+	existing := &api.KubernetesWorkloadDiff{
+		KubernetesWorkloadInstanceID: &instanceID,
+		YAMLDocument:                 &document,
+	}
+
+	// another manifest is a new proposal
+	require.True(t, proposalChanged(existing, &instanceID, util.Ptr("kind: Secret")))
+}
+
+// TestProposalChanged_RejectsAnotherInstance covers a replacement that names another instance.
+func TestProposalChanged_RejectsAnotherInstance(t *testing.T) {
+	// the stored row belongs to instance 2
+	instanceID := uint(2)
+	document := "kind: ConfigMap"
+	existing := &api.KubernetesWorkloadDiff{
+		KubernetesWorkloadInstanceID: &instanceID,
+		YAMLDocument:                 &document,
+	}
+
+	// another instance is a new proposal
+	require.True(t, proposalChanged(existing, util.Ptr(uint(9)), &document))
 }
