@@ -66,6 +66,9 @@ Reference:
 In order to get a practical grasp on deploying Workloads, see our [Local
 Workload guide](deploy-workload-local.md) to try it out on your workstation.
 
+To compare a proposed manifest with what is already running, see the
+[Workload Diff guide](workload-diff.md).
+
 If you'd like to deploy a sample Workload into AWS using Threeport, see our
 [Remote Workload guide](deploy-workload-aws.md).
 
