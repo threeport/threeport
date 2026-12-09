@@ -517,8 +517,10 @@ func proposedCustomResourceKinds(desired []*unstructured.Unstructured) map[schem
 			if !ok {
 				continue
 			}
+			// keep a version the definition serves
 			name, _, _ := unstructured.NestedString(entry, "name")
-			if name == "" {
+			served, servedFound, err := unstructured.NestedBool(entry, "served")
+			if name == "" || err != nil || !servedFound || !served {
 				continue
 			}
 			versions[name] = struct{}{}

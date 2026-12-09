@@ -447,7 +447,7 @@ func customResourceDefinition(group, kind, version string) *unstructured.Unstruc
 			"group": group,
 			"names": map[string]interface{}{"kind": kind},
 			"versions": []interface{}{
-				map[string]interface{}{"name": version},
+				map[string]interface{}{"name": version, "served": true},
 			},
 		},
 	}}
@@ -546,6 +546,32 @@ func TestCompareLiveObjects_RejectsAnUnservedCustomResourceVersion(t *testing.T)
 	// the definition serves v1 and the object asks for v2
 	definition := customResourceDefinition("example.com", "Widget", "v1")
 	object := customResource("example.com", "v2", "Widget", "app")
+	_, err := compareLiveObjects(
+		[]*unstructured.Unstructured{definition, object},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, nil
+		},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			if object.GetKind() == customResourceDefinitionKind {
+				return object, nil
+			}
+			return nil, noKindMatch(object)
+		},
+	)
+	require.Error(t, err)
+}
+
+// TestCompareLiveObjects_RejectsADisabledCustomResourceVersion covers a version the definition lists and does not serve.
+func TestCompareLiveObjects_RejectsADisabledCustomResourceVersion(t *testing.T) {
+	// v1 is served and v1beta1 is listed with served false
+	definition := customResourceDefinition("example.com", "Widget", "v1")
+	require.NoError(t, unstructured.SetNestedSlice(definition.Object, []interface{}{
+		map[string]interface{}{"name": "v1", "served": true},
+		map[string]interface{}{"name": "v1beta1", "served": false},
+	}, "spec", "versions"))
+	object := customResource("example.com", "v1beta1", "Widget", "app")
+
+	// the disabled version is not a kind this proposal makes available
 	_, err := compareLiveObjects(
 		[]*unstructured.Unstructured{definition, object},
 		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
