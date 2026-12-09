@@ -20,11 +20,11 @@ The command prints nothing.
 
 ## Deployment Manifest
 
-Write a small deployment.  The manifest includes its namespace, and the
-deployment runs one replica.
+Store the deployment in `MANIFEST`.  The manifest includes its namespace,
+and the deployment runs one replica.
 
 ```bash
-cat <<'EOF' > app-manifest.yaml
+MANIFEST=$(cat <<EOF
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -49,17 +49,26 @@ spec:
       - name: app
         image: nginx:1.27
 EOF
+)
+```
+
+The assignment prints nothing.
+
+## Workload Definition
+
+Write `MANIFEST` to the file the definition reads.  `YAMLDocument` on a
+definition config is that path.
+
+```bash
+cat <<EOF > app-manifest.yaml
+$MANIFEST
+EOF
 ```
 
 The command prints nothing.
 
-## Workload Definition
-
-Point a Kubernetes workload definition at that file.  `YAMLDocument` on the
-definition config is the path of the manifest.
-
 ```bash
-cat <<'EOF' > app-workload-definition.yaml
+cat <<EOF > app-workload-definition.yaml
 KubernetesWorkloadDefinition:
   Name: app
   YAMLDocument: app-manifest.yaml
@@ -84,7 +93,7 @@ The workload diff names a workload instance.  Create one from the definition.
 Leave the runtime unset so Threeport uses the runtime on this control plane.
 
 ```bash
-cat <<'EOF' > app-workload-instance.yaml
+cat <<EOF > app-workload-instance.yaml
 KubernetesWorkloadInstance:
   Name: app
   KubernetesWorkloadDefinition:
@@ -135,83 +144,36 @@ reads `Reconciling` until the workload is running, then `Healthy`.
 
 ## Proposed Manifest
 
-Copy the manifest and set `replicas` to 2.  Leave every other line as it is.
+Set `replicas` to 2 in `MANIFEST`.  Leave every other line as it is.
 
 ```bash
-cat <<'EOF' > app-manifest-proposed.yaml
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: app
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: app
-  namespace: app
-spec:
-  replicas: 2
-  selector:
-    matchLabels:
-      app: app
-  template:
-    metadata:
-      labels:
-        app: app
-    spec:
-      containers:
-      - name: app
-        image: nginx:1.27
-EOF
+MANIFEST=${MANIFEST/replicas: 1/replicas: 2}
 ```
 
-The command prints nothing.
+The assignment prints nothing.
+
+Indent that manifest into `YAMLDOCUMENT` for the workload diff field.
+
+```bash
+YAMLDOCUMENT=$(printf '%s\n' "$MANIFEST" | sed 's/^/    /')
+```
+
+The assignment prints nothing.
 
 ## Workload Diff
 
-Store that manifest on a workload diff named `app-proposal`.  The workload
-diff config keeps the manifest text in `YAMLDocument`.  It does not take a
-file path.
+Store `YAMLDOCUMENT` on a workload diff named `app-proposal`.  The field is
+the manifest text.  It is not a file path.
 
 ```bash
-cat <<'EOF' > app-proposal.yaml
+tptctl create kubernetes-workload-diff --stdin <<EOF
 KubernetesWorkloadDiff:
   Name: app-proposal
   KubernetesWorkloadInstance:
     Name: app
   YAMLDocument: |
-    apiVersion: v1
-    kind: Namespace
-    metadata:
-      name: app
-    ---
-    apiVersion: apps/v1
-    kind: Deployment
-    metadata:
-      name: app
-      namespace: app
-    spec:
-      replicas: 2
-      selector:
-        matchLabels:
-          app: app
-      template:
-        metadata:
-          labels:
-            app: app
-        spec:
-          containers:
-          - name: app
-            image: nginx:1.27
+$YAMLDOCUMENT
 EOF
-```
-
-The command prints nothing.
-
-Create the workload diff.
-
-```bash
-tptctl create kubernetes-workload-diff --config app-proposal.yaml
 ```
 
 ```bash
@@ -281,14 +243,13 @@ overwrites `Diff`.
 
 ## Deploying the Proposal
 
-Replace the workload definition to deploy the proposed manifest.  Replace
-sends the whole object, so include every field you want to keep.
+Write `MANIFEST` back to the file the definition reads, then replace the
+definition to deploy it.  Replace sends the whole object, so the config
+keeps every field.
 
 ```bash
-cat <<'EOF' > app-workload-definition-proposed.yaml
-KubernetesWorkloadDefinition:
-  Name: app
-  YAMLDocument: app-manifest-proposed.yaml
+cat <<EOF > app-manifest.yaml
+$MANIFEST
 EOF
 ```
 
@@ -296,7 +257,7 @@ The command prints nothing.
 
 ```bash
 tptctl replace kubernetes-workload-definition \
-  --config app-workload-definition-proposed.yaml \
+  --config app-workload-definition.yaml \
   --name app
 ```
 
