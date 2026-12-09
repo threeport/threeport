@@ -500,6 +500,31 @@ func TestCompareLiveObjects_AcceptsAProposedCustomResource(t *testing.T) {
 	require.Contains(t, text, "Widget/default/app")
 }
 
+// TestCompareLiveObjects_AcceptsAKindTheClusterAlreadyServes covers a custom resource whose definition is already on the cluster.
+// The definition is not in this proposal.
+func TestCompareLiveObjects_AcceptsAKindTheClusterAlreadyServes(t *testing.T) {
+	// the proposal submits a widget and does not include its definition
+	object := customResource("example.com", "v1", "Widget", "app")
+	live := customResource("example.com", "v1", "Widget", "app")
+	require.NoError(t, unstructured.SetNestedField(live.Object, "one", "spec", "color"))
+	previewed := customResource("example.com", "v1", "Widget", "app")
+	require.NoError(t, unstructured.SetNestedField(previewed.Object, "two", "spec", "color"))
+
+	// the cluster already serves the kind, so preview and get both succeed
+	text, err := compareLiveObjects(
+		[]*unstructured.Unstructured{object},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return live, nil
+		},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return previewed, nil
+		},
+	)
+	require.NoError(t, err)
+	require.Contains(t, text, "one")
+	require.Contains(t, text, "two")
+}
+
 // TestCompareLiveObjects_RejectsAnUnknownKind covers a missing kind the proposal does not define.
 func TestCompareLiveObjects_RejectsAnUnknownKind(t *testing.T) {
 	// the object names a kind that is not in the proposal
