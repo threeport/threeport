@@ -9,8 +9,10 @@ import (
 	"gorm.io/datatypes"
 	corev1 "k8s.io/api/core/v1"
 	kubeerr "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
 
 	api "github.com/threeport/threeport/pkg/api/v0"
@@ -23,6 +25,9 @@ const (
 
 	// redactedSecretChanged is the text of a proposed secret value that differs from the live value.
 	redactedSecretChanged = "redacted (changed)"
+
+	// customResourceDefinitionKind is the kind a manifest uses to introduce a custom resource.
+	customResourceDefinitionKind = "CustomResourceDefinition"
 )
 
 // compareWorkloadObjects returns a unified diff of one proposed object against its live object.
@@ -95,6 +100,9 @@ func compareLiveObjects(
 		namespaces[object.GetName()] = struct{}{}
 	}
 
+	// record each custom resource kind this proposal defines
+	kinds := proposedCustomResourceKinds(desired)
+
 	// compare each object to what the cluster has
 	var parts []string
 	for _, object := range desired {
@@ -109,6 +117,11 @@ func compareLiveObjects(
 					err = nil
 				}
 			}
+			// compare a custom resource whose definition this proposal also creates
+			if err != nil && proposedKindMissing(err, object, kinds) {
+				proposed = object
+				err = nil
+			}
 			if err != nil {
 				return "", err
 			}
@@ -117,7 +130,7 @@ func compareLiveObjects(
 			}
 		}
 		live, err := get(object)
-		if kubeerr.IsNotFound(err) {
+		if kubeerr.IsNotFound(err) || proposedKindMissing(err, object, kinds) {
 			live, err = nil, nil
 		}
 		if err != nil {
@@ -479,6 +492,67 @@ func workloadResourceKey(object *unstructured.Unstructured) (string, error) {
 	}
 
 	return key, nil
+}
+
+// proposedCustomResourceKinds returns the versions each custom resource definition in the proposal serves.
+func proposedCustomResourceKinds(desired []*unstructured.Unstructured) map[schema.GroupKind]map[string]struct{} {
+	// collect a definition's group, kind, and versions
+	kinds := map[schema.GroupKind]map[string]struct{}{}
+	for _, object := range desired {
+		if object.GetKind() != customResourceDefinitionKind {
+			continue
+		}
+		group, groupFound, err := unstructured.NestedString(object.Object, "spec", "group")
+		kind, kindFound, kindErr := unstructured.NestedString(object.Object, "spec", "names", "kind")
+		if err != nil || kindErr != nil || !groupFound || !kindFound || group == "" || kind == "" {
+			continue
+		}
+		rawVersions, found, err := unstructured.NestedSlice(object.Object, "spec", "versions")
+		if err != nil || !found {
+			continue
+		}
+		versions := map[string]struct{}{}
+		for _, raw := range rawVersions {
+			entry, ok := raw.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			name, _, _ := unstructured.NestedString(entry, "name")
+			if name == "" {
+				continue
+			}
+			versions[name] = struct{}{}
+		}
+		if len(versions) == 0 {
+			continue
+		}
+		kinds[schema.GroupKind{Group: group, Kind: kind}] = versions
+	}
+
+	return kinds
+}
+
+// proposedKindMissing reports whether the cluster has no match for a kind this proposal defines.
+// The definition has to serve the object's group, kind, and version.
+func proposedKindMissing(
+	err error,
+	object *unstructured.Unstructured,
+	kinds map[schema.GroupKind]map[string]struct{},
+) bool {
+	// a mapped kind is not this case
+	if err == nil || object == nil || !meta.IsNoMatchError(err) {
+		return false
+	}
+
+	// the definition has to serve this group, kind, and version
+	gvk := object.GroupVersionKind()
+	versions, found := kinds[gvk.GroupKind()]
+	if !found {
+		return false
+	}
+	_, found = versions[gvk.Version]
+
+	return found
 }
 
 // proposedNamespaceMissing reports whether the apiserver has no namespace of that name.

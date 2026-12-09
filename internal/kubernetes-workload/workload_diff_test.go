@@ -1,6 +1,7 @@
 package kubernetesworkload
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -429,6 +430,107 @@ func TestCompareLiveObjects_RejectsAMissingNamespace(t *testing.T) {
 		},
 		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "namespaces"}, object.GetNamespace())
+		},
+	)
+	require.Error(t, err)
+}
+
+// customResourceDefinition returns a definition that serves one kind and version.
+func customResourceDefinition(group, kind, version string) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "apiextensions.k8s.io/v1",
+		"kind":       "CustomResourceDefinition",
+		"metadata": map[string]interface{}{
+			"name": strings.ToLower(kind) + "s." + group,
+		},
+		"spec": map[string]interface{}{
+			"group": group,
+			"names": map[string]interface{}{"kind": kind},
+			"versions": []interface{}{
+				map[string]interface{}{"name": version},
+			},
+		},
+	}}
+}
+
+// customResource returns one object of a kind a definition introduces.
+func customResource(group, version, kind, name string) *unstructured.Unstructured {
+	return &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": group + "/" + version,
+		"kind":       kind,
+		"metadata": map[string]interface{}{
+			"name":      name,
+			"namespace": "default",
+		},
+	}}
+}
+
+// noKindMatch wraps the mapper error a cluster returns for a kind it does not have.
+func noKindMatch(object *unstructured.Unstructured) error {
+	gvk := object.GroupVersionKind()
+	return fmt.Errorf("failed to map kubernetes API version and kind: %w", &meta.NoKindMatchError{
+		GroupKind:        gvk.GroupKind(),
+		SearchedVersions: []string{gvk.Version},
+	})
+}
+
+// TestCompareLiveObjects_AcceptsAProposedCustomResource covers a resource whose definition the proposal also creates.
+func TestCompareLiveObjects_AcceptsAProposedCustomResource(t *testing.T) {
+	// the proposal creates the definition and one resource of that kind
+	definition := customResourceDefinition("example.com", "Widget", "v1")
+	object := customResource("example.com", "v1", "Widget", "app")
+
+	// the cluster has neither kind yet
+	text, err := compareLiveObjects(
+		[]*unstructured.Unstructured{definition, object},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			if object.GetKind() == customResourceDefinitionKind {
+				return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "customresourcedefinitions"}, object.GetName())
+			}
+			return nil, noKindMatch(object)
+		},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			if object.GetKind() == customResourceDefinitionKind {
+				return object, nil
+			}
+			return nil, noKindMatch(object)
+		},
+	)
+	require.NoError(t, err)
+	require.Contains(t, text, "Widget/default/app")
+}
+
+// TestCompareLiveObjects_RejectsAnUnknownKind covers a missing kind the proposal does not define.
+func TestCompareLiveObjects_RejectsAnUnknownKind(t *testing.T) {
+	// the object names a kind that is not in the proposal
+	object := customResource("example.com", "v1", "Widget", "app")
+	_, err := compareLiveObjects(
+		[]*unstructured.Unstructured{object},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, nil
+		},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, noKindMatch(object)
+		},
+	)
+	require.Error(t, err)
+}
+
+// TestCompareLiveObjects_RejectsAnUnservedCustomResourceVersion covers a version the definition does not serve.
+func TestCompareLiveObjects_RejectsAnUnservedCustomResourceVersion(t *testing.T) {
+	// the definition serves v1 and the object asks for v2
+	definition := customResourceDefinition("example.com", "Widget", "v1")
+	object := customResource("example.com", "v2", "Widget", "app")
+	_, err := compareLiveObjects(
+		[]*unstructured.Unstructured{definition, object},
+		func(*unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			return nil, nil
+		},
+		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			if object.GetKind() == customResourceDefinitionKind {
+				return object, nil
+			}
+			return nil, noKindMatch(object)
 		},
 	)
 	require.Error(t, err)
