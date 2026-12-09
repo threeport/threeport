@@ -9,15 +9,6 @@ record and does not change the cluster.
 You need a local Threeport control plane.  Follow the
 [Install Threeport Locally guide](../install/install-threeport-local.md).
 
-Create a directory for the configs in this guide.
-
-```bash
-mkdir threeport-test
-cd threeport-test
-```
-
-The command prints nothing.
-
 ## Deployment Manifest
 
 Store the deployment in `MANIFEST`.  The manifest includes its namespace,
@@ -52,12 +43,8 @@ EOF
 )
 ```
 
-The assignment prints nothing.
-
-## Workload Definition
-
-Write `MANIFEST` to the file the definition reads.  `YAMLDocument` on a
-definition config is that path.
+Write `MANIFEST` to the file the definition reads.  A definition config
+takes that path in `YAMLDocument`.
 
 ```bash
 cat <<EOF > app-manifest.yaml
@@ -65,25 +52,16 @@ $MANIFEST
 EOF
 ```
 
-The command prints nothing.
+## Workload Definition
+
+Create the Kubernetes workload definition from that file.
 
 ```bash
-cat <<EOF > app-workload-definition.yaml
+tptctl create kubernetes-workload-definition --stdin <<EOF
 KubernetesWorkloadDefinition:
   Name: app
   YAMLDocument: app-manifest.yaml
 EOF
-```
-
-The command prints nothing.
-
-Create the definition.
-
-```bash
-tptctl create kubernetes-workload-definition --config app-workload-definition.yaml
-```
-
-```bash
 Complete: kubernetes workload definition app created
 ```
 
@@ -93,23 +71,12 @@ The workload diff names a workload instance.  Create one from the definition.
 Leave the runtime unset so Threeport uses the runtime on this control plane.
 
 ```bash
-cat <<EOF > app-workload-instance.yaml
+tptctl create kubernetes-workload-instance --stdin <<EOF
 KubernetesWorkloadInstance:
   Name: app
   KubernetesWorkloadDefinition:
     Name: app
 EOF
-```
-
-The command prints nothing.
-
-Create the instance.
-
-```bash
-tptctl create kubernetes-workload-instance --config app-workload-instance.yaml
-```
-
-```bash
 Complete: kubernetes workload instance app created
 ```
 
@@ -119,9 +86,6 @@ Read the definition.
 
 ```bash
 tptctl get kubernetes-workload-definition --name app
-```
-
-```bash
 NAME    AGE
 app     12s
 ```
@@ -132,9 +96,6 @@ Read the instance.
 
 ```bash
 tptctl get kubernetes-workload-instance --name app
-```
-
-```bash
 NAME    WORKLOAD DEFINITION    KUBERNETES RUNTIME INSTANCE    STATUS     AGE
 app     app                    threeport-dev                  Healthy    42s
 ```
@@ -150,20 +111,16 @@ Set `replicas` to 2 in `MANIFEST`.  Leave every other line as it is.
 MANIFEST=${MANIFEST/replicas: 1/replicas: 2}
 ```
 
-The assignment prints nothing.
-
-Indent that manifest into `YAMLDOCUMENT` for the workload diff field.
+Indent that manifest into `YAMLDOCUMENT` for the workload diff.
 
 ```bash
 YAMLDOCUMENT=$(printf '%s\n' "$MANIFEST" | sed 's/^/    /')
 ```
 
-The assignment prints nothing.
-
 ## Workload Diff
 
 Store `YAMLDOCUMENT` on a workload diff named `app-proposal`.  The field is
-the manifest text.  It is not a file path.
+the manifest text.
 
 ```bash
 tptctl create kubernetes-workload-diff --stdin <<EOF
@@ -174,9 +131,6 @@ KubernetesWorkloadDiff:
   YAMLDocument: |
 $YAMLDOCUMENT
 EOF
-```
-
-```bash
 Complete: kubernetes workload diff app-proposal created
 ```
 
@@ -185,9 +139,6 @@ true.
 
 ```bash
 tptctl get kubernetes-workload-diff --name app-proposal --output yaml
-```
-
-```yaml
 KubernetesWorkloadDiff:
   Name: app-proposal
   KubernetesWorkloadInstance:
@@ -243,9 +194,8 @@ overwrites `Diff`.
 
 ## Deploying the Proposal
 
-Write `MANIFEST` back to the file the definition reads, then replace the
-definition to deploy it.  Replace sends the whole object, so the config
-keeps every field.
+Write the updated `MANIFEST` to the same file, then replace the definition.
+Replace sends the whole object, so the config keeps every field.
 
 ```bash
 cat <<EOF > app-manifest.yaml
@@ -253,15 +203,12 @@ $MANIFEST
 EOF
 ```
 
-The command prints nothing.
-
 ```bash
-tptctl replace kubernetes-workload-definition \
-  --config app-workload-definition.yaml \
-  --name app
-```
-
-```bash
+tptctl replace kubernetes-workload-definition --name app --stdin <<EOF
+KubernetesWorkloadDefinition:
+  Name: app
+  YAMLDocument: app-manifest.yaml
+EOF
 Complete: kubernetes workload definition app updated
 ```
 
@@ -274,9 +221,6 @@ Delete the workload diff.  The deployment in the cluster stays.
 
 ```bash
 tptctl delete kubernetes-workload-diff --name app-proposal
-```
-
-```bash
 Complete: kubernetes workload diff app-proposal deleted
 ```
 
@@ -284,16 +228,10 @@ Delete the instance and the definition when you want the deployment removed.
 
 ```bash
 tptctl delete kubernetes-workload-instance --name app
-```
-
-```bash
 Complete: kubernetes workload instance app deleted
 ```
 
 ```bash
 tptctl delete kubernetes-workload-definition --name app
-```
-
-```bash
 Complete: kubernetes workload definition app deleted
 ```
