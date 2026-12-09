@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 )
 
 // v0KubernetesWorkloadDefinitionCreated performs reconciliation when a v0 kubernetes workload definition
@@ -442,8 +443,7 @@ var lockInstance = func(r *controller.Reconciler, instanceID uint) (func(), bool
 	}, true
 }
 
-// runtimeAccess is what a definition update asks of the runtime an instance
-// runs on.
+// runtimeAccess is what a reconcile asks of the runtime an instance runs on.
 type runtimeAccess struct {
 	// isNamespaced reports whether the cluster serves a resource's kind as
 	// namespaced
@@ -452,6 +452,12 @@ type runtimeAccess struct {
 	// terminating reports whether a resource's object is in the cluster and
 	// being deleted
 	terminating func(jsonDef []byte) (bool, error)
+
+	// get reads one object and does not write it
+	get func(object *unstructured.Unstructured) (*unstructured.Unstructured, error)
+
+	// preview asks the apiserver for the object with its defaults and writes nothing
+	preview func(object *unstructured.Unstructured) (*unstructured.Unstructured, error)
 }
 
 // connectToRuntime returns the runtimeAccess for the runtime an instance runs
@@ -517,7 +523,71 @@ var connectToRuntime = func(
 			}
 			return current.GetDeletionTimestamp() != nil, nil
 		},
+		get: func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			// read the live object
+			gvk := object.GroupVersionKind()
+			return kube.GetResource(
+				gvk.Group,
+				gvk.Version,
+				object.GetKind(),
+				object.GetNamespace(),
+				object.GetName(),
+				dynamicKubeClient,
+				*mapper,
+			)
+		},
+		preview: func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+			// ask the apiserver for the object with its defaults
+			return previewWorkloadObject(object, dynamicKubeClient, *mapper)
+		},
 	}, nil
+}
+
+// previewWorkloadObject returns the object a dry-run create or update would store.
+// The call writes nothing.
+func previewWorkloadObject(
+	object *unstructured.Unstructured,
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+) (*unstructured.Unstructured, error) {
+	// map the kind to a resource
+	gvk := object.GroupVersionKind()
+	mapping, err := mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
+	if err != nil {
+		return nil, fmt.Errorf("failed to map kubernetes API version and kind: %w", err)
+	}
+	resourceClient := kubeClient.Resource(mapping.Resource).Namespace(object.GetNamespace())
+
+	// read the live object so an update can name its resource version
+	live, err := resourceClient.Get(context.Background(), object.GetName(), metav1.GetOptions{})
+	if kubeerr.IsNotFound(err) {
+		preview, err := resourceClient.Create(
+			context.Background(),
+			object.DeepCopy(),
+			metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}},
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to preview %s: %w", workloadObjectLabel(object), err)
+		}
+		return preview, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get %s: %w", workloadObjectLabel(object), err)
+	}
+
+	// replace the live object without writing it
+	proposed := object.DeepCopy()
+	proposed.SetResourceVersion(live.GetResourceVersion())
+	preview, err := resourceClient.Update(
+		context.Background(),
+		proposed,
+		metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to preview %s: %w", workloadObjectLabel(object), err)
+	}
+
+	return preview, nil
 }
 
 // namespaceDescription names a namespace for a message, "" being the one

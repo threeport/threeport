@@ -283,6 +283,15 @@ func GenReconcilers(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							})
 							g.Line()
 
+							// log the name, or the id when the object has none
+							updatedObject := fmt.Sprintf("updated%s", obj.Name)
+							reconciledLogKey := fmt.Sprintf("%sName", strcase.ToDelimited(obj.Name, ' '))
+							reconciledLogValue := Id(updatedObject).Dot("Name")
+							if !reconciledObjectHasName(objGroup.StructTags[obj.Name], objGroup.StructEmbeds[obj.Name]) {
+								reconciledLogKey = fmt.Sprintf("%sId", strcase.ToDelimited(obj.Name, ' '))
+								reconciledLogValue = Id(updatedObject).Dot("GetId").Call()
+							}
+
 							g.Comment("mark reconciled unless it is already true")
 							g.If(Id("notif").Dot("Operation").Op("!=").Qual(
 								"github.com/threeport/threeport/pkg/notifications/v0",
@@ -350,13 +359,7 @@ func GenReconcilers(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 										"%s marked as reconciled in API",
 										strcase.ToDelimited(obj.Name, ' '),
 									)),
-									Line().Lit(fmt.Sprintf(
-										"%sName",
-										strcase.ToDelimited(obj.Name, ' '),
-									)), Id(fmt.Sprintf(
-										"updated%s",
-										obj.Name,
-									)).Dot("Name"),
+									Line().Lit(reconciledLogKey), reconciledLogValue,
 									Line(),
 								),
 							))
@@ -894,4 +897,16 @@ func operationCase(
 			})
 		}
 	})
+}
+
+// reconciledObjectHasName reports whether the reconciled object has a name.
+// A definition or an instance embed promotes one.
+func reconciledObjectHasName(tags map[string]map[string]string, embeds []string) bool {
+	// a declared name field counts
+	if _, ok := tags["Name"]; ok {
+		return true
+	}
+
+	// a definition or an instance promotes a name
+	return slices.Contains(embeds, "Definition") || slices.Contains(embeds, "Instance")
 }

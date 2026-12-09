@@ -1912,6 +1912,62 @@ definitions:
     - Name
     - YAMLDocument
     type: object
+  v0.KubernetesWorkloadDiff:
+    properties:
+      CreationAcknowledged:
+        description: |-
+          Used by controllers to acknowledge deletion and indicate that deletion
+          reconciliation has begun so that subsequent reconciliation attempts can
+          act accordingly.
+        type: string
+      CreationConfirmed:
+        description: Used by controllers to confirm deletion of an object.
+        type: string
+      CreationFailed:
+        description: Gets set to true if creation process fails.
+        type: boolean
+      DeletionAcknowledged:
+        description: |-
+          Used by controllers to acknowledge deletion and indicate that deletion
+          reconciliation has begun so that subsequent reconciliation attempts can
+          act accordingly.
+        type: string
+      DeletionConfirmed:
+        description: Used by controllers to confirm deletion of an object.
+        type: string
+      DeletionScheduled:
+        description: |-
+          Used to inform reconcilers that an object is being deleted so they may
+          complete delete reconciliation before actually deleting the object from the database.
+        type: string
+      Diff:
+        description: The comparison of the proposed objects to the live objects.
+        type: string
+      InterruptReconciliation:
+        description: |-
+          InterruptReconciliation is used by the controller to indicated that future
+          reconcilation should be interrupted.  Useful in cases where there is a
+          situation where future reconciliation could be descructive such as
+          spinning up more infrastructure when there is a unresolved problem.
+        type: boolean
+      KubernetesWorkloadInstanceID:
+        description: The kubernetes workload instance whose runtime and definition
+          are read.
+        type: integer
+      Name:
+        description: An arbitrary name for the workload diff.
+        type: string
+      Reconciled:
+        description: Indicates if object is considered to be reconciled by the object's
+          controller.
+        type: boolean
+      YAMLDocument:
+        description: The proposed workload manifests.
+        type: string
+    required:
+    - KubernetesWorkloadInstanceID
+    - Name
+    type: object
   v0.KubernetesWorkloadInstance:
     properties:
       CreationAcknowledged:
@@ -3704,7 +3760,7 @@ info:
   description: Core API server for the Threeport application orchestration control
     plane.
   title: Threeport RESTful API
-  version: v0.7.0-rc.10
+  version: v0.7.0
 paths:
   /attached-object-references/versions:
     get:
@@ -3978,6 +4034,19 @@ paths:
             $ref: '#/definitions/v0.ApiObjectVersions'
       summary: GetKubernetesWorkloadDefinitionVersions gets the supported versions
         for the kubernetes workload definition API.
+  /kubernetes-workload-diffs/versions:
+    get:
+      description: Get the supported API versions for kubernetes workload diffs.
+      operationId: kubernetesWorkloadDiff-get-versions
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.ApiObjectVersions'
+      summary: GetKubernetesWorkloadDiffVersions gets the supported versions for the
+        kubernetes workload diff API.
   /kubernetes-workload-instances/versions:
     get:
       description: Get the supported API versions for kubernetes workload instances.
@@ -9075,6 +9144,226 @@ paths:
             $ref: '#/definitions/v0.Response'
       summary: updates an existing kubernetes workload definition by replacing the
         entire object.
+  /v0/kubernetes-workload-diffs:
+    get:
+      consumes:
+      - application/json
+      description: Get all kubernetes workload diffs from the Threeport database.
+      operationId: get-v0-kubernetesWorkloadDiffs
+      parameters:
+      - description: filter by exact kubernetes workload diff name (case sensitive)
+        in: query
+        name: name
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: gets all kubernetes workload diffs.
+    post:
+      consumes:
+      - application/json
+      description: Add a new kubernetes workload diff to the Threeport database.
+      operationId: add-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: KubernetesWorkloadDiff object
+        in: body
+        name: kubernetesWorkloadDiff
+        required: true
+        schema:
+          $ref: '#/definitions/v0.KubernetesWorkloadDiff'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: adds a new kubernetes workload diff.
+  /v0/kubernetes-workload-diffs/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete a kubernetes workload diff by ID from the database.
+      operationId: delete-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: deletes a kubernetes workload diff.
+    get:
+      consumes:
+      - application/json
+      description: Get a particular kubernetes workload diff from the database.
+      operationId: get-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: gets a kubernetes workload diff.
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Update a kubernetes workload diff in the database.  Provide one or more fields to update.
+        Note: This API endpint is for updating kubernetes workload diff objects only.
+        Request bodies that include related objects will be accepted, however
+        the related objects will not be changed.  Call the patch or put method for
+        each particular existing object to change them.
+      operationId: update-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: KubernetesWorkloadDiff object
+        in: body
+        name: kubernetesWorkloadDiff
+        required: true
+        schema:
+          $ref: '#/definitions/v0.KubernetesWorkloadDiff'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: updates specific fields for an existing kubernetes workload diff.
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Replace a kubernetes workload diff in the database.  All required fields must be provided.
+        If any optional fields are not provided, they will be null post-update.
+        Note: This API endpint is for updating kubernetes workload diff objects only.
+        Request bodies that include related objects will be accepted, however
+        the related objects will not be changed.  Call the patch or put method for
+        each particular existing object to change them.
+      operationId: replace-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: KubernetesWorkloadDiff object
+        in: body
+        name: kubernetesWorkloadDiff
+        required: true
+        schema:
+          $ref: '#/definitions/v0.KubernetesWorkloadDiff'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: updates an existing kubernetes workload diff by replacing the entire
+        object.
   /v0/kubernetes-workload-instances:
     get:
       consumes:

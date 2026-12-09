@@ -645,6 +645,626 @@ func (h Handler) DeleteKubernetesWorkloadDefinition(c echo.Context) error {
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// KubernetesWorkloadDiff
+///////////////////////////////////////////////////////////////////////////////
+
+// @Summary GetKubernetesWorkloadDiffVersions gets the supported versions for the kubernetes workload diff API.
+// @Description Get the supported API versions for kubernetes workload diffs.
+// @ID kubernetesWorkloadDiff-get-versions
+// @Produce json
+// @Success 200 {object} apiserver_lib.ApiObjectVersions "OK"
+// @Router /kubernetes-workload-diffs/versions [GET]
+func (h Handler) GetKubernetesWorkloadDiffVersions(c echo.Context) error {
+	return c.JSON(http.StatusOK, apiserver_lib.ObjectVersions[string(api_v0.ObjectTypeKubernetesWorkloadDiff)])
+}
+
+// @Summary adds a new kubernetes workload diff.
+// @Description Add a new kubernetes workload diff to the Threeport database.
+// @ID add-v0-kubernetesWorkloadDiff
+// @Accept json
+// @Produce json
+// @Param kubernetesWorkloadDiff body api_v0.KubernetesWorkloadDiff true "KubernetesWorkloadDiff object"
+// @Success 201 {object} v0.Response "Created"
+// @Failure 400 {object} v0.Response "Bad Request"
+// @Failure 409 {object} v0.Response "Conflict"
+// @Failure 500 {object} v0.Response "Internal Server Error"
+// @Router /v0/kubernetes-workload-diffs [POST]
+func (h Handler) AddKubernetesWorkloadDiff(c echo.Context) error {
+	objectType := api_v0.ObjectTypeKubernetesWorkloadDiff
+	fullyQualifiedType := new(api_v0.KubernetesWorkloadDiff).GetFullyQualifiedType()
+	var kubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+
+	// check for empty payload, unsupported fields, GORM Model fields, optional associations, etc.
+	if id, err := apiserver_lib.PayloadCheck(c, false, false, objectType, kubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error performing payload check", zap.Error(err))
+		return apiserver_lib.ResponseStatusErr(id, c, nil, errors.New(err.Error()), fullyQualifiedType)
+	}
+
+	if err := c.Bind(&kubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error binding object", zap.Error(err))
+		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
+	}
+
+	// check for missing required fields
+	if id, err := apiserver_lib.ValidateBoundData(c, kubernetesWorkloadDiff, objectType); err != nil {
+		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
+		return apiserver_lib.ResponseStatusErr(id, c, nil, errors.New(err.Error()), fullyQualifiedType)
+	}
+
+	// persist to DB
+	if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
+		// clear id so a retried create does not reuse a rolled-back key
+		kubernetesWorkloadDiff.ID = nil
+		return db.Create(&kubernetesWorkloadDiff)
+	}); result.Error != nil {
+		h.Logger.Error("handler error: error creating object", zap.Error(result.Error))
+		// check if this is a custom HTTP error with specific status code
+		var httpErr *util_v0.HttpError
+		if errors.As(result.Error, &httpErr) {
+			return apiserver_lib.ResponseStatusErr(
+				httpErr.GetStatusCode(), c, nil, result.Error, fullyQualifiedType,
+			)
+		}
+		return apiserver_lib.RespondWriteError(
+			c,
+			h.Logger,
+			result.Error,
+			new(api_v0.KubernetesWorkloadDiff),
+			fullyQualifiedType,
+		)
+	}
+
+	// the write has committed; bring any process state that mirrors the
+	// database in line before answering, so a caller that gets a 200 can
+	// rely on it. A persist hook cannot do this: it runs inside the
+	// transaction, so it would act on a write that may never commit.
+	if err := apiserver_lib.AfterCommitCreate(h.DB, &kubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error reconciling process state after commit", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	// notify controller if reconciliation is required
+	if !*kubernetesWorkloadDiff.Reconciled {
+		notifPayload, err := kubernetesWorkloadDiff.NotificationPayload(
+			notifications.NotificationOperationCreated,
+			false,
+			time.Now().Unix(),
+		)
+		if err != nil {
+			h.Logger.Error("handler error: error creating NATS notification", zap.Error(err))
+			return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+		}
+		h.JS.Publish(notif.KubernetesWorkloadDiffCreateSubject, *notifPayload)
+	}
+
+	response, err := apiserver_lib.CreateResponse(
+		apiserver_lib.SingleObjectMeta(),
+		kubernetesWorkloadDiff,
+		fullyQualifiedType,
+	)
+	if err != nil {
+		h.Logger.Error("handler error: error creating response", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	return apiserver_lib.ResponseStatus201(c, *response)
+}
+
+// @Summary gets all kubernetes workload diffs.
+// @Description Get all kubernetes workload diffs from the Threeport database.
+// @ID get-v0-kubernetesWorkloadDiffs
+// @Accept json
+// @Produce json
+// @Param name query string false "filter by exact kubernetes workload diff name (case sensitive)"
+// @Success 200 {object} v0.Response "OK"
+// @Failure 400 {object} v0.Response "Bad Request"
+// @Failure 500 {object} v0.Response "Internal Server Error"
+// @Router /v0/kubernetes-workload-diffs [GET]
+func (h Handler) GetKubernetesWorkloadDiffs(c echo.Context) error {
+	fullyQualifiedType := new(api_v0.KubernetesWorkloadDiff).GetFullyQualifiedType()
+
+	// get pagination parameters
+	pageParams, err := c.(*apiserver_lib.CustomContext).GetPaginationParams()
+	if err != nil {
+		return apiserver_lib.ResponseStatus400(c, pageParams, err, fullyQualifiedType)
+	}
+
+	// bind filter
+	var filter api_v0.KubernetesWorkloadDiff
+	if err := c.Bind(&filter); err != nil {
+		h.Logger.Error("handler error: error binding filter", zap.Error(err))
+		return apiserver_lib.ResponseStatus400(c, pageParams, err, fullyQualifiedType)
+	}
+
+	pagination := new(apiserver_lib.Pagination)
+	pagination.Limit = pageParams.Limit
+
+	records := &[]api_v0.KubernetesWorkloadDiff{}
+	var returnedCount int64
+
+	switch {
+	case pageParams.QueryId == "":
+		// no query ID provided, so the client is not requesting a specific page of results
+		// count total number of objects
+		var totalCount int64
+		if result := h.RequestDB(c).Model(&api_v0.KubernetesWorkloadDiff{}).Where(&filter).Count(&totalCount); result.Error != nil {
+			h.Logger.Error("handler error: error counting objects", zap.Error(result.Error))
+			return apiserver_lib.ResponseStatus500(c, pageParams, result.Error, fullyQualifiedType)
+		}
+
+		// see if total count is greater than the limit
+		pagination.HasMore = totalCount > pagination.Limit
+
+		switch pagination.HasMore {
+		case false:
+			// if we don't have to paginate, return all records
+			if result := h.RequestDB(c).Order("ID asc").Where(&filter).Find(records); result.Error != nil {
+				h.Logger.Error("handler error: error finding objects", zap.Error(result.Error))
+				return apiserver_lib.ResponseStatus500(c, pageParams, result.Error, fullyQualifiedType)
+			}
+			returnedCount = int64(len(*records))
+		case true:
+			// dispatch to the configured pagination strategy to fetch the first page
+			queryTable := filter.TableName()
+			queryId, count, err := h.DispatchGetPaginatedRecords(h.RequestDB(c).Model(&api_v0.KubernetesWorkloadDiff{}).Where(&filter), records, queryTable, pageParams)
+			if err != nil {
+				if errors.Is(err, apiserver_lib.ErrInvalidPaginationQueryId) || errors.Is(err, apiserver_lib.ErrPaginationSessionExpired) {
+					return apiserver_lib.ResponseStatus400(c, pageParams, err, fullyQualifiedType)
+				}
+				h.Logger.Error("handler error: error fetching paginated records", zap.Error(err))
+				return apiserver_lib.ResponseStatus500(c, pageParams, err, fullyQualifiedType)
+			}
+			pagination.QueryId = queryId
+			returnedCount = count
+
+			// set the cursor for the next page of results
+			if len(*records) > 0 {
+				pagination.NextCursor = *(*records)[len(*records)-1].ID
+			} else {
+				pagination.NextCursor = 0
+			}
+		}
+	case pageParams.QueryId != "" && pageParams.Cursor == 0:
+		// client provided a query ID but no cursor, so we cannot fetch the next page of results
+		return apiserver_lib.ResponseStatus400(c, pageParams, errors.New("cursor is required when query ID is provided"), fullyQualifiedType)
+	case pageParams.QueryId != "" && pageParams.Cursor != 0:
+		// continuation: dispatch to the configured pagination strategy to fetch the next page
+		queryTable := filter.TableName()
+		queryId, count, err := h.DispatchGetPaginatedRecords(h.RequestDB(c).Model(&api_v0.KubernetesWorkloadDiff{}).Where(&filter), records, queryTable, pageParams)
+		if err != nil {
+			if errors.Is(err, apiserver_lib.ErrInvalidPaginationQueryId) || errors.Is(err, apiserver_lib.ErrPaginationSessionExpired) {
+				return apiserver_lib.ResponseStatus400(c, pageParams, err, fullyQualifiedType)
+			}
+			h.Logger.Error("handler error: error fetching paginated records", zap.Error(err))
+			return apiserver_lib.ResponseStatus500(c, pageParams, err, fullyQualifiedType)
+		}
+		pagination.QueryId = queryId
+		returnedCount = count
+
+		// set the cursor for the next page of results
+		if len(*records) > 0 {
+			pagination.NextCursor = *(*records)[len(*records)-1].ID
+		} else {
+			pagination.NextCursor = 0
+		}
+
+		// see if we fetched the last of the records
+		pagination.HasMore = returnedCount >= pagination.Limit
+	}
+
+	// construct response
+	response, err := apiserver_lib.CreateResponse(
+		&apiserver_lib.Meta{
+			ObjectCount: returnedCount,
+			Pagination:  *pagination,
+		},
+		*records,
+		fullyQualifiedType,
+	)
+	if err != nil {
+		h.Logger.Error("handler error: error creating response", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, pageParams, err, fullyQualifiedType)
+	}
+
+	return apiserver_lib.ResponseStatus200(c, *response)
+}
+
+// @Summary gets a kubernetes workload diff.
+// @Description Get a particular kubernetes workload diff from the database.
+// @ID get-v0-kubernetesWorkloadDiff
+// @Accept json
+// @Produce json
+// @Param id path int true "ID"
+// @Success 200 {object} v0.Response "OK"
+// @Failure 400 {object} v0.Response "Bad Request"
+// @Failure 404 {object} v0.Response "Not Found"
+// @Failure 500 {object} v0.Response "Internal Server Error"
+// @Router /v0/kubernetes-workload-diffs/{id} [GET]
+func (h Handler) GetKubernetesWorkloadDiff(c echo.Context) error {
+	fullyQualifiedType := new(api_v0.KubernetesWorkloadDiff).GetFullyQualifiedType()
+	kubernetesWorkloadDiffID, err := apiserver_lib.ParseObjectID(c)
+	if err != nil {
+		return apiserver_lib.ResponseStatus400(c, nil, err, fullyQualifiedType)
+	}
+	var kubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+	if result := h.RequestDB(c).
+		First(&kubernetesWorkloadDiff, kubernetesWorkloadDiffID); result.Error != nil {
+		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return apiserver_lib.ResponseStatus404(c, nil, result.Error, fullyQualifiedType)
+		}
+		h.Logger.Error("handler error: error finding object", zap.Error(result.Error))
+		return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+	}
+
+	response, err := apiserver_lib.CreateResponse(
+		apiserver_lib.SingleObjectMeta(),
+		kubernetesWorkloadDiff,
+		fullyQualifiedType,
+	)
+	if err != nil {
+		h.Logger.Error("handler error: error creating response", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	return apiserver_lib.ResponseStatus200(c, *response)
+}
+
+// @Summary updates specific fields for an existing kubernetes workload diff.
+// @Description Update a kubernetes workload diff in the database.  Provide one or more fields to update.
+// @Description Note: This API endpint is for updating kubernetes workload diff objects only.
+// @Description Request bodies that include related objects will be accepted, however
+// @Description the related objects will not be changed.  Call the patch or put method for
+// @Description each particular existing object to change them.
+// @ID update-v0-kubernetesWorkloadDiff
+// @Accept json
+// @Produce json
+// @Param id path int true "ID"
+// @Param kubernetesWorkloadDiff body api_v0.KubernetesWorkloadDiff true "KubernetesWorkloadDiff object"
+// @Success 200 {object} v0.Response "OK"
+// @Failure 400 {object} v0.Response "Bad Request"
+// @Failure 404 {object} v0.Response "Not Found"
+// @Failure 409 {object} v0.Response "Conflict"
+// @Failure 500 {object} v0.Response "Internal Server Error"
+// @Router /v0/kubernetes-workload-diffs/{id} [PATCH]
+func (h Handler) UpdateKubernetesWorkloadDiff(c echo.Context) error {
+	objectType := api_v0.ObjectTypeKubernetesWorkloadDiff
+	fullyQualifiedType := new(api_v0.KubernetesWorkloadDiff).GetFullyQualifiedType()
+	kubernetesWorkloadDiffID, err := apiserver_lib.ParseObjectID(c)
+	if err != nil {
+		return apiserver_lib.ResponseStatus400(c, nil, err, fullyQualifiedType)
+	}
+	var existingKubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+	if result := h.RequestDB(c).First(&existingKubernetesWorkloadDiff, kubernetesWorkloadDiffID); result.Error != nil {
+		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return apiserver_lib.ResponseStatus404(c, nil, result.Error, fullyQualifiedType)
+		}
+		h.Logger.Error("handler error: error finding object", zap.Error(result.Error))
+		return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+	}
+
+	// check for empty payload, invalid or unsupported fields, optional associations, etc.
+	if id, err := apiserver_lib.PayloadCheck(c, false, true, objectType, existingKubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error performing payload check", zap.Error(err))
+		return apiserver_lib.ResponseStatusErr(id, c, nil, errors.New(err.Error()), fullyQualifiedType)
+	}
+
+	// bind payload
+	var updatedKubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+	if err := c.Bind(&updatedKubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error binding payload", zap.Error(err))
+		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
+	}
+
+	// snapshot the loaded row before this update.
+	prevKubernetesWorkloadDiff := api_v0_lib.NotifySnapshot(existingKubernetesWorkloadDiff)
+
+	// update object in database
+	if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
+		return db.Model(&existingKubernetesWorkloadDiff).Updates(&updatedKubernetesWorkloadDiff)
+	}); result.Error != nil {
+		h.Logger.Error("handler error: error updating object", zap.Error(result.Error))
+		// check if this is a custom HTTP error with specific status code
+		var httpErr *util_v0.HttpError
+		if errors.As(result.Error, &httpErr) {
+			return apiserver_lib.ResponseStatusErr(
+				httpErr.GetStatusCode(), c, nil, result.Error, fullyQualifiedType,
+			)
+		}
+		return apiserver_lib.RespondWriteError(
+			c,
+			h.Logger,
+			result.Error,
+			new(api_v0.KubernetesWorkloadDiff),
+			fullyQualifiedType,
+		)
+	}
+
+	// notify controller if the update is notifiable
+	notify, changed := api_v0_lib.ObjectUpdateNotifiable(prevKubernetesWorkloadDiff, existingKubernetesWorkloadDiff)
+	// log other fields changed when reconciled becomes true
+	if len(changed) > 0 {
+		h.Logger.Warn("reconciled became true with other fields changed", zap.Strings("fields", changed))
+	}
+	if notify {
+		notifPayload, err := existingKubernetesWorkloadDiff.NotificationPayload(
+			notifications.NotificationOperationUpdated,
+			false,
+			time.Now().Unix(),
+		)
+		if err != nil {
+			h.Logger.Error("handler error: error creating NATS notification", zap.Error(err))
+			return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+		}
+		h.JS.Publish(notif.KubernetesWorkloadDiffUpdateSubject, *notifPayload)
+	}
+
+	response, err := apiserver_lib.CreateResponse(
+		apiserver_lib.SingleObjectMeta(),
+		existingKubernetesWorkloadDiff,
+		fullyQualifiedType,
+	)
+	if err != nil {
+		h.Logger.Error("handler error: error creating response", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	return apiserver_lib.ResponseStatus200(c, *response)
+}
+
+// @Summary updates an existing kubernetes workload diff by replacing the entire object.
+// @Description Replace a kubernetes workload diff in the database.  All required fields must be provided.
+// @Description If any optional fields are not provided, they will be null post-update.
+// @Description Note: This API endpint is for updating kubernetes workload diff objects only.
+// @Description Request bodies that include related objects will be accepted, however
+// @Description the related objects will not be changed.  Call the patch or put method for
+// @Description each particular existing object to change them.
+// @ID replace-v0-kubernetesWorkloadDiff
+// @Accept json
+// @Produce json
+// @Param id path int true "ID"
+// @Param kubernetesWorkloadDiff body api_v0.KubernetesWorkloadDiff true "KubernetesWorkloadDiff object"
+// @Success 200 {object} v0.Response "OK"
+// @Failure 400 {object} v0.Response "Bad Request"
+// @Failure 404 {object} v0.Response "Not Found"
+// @Failure 409 {object} v0.Response "Conflict"
+// @Failure 500 {object} v0.Response "Internal Server Error"
+// @Router /v0/kubernetes-workload-diffs/{id} [PUT]
+func (h Handler) ReplaceKubernetesWorkloadDiff(c echo.Context) error {
+	objectType := api_v0.ObjectTypeKubernetesWorkloadDiff
+	fullyQualifiedType := new(api_v0.KubernetesWorkloadDiff).GetFullyQualifiedType()
+	kubernetesWorkloadDiffID, err := apiserver_lib.ParseObjectID(c)
+	if err != nil {
+		return apiserver_lib.ResponseStatus400(c, nil, err, fullyQualifiedType)
+	}
+	var existingKubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+	if result := h.RequestDB(c).First(&existingKubernetesWorkloadDiff, kubernetesWorkloadDiffID); result.Error != nil {
+		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return apiserver_lib.ResponseStatus404(c, nil, result.Error, fullyQualifiedType)
+		}
+		h.Logger.Error("handler error: error finding object", zap.Error(result.Error))
+		return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+	}
+
+	// check for empty payload, invalid or unsupported fields, optional associations, etc.
+	if id, err := apiserver_lib.PayloadCheck(c, false, true, objectType, existingKubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error performing payload check", zap.Error(err))
+		return apiserver_lib.ResponseStatusErr(id, c, nil, errors.New(err.Error()), fullyQualifiedType)
+	}
+
+	// bind payload
+	var updatedKubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+	if err := c.Bind(&updatedKubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error binding payload", zap.Error(err))
+		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
+	}
+
+	// check for missing required fields
+	if id, err := apiserver_lib.ValidateBoundData(c, updatedKubernetesWorkloadDiff, objectType); err != nil {
+		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
+		return apiserver_lib.ResponseStatusErr(id, c, nil, errors.New(err.Error()), fullyQualifiedType)
+	}
+
+	// snapshot the loaded row before this replace.
+	prevKubernetesWorkloadDiff := api_v0_lib.NotifySnapshot(existingKubernetesWorkloadDiff)
+
+	// persist provided data
+	updatedKubernetesWorkloadDiff.ID = existingKubernetesWorkloadDiff.ID
+	if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
+		return db.Session(&gorm.Session{FullSaveAssociations: false}).Omit("CreatedAt", "DeletedAt").Save(&updatedKubernetesWorkloadDiff)
+	}); result.Error != nil {
+		h.Logger.Error("handler error: error persisting object", zap.Error(result.Error))
+		// check if this is a custom HTTP error with specific status code
+		var httpErr *util_v0.HttpError
+		if errors.As(result.Error, &httpErr) {
+			return apiserver_lib.ResponseStatusErr(
+				httpErr.GetStatusCode(), c, nil, result.Error, fullyQualifiedType,
+			)
+		}
+		return apiserver_lib.RespondWriteError(
+			c,
+			h.Logger,
+			result.Error,
+			new(api_v0.KubernetesWorkloadDiff),
+			fullyQualifiedType,
+		)
+	}
+
+	// reload updated data from DB
+	if result := h.RequestDB(c).First(&existingKubernetesWorkloadDiff, kubernetesWorkloadDiffID); result.Error != nil {
+		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return apiserver_lib.ResponseStatus404(c, nil, result.Error, fullyQualifiedType)
+		}
+		h.Logger.Error("handler error: error finding object", zap.Error(result.Error))
+		return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+	}
+
+	// notify controller if the update is notifiable
+	notify, changed := api_v0_lib.ObjectUpdateNotifiable(prevKubernetesWorkloadDiff, existingKubernetesWorkloadDiff)
+	// log other fields changed when reconciled becomes true
+	if len(changed) > 0 {
+		h.Logger.Warn("reconciled became true with other fields changed", zap.Strings("fields", changed))
+	}
+	if notify {
+		notifPayload, err := existingKubernetesWorkloadDiff.NotificationPayload(
+			notifications.NotificationOperationUpdated,
+			false,
+			time.Now().Unix(),
+		)
+		if err != nil {
+			h.Logger.Error("handler error: error creating NATS notification", zap.Error(err))
+			return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+		}
+		h.JS.Publish(notif.KubernetesWorkloadDiffUpdateSubject, *notifPayload)
+	}
+
+	response, err := apiserver_lib.CreateResponse(
+		apiserver_lib.SingleObjectMeta(),
+		existingKubernetesWorkloadDiff,
+		fullyQualifiedType,
+	)
+	if err != nil {
+		h.Logger.Error("handler error: error creating response", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	return apiserver_lib.ResponseStatus200(c, *response)
+}
+
+// @Summary deletes a kubernetes workload diff.
+// @Description Delete a kubernetes workload diff by ID from the database.
+// @ID delete-v0-kubernetesWorkloadDiff
+// @Accept json
+// @Produce json
+// @Param id path int true "ID"
+// @Success 200 {object} v0.Response "OK"
+// @Failure 400 {object} v0.Response "Bad Request"
+// @Failure 404 {object} v0.Response "Not Found"
+// @Failure 409 {object} v0.Response "Conflict"
+// @Failure 500 {object} v0.Response "Internal Server Error"
+// @Router /v0/kubernetes-workload-diffs/{id} [DELETE]
+func (h Handler) DeleteKubernetesWorkloadDiff(c echo.Context) error {
+	fullyQualifiedType := new(api_v0.KubernetesWorkloadDiff).GetFullyQualifiedType()
+	kubernetesWorkloadDiffID, err := apiserver_lib.ParseObjectID(c)
+	if err != nil {
+		return apiserver_lib.ResponseStatus400(c, nil, err, fullyQualifiedType)
+	}
+	var kubernetesWorkloadDiff api_v0.KubernetesWorkloadDiff
+	if result := h.RequestDB(c).First(&kubernetesWorkloadDiff, kubernetesWorkloadDiffID); result.Error != nil {
+		if errors.Is(result.Error, gorm.ErrRecordNotFound) {
+			return apiserver_lib.ResponseStatus404(c, nil, result.Error, fullyQualifiedType)
+		}
+		h.Logger.Error("handler error: error finding object", zap.Error(result.Error))
+		return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+	}
+
+	// pre-check synchronously so the client sees the 409 - without this, reconciled types only surface the block to the reconciler
+	if checkErr := api_v0.CheckBlockingAttachedObjectReferences(h.RequestDB(c), &kubernetesWorkloadDiff); checkErr != nil {
+		var blockedErr *api_v0.BlockedDeleteError
+		if errors.As(checkErr, &blockedErr) {
+			return RespondBlockedDelete(
+				c,
+				h.RequestDB(c),
+				blockedErr,
+			)
+		}
+		return apiserver_lib.ResponseStatus500(c, nil, checkErr, fullyQualifiedType)
+	}
+	// schedule for deletion if not already scheduled
+	// if scheduled and reconciled, delete object from DB
+	// if scheduled but not reconciled, return 409 (controller is working on it)
+	if kubernetesWorkloadDiff.DeletionScheduled == nil {
+		// refuse a delete the object itself refuses, such as a protected one
+		if refuseErr := api_v0.CheckDeleteRefused(h.RequestDB(c), &kubernetesWorkloadDiff); refuseErr != nil {
+			var refusedErr *api_v0.DeleteRefusedError
+			if errors.As(refuseErr, &refusedErr) {
+				return apiserver_lib.ResponseStatus409(c, nil, refusedErr, fullyQualifiedType)
+			}
+			return apiserver_lib.ResponseStatus500(c, nil, refuseErr, fullyQualifiedType)
+		}
+		// schedule for deletion
+		reconciled := false
+		timestamp := time.Now().UTC()
+		scheduledKubernetesWorkloadDiff := api_v0.KubernetesWorkloadDiff{
+			Reconciliation: api_v0.Reconciliation{
+				DeletionScheduled: &timestamp,
+				Reconciled:        &reconciled,
+			}}
+		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
+			return db.Model(&kubernetesWorkloadDiff).Updates(&scheduledKubernetesWorkloadDiff)
+		}); result.Error != nil {
+			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
+			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+		}
+		// notify controller
+		notifPayload, err := kubernetesWorkloadDiff.NotificationPayload(
+			notifications.NotificationOperationDeleted,
+			false,
+			time.Now().Unix(),
+		)
+		if err != nil {
+			h.Logger.Error("handler error: error creating NATS notification", zap.Error(err))
+			return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+		}
+		h.JS.Publish(notif.KubernetesWorkloadDiffDeleteSubject, *notifPayload)
+	} else {
+		if kubernetesWorkloadDiff.DeletionConfirmed == nil {
+			// if deletion scheduled but not reconciled, return 409 - deletion
+			// already underway
+			return apiserver_lib.ResponseStatus409(c, nil, errors.New(fmt.Sprintf(
+				"object with ID %d %s",
+				*kubernetesWorkloadDiff.ID,
+				api_v0.ErrMsgAlreadyBeingDeleted,
+			)), fullyQualifiedType)
+		} else {
+			// object scheduled for deletion and confirmed - it can be deleted
+			// from DB
+			if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
+				return db.Delete(&kubernetesWorkloadDiff)
+			}); result.Error != nil {
+				h.Logger.Error("handler error: error deleting object", zap.Error(result.Error))
+				// surface BlockedDeleteError from gorm hook - backstop in case an attached object reference was created after the pre-check
+				var blockedErr *api_v0.BlockedDeleteError
+				if errors.As(result.Error, &blockedErr) {
+					return RespondBlockedDelete(
+						c,
+						h.RequestDB(c),
+						blockedErr,
+					)
+				}
+				// check if this is a custom HTTP error with specific status code
+				var httpErr *util_v0.HttpError
+				if errors.As(result.Error, &httpErr) {
+					return apiserver_lib.ResponseStatusErr(
+						httpErr.GetStatusCode(), c, nil, result.Error, fullyQualifiedType,
+					)
+				}
+				return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
+			}
+		}
+	}
+
+	// the delete has committed; drop any process state that mirrored the
+	// row before answering. A persist hook cannot do this: a rollback
+	// would have dropped state for a row that survived.
+	if err := apiserver_lib.AfterCommitDelete(h.DB, &kubernetesWorkloadDiff); err != nil {
+		h.Logger.Error("handler error: error reconciling process state after commit", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	response, err := apiserver_lib.CreateResponse(
+		apiserver_lib.SingleObjectMeta(),
+		kubernetesWorkloadDiff,
+		fullyQualifiedType,
+	)
+	if err != nil {
+		h.Logger.Error("handler error: error creating response", zap.Error(err))
+		return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+	}
+
+	return apiserver_lib.ResponseStatus200(c, *response)
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // KubernetesWorkloadInstance
 ///////////////////////////////////////////////////////////////////////////////
 

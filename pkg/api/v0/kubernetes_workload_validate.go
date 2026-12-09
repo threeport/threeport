@@ -222,3 +222,74 @@ func (w *KubernetesWorkloadResourceInstance) afterUpdate(tx *gorm.DB) error {
 func (w *KubernetesWorkloadResourceInstance) afterDelete(tx *gorm.DB) error {
 	return nil
 }
+
+// beforeCreate runs before the KubernetesWorkloadDiff is created.
+func (w *KubernetesWorkloadDiff) beforeCreate(tx *gorm.DB) error {
+	// reject a diff that names no instance
+	return workloadDiffSubject(w.KubernetesWorkloadInstanceID)
+}
+
+// beforeUpdate runs before the KubernetesWorkloadDiff is updated.
+// A changed instance or manifest clears completion.
+func (w *KubernetesWorkloadDiff) beforeUpdate(tx *gorm.DB) error {
+	// read the instance the update leaves in place
+	instanceID := w.KubernetesWorkloadInstanceID
+	if tx != nil {
+		instanceChanged, err := lib.IsFieldChanged(tx, "KubernetesWorkloadInstanceID")
+		if err != nil {
+			return err
+		}
+		documentChanged, err := lib.IsFieldChanged(tx, "YAMLDocument")
+		if err != nil {
+			return err
+		}
+		if lib.IsPartialUpdate(tx) && !instanceChanged {
+			stored, err := lib.LoadObjectFromDB(tx)
+			if err != nil {
+				return err
+			}
+			instanceID = stored.(*KubernetesWorkloadDiff).KubernetesWorkloadInstanceID
+		}
+
+		// clear completion when the proposal changes
+		if instanceChanged || documentChanged {
+			tx.Statement.SetColumn("Reconciled", false)
+			if tx.Error != nil {
+				return tx.Error
+			}
+		}
+	}
+
+	// reject a diff that names no instance
+	return workloadDiffSubject(instanceID)
+}
+
+// workloadDiffSubject returns an error when a diff names no instance.
+func workloadDiffSubject(instanceID *uint) error {
+	// the instance selects the workload the baseline covers
+	if instanceID == nil {
+		return util.NewBadRequestError("KubernetesWorkloadInstanceID must be set")
+	}
+
+	return nil
+}
+
+// beforeDelete runs before the KubernetesWorkloadDiff is deleted.
+func (w *KubernetesWorkloadDiff) beforeDelete(tx *gorm.DB) error {
+	return nil
+}
+
+// afterCreate runs after the KubernetesWorkloadDiff is created.
+func (w *KubernetesWorkloadDiff) afterCreate(tx *gorm.DB) error {
+	return nil
+}
+
+// afterUpdate runs after the KubernetesWorkloadDiff is updated.
+func (w *KubernetesWorkloadDiff) afterUpdate(tx *gorm.DB) error {
+	return nil
+}
+
+// afterDelete runs after the KubernetesWorkloadDiff is deleted.
+func (w *KubernetesWorkloadDiff) afterDelete(tx *gorm.DB) error {
+	return nil
+}

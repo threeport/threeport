@@ -39,6 +39,7 @@ nav:
       - 'Local Workload': 'workloads/deploy-workload-local.md'
       - 'Remote Workload': 'workloads/deploy-workload-aws.md'
       - 'Namespace Management': 'workloads/namespaces.md'
+      - 'Workload Diff': 'workloads/workload-diff.md'
     - Helm Workloads:
       - 'Introduction': 'helm-workloads/helm-intro.md'
       - 'Local Helm Workload': 'helm-workloads/deploy-helm-local.md'

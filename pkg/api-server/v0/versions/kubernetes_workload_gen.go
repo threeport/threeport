@@ -42,6 +42,38 @@ func AddKubernetesWorkloadDefinitionVersions() {
 	apiserver_lib.AddObjectVersion(versionObj)
 }
 
+// AddKubernetesWorkloadDiffVersions adds field validation info and adds it
+// to the REST API versions.
+func AddKubernetesWorkloadDiffVersions() {
+	apiserver_v0.KubernetesWorkloadDiffTaggedFields[string(api_lib.ValidateTag)] = &apiserver_lib.FieldsByTag{
+		Optional:             []string{},
+		OptionalAssociations: []string{},
+		Required:             []string{},
+		TagName:              string(api_lib.ValidateTag),
+	}
+
+	// parse struct and populate the FieldsByTag object
+	apiserver_lib.ParseStruct(
+		string(api_lib.ValidateTag),
+		reflect.ValueOf(new(api_v0.KubernetesWorkloadDiff)),
+		"",
+		apiserver_lib.Translate,
+		apiserver_v0.KubernetesWorkloadDiffTaggedFields,
+	)
+
+	// create a version object which contains the object name and versions
+	versionObj := apiserver_lib.VersionObject{
+		Object:  string(api_v0.ObjectTypeKubernetesWorkloadDiff),
+		Version: "v0",
+	}
+
+	// add the object tagged fields to the global tagged fields map
+	apiserver_lib.ObjectTaggedFields[versionObj] = apiserver_v0.KubernetesWorkloadDiffTaggedFields[string(api_lib.ValidateTag)]
+
+	// add the object tagged fields to the rest API version
+	apiserver_lib.AddObjectVersion(versionObj)
+}
+
 // AddKubernetesWorkloadInstanceVersions adds field validation info and adds it
 // to the REST API versions.
 func AddKubernetesWorkloadInstanceVersions() {
