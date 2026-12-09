@@ -15,7 +15,7 @@ Store the deployment in `MANIFEST`.  The manifest includes its namespace,
 and the deployment runs one replica.
 
 ```bash
-MANIFEST=$(cat <<EOF
+~$ MANIFEST=$(cat <<EOF
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -47,7 +47,7 @@ Write `MANIFEST` to the file the definition reads.  A definition config
 takes that path in `YAMLDocument`.
 
 ```bash
-cat <<EOF > app-manifest.yaml
+~$ cat <<EOF > app-manifest.yaml
 $MANIFEST
 EOF
 ```
@@ -57,7 +57,7 @@ EOF
 Create the Kubernetes workload definition from that file.
 
 ```bash
-tptctl create kubernetes-workload-definition --stdin <<EOF
+~$ tptctl create kubernetes-workload-definition --stdin <<EOF
 KubernetesWorkloadDefinition:
   Name: app
   YAMLDocument: app-manifest.yaml
@@ -71,7 +71,7 @@ The workload diff names a workload instance.  Create one from the definition.
 Leave the runtime unset so Threeport uses the runtime on this control plane.
 
 ```bash
-tptctl create kubernetes-workload-instance --stdin <<EOF
+~$ tptctl create kubernetes-workload-instance --stdin <<EOF
 KubernetesWorkloadInstance:
   Name: app
   KubernetesWorkloadDefinition:
@@ -85,7 +85,7 @@ Complete: kubernetes workload instance app created
 Read the definition.
 
 ```bash
-tptctl get kubernetes-workload-definition --name app
+~$ tptctl get kubernetes-workload-definition --name app
 NAME    AGE
 app     12s
 ```
@@ -95,7 +95,7 @@ app     12s
 Read the instance.
 
 ```bash
-tptctl get kubernetes-workload-instance --name app
+~$ tptctl get kubernetes-workload-instance --name app
 NAME    WORKLOAD DEFINITION    KUBERNETES RUNTIME INSTANCE    STATUS     AGE
 app     app                    threeport-dev                  Healthy    42s
 ```
@@ -108,13 +108,13 @@ reads `Reconciling` until the workload is running, then `Healthy`.
 Set `replicas` to 2 in `MANIFEST`.  Leave every other line as it is.
 
 ```bash
-MANIFEST=${MANIFEST/replicas: 1/replicas: 2}
+~$ MANIFEST=${MANIFEST/replicas: 1/replicas: 2}
 ```
 
 Indent that manifest into `YAMLDOCUMENT` for the workload diff.
 
 ```bash
-YAMLDOCUMENT=$(printf '%s\n' "$MANIFEST" | sed 's/^/    /')
+~$ YAMLDOCUMENT=$(printf '%s\n' "$MANIFEST" | sed 's/^/    /')
 ```
 
 ## Workload Diff
@@ -123,7 +123,7 @@ Store `YAMLDOCUMENT` on a workload diff named `app-proposal`.  The field is
 the manifest text.
 
 ```bash
-tptctl create kubernetes-workload-diff --stdin <<EOF
+~$ tptctl create kubernetes-workload-diff --stdin <<EOF
 KubernetesWorkloadDiff:
   Name: app-proposal
   KubernetesWorkloadInstance:
@@ -138,7 +138,7 @@ The controller then writes `Diff`.  Read the record after `Reconciled` is
 true.
 
 ```bash
-tptctl get kubernetes-workload-diff --name app-proposal --output yaml
+~$ tptctl get kubernetes-workload-diff --name app-proposal --output yaml
 KubernetesWorkloadDiff:
   Name: app-proposal
   KubernetesWorkloadInstance:
@@ -198,13 +198,13 @@ Write the updated `MANIFEST` to the same file, then replace the definition.
 Replace sends the whole object, so the config keeps every field.
 
 ```bash
-cat <<EOF > app-manifest.yaml
+~$ cat <<EOF > app-manifest.yaml
 $MANIFEST
 EOF
 ```
 
 ```bash
-tptctl replace kubernetes-workload-definition --name app --stdin <<EOF
+~$ tptctl replace kubernetes-workload-definition --name app --stdin <<EOF
 KubernetesWorkloadDefinition:
   Name: app
   YAMLDocument: app-manifest.yaml
@@ -220,18 +220,18 @@ workload diff record stays as it was.
 Delete the workload diff.  The deployment in the cluster stays.
 
 ```bash
-tptctl delete kubernetes-workload-diff --name app-proposal
+~$ tptctl delete kubernetes-workload-diff --name app-proposal
 Complete: kubernetes workload diff app-proposal deleted
 ```
 
 Delete the instance and the definition when you want the deployment removed.
 
 ```bash
-tptctl delete kubernetes-workload-instance --name app
+~$ tptctl delete kubernetes-workload-instance --name app
 Complete: kubernetes workload instance app deleted
 ```
 
 ```bash
-tptctl delete kubernetes-workload-definition --name app
+~$ tptctl delete kubernetes-workload-definition --name app
 Complete: kubernetes workload definition app deleted
 ```
