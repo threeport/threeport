@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	gcpstorage "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/storage"
+	gcpstorage "github.com/pulumi/pulumi-gcp/sdk/v10/go/gcp/storage"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"google.golang.org/api/storage/v1"
 )

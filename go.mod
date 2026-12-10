@@ -45,9 +45,9 @@ require (
 	github.com/onsi/gomega v1.42.0
 	github.com/oracle/oci-go-sdk/v65 v65.132.0
 	github.com/pressly/goose/v3 v3.30.2
-	github.com/pulumi/pulumi-aws/sdk/v6 v6.83.4
-	github.com/pulumi/pulumi-gcp/sdk/v8 v8.41.1
-	github.com/pulumi/pulumi-oci/sdk/v3 v3.16.0
+	github.com/pulumi/pulumi-aws/sdk/v7 v7.56.0
+	github.com/pulumi/pulumi-gcp/sdk/v10 v10.6.0
+	github.com/pulumi/pulumi-oci/sdk/v5 v5.10.0
 	github.com/pulumi/pulumi/sdk/v3 v3.279.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
