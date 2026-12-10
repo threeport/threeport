@@ -118,7 +118,7 @@ FROM mirror.gcr.io/library/alpine:3 AS pulumi-bin
 
 # pinned pulumi version; bumped by editing this default rather than
 # threading another --build-arg through every caller.
-ARG PULUMI_VERSION=3.185.0
+ARG PULUMI_VERSION=3.279.0
 
 # pulumi's installer detects the platform and lays everything down
 # under /root/.pulumi/bin/. The release-pulumi stage below copies that
