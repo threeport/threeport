@@ -115,8 +115,27 @@ func (d *DomainNameConfig) Delete(
 	apiEndpoint string,
 ) (*[]DomainNameConfig, error) {
 	// resolve the workload instance when deleting by name
-	if err := d.resolveWorkloadInstanceForDelete(apiClient, apiEndpoint); err != nil {
+	definitionOnly, err := d.resolveWorkloadInstanceForDelete(apiClient, apiEndpoint)
+	if err != nil {
 		return nil, err
+	}
+
+	// a definition with no instances: delete only the definition, so no
+	// instance is looked up by a name that may belong to another definition
+	if definitionOnly {
+		domainNameDefinitionConfig := DomainNameDefinitionConfig{
+			DomainNameDefinition: DomainNameDefinitionValues{
+				Name: d.DomainName.Name,
+			},
+		}
+		if _, err := domainNameDefinitionConfig.Delete(apiClient, apiEndpoint); err != nil {
+			return nil, fmt.Errorf(
+				"failed to delete domain name definition with name %s: %w",
+				*d.DomainName.Name,
+				err,
+			)
+		}
+		return nil, nil
 	}
 
 	// get operations
@@ -140,15 +159,16 @@ func (d *DomainNameConfig) Delete(
 // resolveWorkloadInstanceForDelete sets the kubernetes workload instance on a
 // domain name given only by name, so the domain name instance name, which is
 // derived from the workload instance and definition names, can be found. The
-// workload instance is taken from the definition's only instance. If the
-// definition is not found, nothing is set and the delete operations report it.
-// If the definition has no instances, only the definition is deleted.
+// workload instance is taken from the definition's only instance. It returns
+// true when the definition has no instances, so only the definition is
+// deleted. If the definition is not found, nothing is set and the delete
+// operations report it.
 func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
 	apiClient *http.Client,
 	apiEndpoint string,
-) error {
+) (bool, error) {
 	if d.DomainName.Name == nil || d.DomainName.KubernetesWorkloadInstance != nil {
-		return nil
+		return false, nil
 	}
 
 	domainNameDefinition, err := client_v0.GetDomainNameDefinitionByName(
@@ -157,7 +177,7 @@ func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
 		*d.DomainName.Name,
 	)
 	if err != nil || domainNameDefinition.ID == nil {
-		return nil
+		return false, nil
 	}
 
 	domainNameInstances, err := client_v0.GetDomainNameInstancesByQueryString(
@@ -166,7 +186,7 @@ func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
 		fmt.Sprintf("domainnamedefinitionid=%d", *domainNameDefinition.ID),
 	)
 	if err != nil {
-		return fmt.Errorf(
+		return false, fmt.Errorf(
 			"failed to get domain name instances for domain name definition with name %s: %w",
 			*d.DomainName.Name,
 			err,
@@ -175,10 +195,10 @@ func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
 
 	switch len(*domainNameInstances) {
 	case 0:
-		return nil
+		return true, nil
 	case 1:
 	default:
-		return fmt.Errorf(
+		return false, fmt.Errorf(
 			"domain name %s has %d instances - delete them with 'tptctl delete domain-name-instance' first",
 			*d.DomainName.Name,
 			len(*domainNameInstances),
@@ -187,7 +207,7 @@ func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
 
 	domainNameInstance := (*domainNameInstances)[0]
 	if domainNameInstance.KubernetesWorkloadInstanceID == nil {
-		return fmt.Errorf(
+		return false, fmt.Errorf(
 			"domain name instance for domain name %s has no kubernetes workload instance",
 			*d.DomainName.Name,
 		)
@@ -198,18 +218,29 @@ func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
 		*domainNameInstance.KubernetesWorkloadInstanceID,
 	)
 	if err != nil {
-		return fmt.Errorf(
+		return false, fmt.Errorf(
 			"failed to get kubernetes workload instance for domain name %s: %w",
 			*d.DomainName.Name,
 			err,
 		)
 	}
 
-	d.DomainName.KubernetesWorkloadInstance = &KubernetesWorkloadInstanceValues{
-		Name: workloadInstance.Name,
+	// the delete finds the instance by its derived name: refuse if that is not
+	// the name of the instance found here
+	instanceValues := DomainNameInstanceValues{
+		KubernetesWorkloadInstance: &KubernetesWorkloadInstanceValues{Name: workloadInstance.Name},
+		DomainNameDefinition:       &DomainNameDefinitionValues{Name: d.DomainName.Name},
+	}
+	if domainNameInstance.Name == nil || instanceValues.getDomainNameInstanceName() != *domainNameInstance.Name {
+		return false, fmt.Errorf(
+			"domain name instance of domain name %s is not named after its workload instance - delete it with 'tptctl delete domain-name-instance' first",
+			*d.DomainName.Name,
+		)
 	}
 
-	return nil
+	d.DomainName.KubernetesWorkloadInstance = instanceValues.KubernetesWorkloadInstance
+
+	return false, nil
 }
 
 // GetOperations returns a slice of operations used to get, create, replace or delete

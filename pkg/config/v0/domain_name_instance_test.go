@@ -47,6 +47,8 @@ func domainNameDeleteServer(t *testing.T, definitions, instances string) (string
 			_, _ = w.Write([]byte(`{"Data":` + definitions + `}`))
 		case "/v0/domain-name-instances":
 			_, _ = w.Write([]byte(`{"Data":` + instances + `}`))
+		case "/v0/domain-name-definitions/7":
+			_, _ = w.Write([]byte(`{"Data":[{"ID":7,"Name":"web-domain"}]}`))
 		case "/v0/kubernetes-workload-instances/3":
 			_, _ = w.Write([]byte(`{"Data":[{"ID":3,"Name":"web"}]}`))
 		default:
@@ -65,7 +67,9 @@ func TestDomainNameConfig_ResolveWorkloadInstanceForDelete(t *testing.T) {
 			`[{"ID":9,"Name":"web-web-domain","DomainNameDefinitionID":7,"KubernetesWorkloadInstanceID":3}]`)
 		config := DomainNameConfig{DomainName: DomainNameValues{Name: util.Ptr("web-domain")}}
 
-		require.NoError(t, config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr))
+		definitionOnly, err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
+		require.NoError(t, err)
+		assert.False(t, definitionOnly)
 		require.NotNil(t, config.DomainName.KubernetesWorkloadInstance)
 		assert.Equal(t, "web", *config.DomainName.KubernetesWorkloadInstance.Name)
 		assert.Equal(t, []string{
@@ -83,11 +87,24 @@ func TestDomainNameConfig_ResolveWorkloadInstanceForDelete(t *testing.T) {
 		assert.Equal(t, "web-web-domain", instance.getDomainNameInstanceName())
 	})
 
-	t.Run("no instances leaves the config unchanged", func(t *testing.T) {
+	t.Run("no instances asks for a definition-only delete", func(t *testing.T) {
 		addr, _ := domainNameDeleteServer(t, definition, `[]`)
 		config := DomainNameConfig{DomainName: DomainNameValues{Name: util.Ptr("web-domain")}}
 
-		require.NoError(t, config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr))
+		definitionOnly, err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
+		require.NoError(t, err)
+		assert.True(t, definitionOnly)
+		assert.Nil(t, config.DomainName.KubernetesWorkloadInstance)
+	})
+
+	t.Run("an instance not named after its workload instance is an error", func(t *testing.T) {
+		addr, _ := domainNameDeleteServer(t, definition,
+			`[{"ID":9,"Name":"renamed","DomainNameDefinitionID":7,"KubernetesWorkloadInstanceID":3}]`)
+		config := DomainNameConfig{DomainName: DomainNameValues{Name: util.Ptr("web-domain")}}
+
+		_, err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "not named after its workload instance")
 		assert.Nil(t, config.DomainName.KubernetesWorkloadInstance)
 	})
 
@@ -96,7 +113,7 @@ func TestDomainNameConfig_ResolveWorkloadInstanceForDelete(t *testing.T) {
 			`[{"ID":9,"KubernetesWorkloadInstanceID":3},{"ID":10,"KubernetesWorkloadInstanceID":4}]`)
 		config := DomainNameConfig{DomainName: DomainNameValues{Name: util.Ptr("web-domain")}}
 
-		err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
+		_, err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "has 2 instances")
 		assert.Contains(t, err.Error(), "tptctl delete domain-name-instance")
@@ -107,7 +124,9 @@ func TestDomainNameConfig_ResolveWorkloadInstanceForDelete(t *testing.T) {
 		addr, calls := domainNameDeleteServer(t, `[]`, `[]`)
 		config := DomainNameConfig{DomainName: DomainNameValues{Name: util.Ptr("web-domain")}}
 
-		require.NoError(t, config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr))
+		definitionOnly, err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
+		require.NoError(t, err)
+		assert.False(t, definitionOnly)
 		assert.Nil(t, config.DomainName.KubernetesWorkloadInstance)
 		assert.Equal(t, []string{"GET /v0/domain-name-definitions?name=web-domain"}, *calls)
 	})
@@ -120,8 +139,27 @@ func TestDomainNameConfig_ResolveWorkloadInstanceForDelete(t *testing.T) {
 			KubernetesWorkloadInstance: workload,
 		}}
 
-		require.NoError(t, config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr))
+		definitionOnly, err := config.resolveWorkloadInstanceForDelete(http.DefaultClient, addr)
+		require.NoError(t, err)
+		assert.False(t, definitionOnly)
 		assert.Same(t, workload, config.DomainName.KubernetesWorkloadInstance)
 		assert.Empty(t, *calls)
 	})
+}
+
+// A definition with no instances is deleted alone: no instance is looked up by
+// the definition's name, which may be the name of another definition's
+// instance.
+func TestDomainNameConfig_DeleteByNameWithoutInstances(t *testing.T) {
+	addr, calls := domainNameDeleteServer(t, `[{"ID":7,"Name":"web-domain"}]`, `[]`)
+	config := DomainNameConfig{DomainName: DomainNameValues{Name: util.Ptr("web-domain")}}
+
+	_, err := config.Delete(http.DefaultClient, addr)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"GET /v0/domain-name-definitions?name=web-domain",
+		"GET /v0/domain-name-instances?domainnamedefinitionid=7",
+		"GET /v0/domain-name-definitions?name=web-domain",
+		"DELETE /v0/domain-name-definitions/7",
+	}, *calls)
 }
