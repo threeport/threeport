@@ -18,6 +18,10 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
+// The EKS runtimes these tests create are created reconciled, as for a
+// cluster that already exists, so the API does not refuse them for having no
+// AWS provider account.
+
 // migrateRuntimeTables migrates the runtime tables, and the control plane
 // tables whose children's pools a runtime's range is checked against, once: a
 // second AutoMigrate of a table with a unique column fails on CockroachDB,
@@ -59,6 +63,7 @@ func TestNetworkRangesOnCockroach(t *testing.T) {
 			Location:                      util.Ptr("Local"),
 			KubernetesRuntimeDefinitionID: definition.ID,
 			NetworkCidr:                   util.Ptr(networkCidr),
+			Reconciliation:                api_v0.Reconciliation{Reconciled: util.Ptr(true)},
 		}
 		return instance, db.Create(instance).Error
 	}
@@ -95,6 +100,7 @@ func TestTwoAllocationsToOneRuntimeOnCockroach(t *testing.T) {
 		Instance:                      api_v0.Instance{Name: util.Ptr("network-cidr-race")},
 		Location:                      util.Ptr("Local"),
 		KubernetesRuntimeDefinitionID: definition.ID,
+		Reconciliation:                api_v0.Reconciliation{Reconciled: util.Ptr(true)},
 	}
 	require.NoError(t, testDb.Create(runtime).Error)
 	load := func() *api_v0.KubernetesRuntimeInstance {
@@ -152,6 +158,7 @@ func TestChildPoolsOnCockroach(t *testing.T) {
 			Location:                      util.Ptr("Local"),
 			KubernetesRuntimeDefinitionID: runtimeDefinition.ID,
 			NetworkCidr:                   networkCidr,
+			Reconciliation:                api_v0.Reconciliation{Reconciled: util.Ptr(true)},
 		}).Error
 	}
 	require.NoError(t, runtime("child-pool-host", nil))
@@ -209,6 +216,7 @@ func TestADeletedChildsPoolStaysReservedOnCockroach(t *testing.T) {
 		Instance:                      api_v0.Instance{Name: util.Ptr("reserved-pool-host")},
 		Location:                      util.Ptr("Local"),
 		KubernetesRuntimeDefinitionID: runtimeDefinition.ID,
+		Reconciliation:                api_v0.Reconciliation{Reconciled: util.Ptr(true)},
 	}
 	require.NoError(t, db.Create(host).Error)
 	controlPlaneDefinition := &api_v0.ControlPlaneDefinition{Definition: api_v0.Definition{Name: util.Ptr("reserved-pool-control-plane-definition")}}
@@ -240,6 +248,7 @@ func TestADeletedChildsPoolStaysReservedOnCockroach(t *testing.T) {
 		Location:                      util.Ptr("Local"),
 		KubernetesRuntimeDefinitionID: runtimeDefinition.ID,
 		NetworkCidr:                   util.Ptr("10.33.0.0/16"),
+		Reconciliation:                api_v0.Reconciliation{Reconciled: util.Ptr(true)},
 	}).Error
 	assert.ErrorContains(t, err, "reserved for the clusters of a deleted child control plane")
 
