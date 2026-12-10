@@ -74,7 +74,7 @@ const (
 	ThreeportAgentDeployName = "threeport-agent"
 
 	// Cockroach db image tag
-	DatabaseImageTag = "v24.3.3"
+	DatabaseImageTag = "v25.2.31"
 
 	// The default Kubernetes namespace in which the threeport control plane is
 	// installed
