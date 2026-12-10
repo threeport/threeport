@@ -13,7 +13,16 @@ import (
 )
 
 // beforeCreate validates the GcpProvider before create.
+//
+// Why: GetGcpProviderByDefaultProvider reads the first listed default, so
+// a second default would make that choice arbitrary. Returns 400 when
+// another GCP provider is already the default.
 func (g *GcpProvider) beforeCreate(tx *gorm.DB) error {
+	if g.DefaultProvider != nil && *g.DefaultProvider {
+		if err := rejectSecondDefaultProvider(tx, &GcpProvider{}, g.ID, "GCP"); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -33,7 +42,20 @@ func (g *GcpProvider) beforeCreate(tx *gorm.DB) error {
 // Import:
 //
 //	lib "github.com/threeport/threeport/pkg/api/lib/v0"
+//
+// Why: an update that makes this provider the default while another GCP
+// provider already is one returns 400, as on create.
 func (g *GcpProvider) beforeUpdate(tx *gorm.DB) error {
+	settingDefault, err := isSettingDefaultProvider(tx)
+	if err != nil {
+		return err
+	}
+	if settingDefault {
+		if err := rejectSecondDefaultProvider(tx, &GcpProvider{}, g.ID, "GCP"); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
