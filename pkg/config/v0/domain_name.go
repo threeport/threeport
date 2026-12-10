@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	client_v0 "github.com/threeport/threeport/pkg/client/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -113,6 +114,11 @@ func (d *DomainNameConfig) Delete(
 	apiClient *http.Client,
 	apiEndpoint string,
 ) (*[]DomainNameConfig, error) {
+	// resolve the workload instance when deleting by name
+	if err := d.resolveWorkloadInstanceForDelete(apiClient, apiEndpoint); err != nil {
+		return nil, err
+	}
+
 	// get operations
 	operations, _, _ := d.GetOperations(
 		apiClient,
@@ -129,6 +135,81 @@ func (d *DomainNameConfig) Delete(
 	}
 
 	return nil, nil
+}
+
+// resolveWorkloadInstanceForDelete sets the kubernetes workload instance on a
+// domain name given only by name, so the domain name instance name, which is
+// derived from the workload instance and definition names, can be found. The
+// workload instance is taken from the definition's only instance. If the
+// definition is not found, nothing is set and the delete operations report it.
+// If the definition has no instances, only the definition is deleted.
+func (d *DomainNameConfig) resolveWorkloadInstanceForDelete(
+	apiClient *http.Client,
+	apiEndpoint string,
+) error {
+	if d.DomainName.Name == nil || d.DomainName.KubernetesWorkloadInstance != nil {
+		return nil
+	}
+
+	domainNameDefinition, err := client_v0.GetDomainNameDefinitionByName(
+		apiClient,
+		apiEndpoint,
+		*d.DomainName.Name,
+	)
+	if err != nil || domainNameDefinition.ID == nil {
+		return nil
+	}
+
+	domainNameInstances, err := client_v0.GetDomainNameInstancesByQueryString(
+		apiClient,
+		apiEndpoint,
+		fmt.Sprintf("domainnamedefinitionid=%d", *domainNameDefinition.ID),
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"failed to get domain name instances for domain name definition with name %s: %w",
+			*d.DomainName.Name,
+			err,
+		)
+	}
+
+	switch len(*domainNameInstances) {
+	case 0:
+		return nil
+	case 1:
+	default:
+		return fmt.Errorf(
+			"domain name %s has %d instances - delete them with 'tptctl delete domain-name-instance' first",
+			*d.DomainName.Name,
+			len(*domainNameInstances),
+		)
+	}
+
+	domainNameInstance := (*domainNameInstances)[0]
+	if domainNameInstance.KubernetesWorkloadInstanceID == nil {
+		return fmt.Errorf(
+			"domain name instance for domain name %s has no kubernetes workload instance",
+			*d.DomainName.Name,
+		)
+	}
+	workloadInstance, err := client_v0.GetKubernetesWorkloadInstanceByID(
+		apiClient,
+		apiEndpoint,
+		*domainNameInstance.KubernetesWorkloadInstanceID,
+	)
+	if err != nil {
+		return fmt.Errorf(
+			"failed to get kubernetes workload instance for domain name %s: %w",
+			*d.DomainName.Name,
+			err,
+		)
+	}
+
+	d.DomainName.KubernetesWorkloadInstance = &KubernetesWorkloadInstanceValues{
+		Name: workloadInstance.Name,
+	}
+
+	return nil
 }
 
 // GetOperations returns a slice of operations used to get, create, replace or delete

@@ -233,14 +233,12 @@ var DeleteDomainNameCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if gatewayConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read domain name config
-		configContent, err := cli.ReadConfigContent(gatewayConfigPath, gatewayStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			gatewayConfigPath,
+			gatewayName,
+			"domain name",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -248,13 +246,27 @@ var DeleteDomainNameCmd = &cobra.Command{
 		switch gatewayVersion {
 		case "v0":
 			var domainNameConfig config_v0.DomainNameConfig
-			if err := yaml.UnmarshalStrict(configContent, &domainNameConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if gatewayConfigPath != "" || gatewayStdin {
+				// load domain name config
+				configContent, err := cli.ReadConfigContent(gatewayConfigPath, gatewayStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &domainNameConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				domainNameConfig = config_v0.DomainNameConfig{
+					DomainName: config_v0.DomainNameValues{
+						Name: &gatewayName,
+					},
+				}
 			}
 
 			// delete domain name
-			_, err = domainNameConfig.Delete(apiClient, apiEndpoint)
+			_, err := domainNameConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete domain name", err)
 				os.Exit(1)
@@ -279,6 +291,10 @@ func init() {
 	DeleteDomainNameCmd.Flags().StringVarP(
 		&gatewayConfigPath,
 		"config", "c", "", "Path to file with domain name config.",
+	)
+	DeleteDomainNameCmd.Flags().StringVarP(
+		&gatewayName,
+		"name", "n", "", "Name of domain name.",
 	)
 	DeleteDomainNameCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,
@@ -1151,14 +1167,12 @@ var DeleteGatewayCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if gatewayConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read gateway config
-		configContent, err := cli.ReadConfigContent(gatewayConfigPath, gatewayStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			gatewayConfigPath,
+			gatewayName,
+			"gateway",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -1166,13 +1180,27 @@ var DeleteGatewayCmd = &cobra.Command{
 		switch gatewayVersion {
 		case "v0":
 			var gatewayConfig config_v0.GatewayConfig
-			if err := yaml.UnmarshalStrict(configContent, &gatewayConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if gatewayConfigPath != "" || gatewayStdin {
+				// load gateway config
+				configContent, err := cli.ReadConfigContent(gatewayConfigPath, gatewayStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &gatewayConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				gatewayConfig = config_v0.GatewayConfig{
+					Gateway: config_v0.GatewayValues{
+						Name: &gatewayName,
+					},
+				}
 			}
 
 			// delete gateway
-			_, err = gatewayConfig.Delete(apiClient, apiEndpoint)
+			_, err := gatewayConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete gateway", err)
 				os.Exit(1)
@@ -1197,6 +1225,10 @@ func init() {
 	DeleteGatewayCmd.Flags().StringVarP(
 		&gatewayConfigPath,
 		"config", "c", "", "Path to file with gateway config.",
+	)
+	DeleteGatewayCmd.Flags().StringVarP(
+		&gatewayName,
+		"name", "n", "", "Name of gateway.",
 	)
 	DeleteGatewayCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

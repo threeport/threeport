@@ -250,14 +250,12 @@ var DeleteMachineWorkloadCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if machineWorkloadConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read machine workload config
-		configContent, err := cli.ReadConfigContent(machineWorkloadConfigPath, machineWorkloadStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			machineWorkloadConfigPath,
+			machineWorkloadName,
+			"machine workload",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -265,13 +263,27 @@ var DeleteMachineWorkloadCmd = &cobra.Command{
 		switch machineWorkloadVersion {
 		case "v0":
 			var machineWorkloadConfig config_v0.MachineWorkloadConfig
-			if err := yaml.UnmarshalStrict(configContent, &machineWorkloadConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if machineWorkloadConfigPath != "" || machineWorkloadStdin {
+				// load machine workload config
+				configContent, err := cli.ReadConfigContent(machineWorkloadConfigPath, machineWorkloadStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &machineWorkloadConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				machineWorkloadConfig = config_v0.MachineWorkloadConfig{
+					MachineWorkload: config_v0.MachineWorkloadValues{
+						Name: &machineWorkloadName,
+					},
+				}
 			}
 
 			// delete machine workload
-			_, err = machineWorkloadConfig.Delete(apiClient, apiEndpoint)
+			_, err := machineWorkloadConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete machine workload", err)
 				os.Exit(1)
@@ -296,6 +308,10 @@ func init() {
 	DeleteMachineWorkloadCmd.Flags().StringVarP(
 		&machineWorkloadConfigPath,
 		"config", "c", "", "Path to file with machine workload config.",
+	)
+	DeleteMachineWorkloadCmd.Flags().StringVarP(
+		&machineWorkloadName,
+		"name", "n", "", "Name of machine workload.",
 	)
 	DeleteMachineWorkloadCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

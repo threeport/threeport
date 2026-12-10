@@ -231,14 +231,12 @@ var DeleteSecretCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if secretConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read secret config
-		configContent, err := cli.ReadConfigContent(secretConfigPath, secretStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			secretConfigPath,
+			secretName,
+			"secret",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -246,14 +244,28 @@ var DeleteSecretCmd = &cobra.Command{
 		switch secretVersion {
 		case "v0":
 			var secretConfig config_v0.SecretConfig
-			if err := yaml.UnmarshalStrict(configContent, &secretConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if secretConfigPath != "" || secretStdin {
+				// load secret config
+				configContent, err := cli.ReadConfigContent(secretConfigPath, secretStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &secretConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				secretConfig = config_v0.SecretConfig{
+					Secret: config_v0.SecretValues{
+						Name: &secretName,
+					},
+				}
 			}
 
 			// delete secret
 			secretConfig.Secret.SecretConfigPath = &secretConfigPath
-			_, err = secretConfig.Delete(apiClient, apiEndpoint)
+			_, err := secretConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete secret", err)
 				os.Exit(1)
@@ -278,6 +290,10 @@ func init() {
 	DeleteSecretCmd.Flags().StringVarP(
 		&secretConfigPath,
 		"config", "c", "", "Path to file with secret config.",
+	)
+	DeleteSecretCmd.Flags().StringVarP(
+		&secretName,
+		"name", "n", "", "Name of secret.",
 	)
 	DeleteSecretCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,
