@@ -51,7 +51,8 @@ func GenUtilJetstream(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		g.Comment("add controller streams")
 		for _, objGroup := range gen.ApiObjectGroups {
 			if len(objGroup.ReconciledObjects) > 0 {
-				g.Id("_").Op(",").Id("err").Op("=").Id("js").Dot("AddStream").Call(
+				g.Id("err").Op("=").Id("addOrUpdateStream").Call(
+					Id("js"),
 					Op("&").Qual("github.com/nats-io/nats.go", "StreamConfig").Values(
 						Dict{
 							Id("Name"): Qual(
@@ -70,7 +71,7 @@ func GenUtilJetstream(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 					Return(
 						Nil(),
 						Qual("fmt", "Errorf").Call(
-							Lit("could not add stream %s: %w"), Qual(
+							Lit("could not add or update stream %s: %w"), Qual(
 								fmt.Sprintf("%s/internal/%s/notif", gen.ModulePath, objGroup.ControllerShortName),
 								objGroup.StreamName,
 							),
@@ -83,6 +84,29 @@ func GenUtilJetstream(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		}
 		g.Return(Op("&").Id("js"), Nil())
 	})
+	f.Line()
+
+	f.Comment(`addOrUpdateStream creates a controller stream.  A stream of the same name`)
+	f.Comment(`stored with another configuration, as by an image whose subject list`)
+	f.Comment(`differs, makes NATS refuse the create; that stream is updated to this`)
+	f.Comment(`configuration instead, so it gains the subjects this image adds and loses`)
+	f.Comment(`the ones it no longer lists.  A stored stream that matches is left as it is.`)
+	f.Func().Id("addOrUpdateStream").Params(
+		Id("js").Qual("github.com/nats-io/nats.go", "JetStreamContext"),
+		Id("config").Op("*").Qual("github.com/nats-io/nats.go", "StreamConfig"),
+	).Error().Block(
+		List(Id("_"), Err()).Op(":=").Id("js").Dot("AddStream").Call(Id("config")),
+		If(Qual("errors", "Is").Call(Err(), Qual("github.com/nats-io/nats.go", "ErrStreamNameAlreadyInUse"))).Block(
+			If(List(Id("_"), Err()).Op(":=").Id("js").Dot("UpdateStream").Call(Id("config")), Err().Op("!=").Nil()).Block(
+				Return(Qual("fmt", "Errorf").Call(
+					Lit("stream exists with another configuration and could not be updated to this one: %w"),
+					Err(),
+				)),
+			),
+			Return(Nil()),
+		),
+		Return(Err()),
+	)
 
 	// write code to file if not excluded by SDK config
 	genFilepath := filepath.Join("cmd", "rest-api", "util", "controller_stream_gen.go")
