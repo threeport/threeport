@@ -118,9 +118,10 @@ tptctl upgrade module image \
 Ask the parent controller to redeploy a child with a new module in place of
 an old one.  The new module has its own name, and it installs into its own
 namespace: `--new-module-namespace`, or `threeport-` and the kebab of
-`--new-module-name` when that flag is empty.  That namespace must differ from
-the old module's, which is the one its endpoint records, including one set with
-`--module-namespace` at install.  The image namespace is the old module's
+`--new-module-name` when that flag is empty.  The new name must end in
+`-module-api` and must not be an installed module's, and the namespace must not
+be one an installed module runs in, which is the one its endpoint records,
+including one set with `--module-namespace` at install.  The image namespace is the old module's
 unless you pass `--module-image-namespace`.  The old module keeps its recorded
 image and keeps running.
 
@@ -131,8 +132,9 @@ When the install succeeds, the controller deletes the old module's namespace and
 then the old control plane.  Until then both stay, so a failed install leaves
 them to fall back to.  If the install fails three times, the controller records a
 `ModuleInstallFailed` event and keeps the old control plane.  Reinstall the module
-on the child with the corrected image to finish, and the old control plane is
-removed when that install succeeds.
+on the child with the corrected image to finish, and the old module's namespace
+and the old control plane are removed when that install succeeds: the old
+control plane's namespace records the old module's.
 
 The connected control plane cannot be replaced this way: a module blue-green
 needs `--old-control-plane-name`, because the parent controller runs the

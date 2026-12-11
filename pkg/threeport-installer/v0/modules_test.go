@@ -1077,7 +1077,9 @@ func TestAReplacedModuleRunsUntilItsReplacementIsInstalled(t *testing.T) {
 	_, _, err = moduleFromInstallRequest("example.com/acme-module-api registry.example v1 replaces=")
 	assert.Error(t, err)
 
-	// assert the install's success deletes the old namespace alone, and a retry is safe
+	// assert the restore records the old namespace on the replaced control
+	// plane's namespace, and the cleanup after the install, a recovering
+	// reinstall included, deletes that module namespace alone
 	namespace := func(name string) *unstructured.Unstructured {
 		return &unstructured.Unstructured{Object: map[string]interface{}{
 			"apiVersion": "v1",
@@ -1085,18 +1087,32 @@ func TestAReplacedModuleRunsUntilItsReplacementIsInstalled(t *testing.T) {
 			"metadata":   map[string]interface{}{"name": name},
 		}}
 	}
-	kubeClient := testKubeClient(namespace("threeport-acme"), namespace("threeport-acme-02"))
+	kubeClient := testKubeClient(namespace("primary-01"), namespace("threeport-acme"), namespace("threeport-acme-02"))
 	mapper := testComponentMapper()
-	require.NoError(t, DeleteReplacedModuleNamespace(kubeClient, &mapper, request))
+	require.NoError(t, RecordReplacedModuleNamespace(kubeClient, "primary-01", request))
 	namespaces := schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	source, err := kubeClient.Resource(namespaces).Get(context.Background(), "primary-01", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "threeport-acme", source.GetAnnotations()[ReplacedModuleNamespaceAnnotation])
+
+	require.NoError(t, DeleteRecordedReplacedModuleNamespace(kubeClient, &mapper, "primary-01"))
 	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme", metav1.GetOptions{})
 	assert.True(t, k8serrors.IsNotFound(err), "the replaced module's namespace stayed: %v", err)
 	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme-02", metav1.GetOptions{})
 	assert.NoError(t, err, "the new module's namespace was deleted")
-	require.NoError(t, DeleteReplacedModuleNamespace(kubeClient, &mapper, request))
+	require.NoError(t, DeleteRecordedReplacedModuleNamespace(kubeClient, &mapper, "primary-01"), "a retry is safe")
+	require.NoError(t, DeleteRecordedReplacedModuleNamespace(kubeClient, &mapper, "gone"), "a source already removed records nothing")
 
-	// assert a request that replaces no module deletes nothing
-	require.NoError(t, DeleteReplacedModuleNamespace(kubeClient, &mapper, "acme.corp/acme-02-module-api registry.example/acme v1.5.0"))
+	// assert a request that replaces no module records nothing
+	require.NoError(t, RecordReplacedModuleNamespace(kubeClient, "threeport-acme-02", "acme.corp/acme-02-module-api registry.example/acme v1.5.0"))
+	plain, err := kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme-02", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, plain.GetAnnotations()[ReplacedModuleNamespaceAnnotation])
+	require.NoError(t, DeleteRecordedReplacedModuleNamespace(kubeClient, &mapper, "threeport-acme-02"))
 	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme-02", metav1.GetOptions{})
 	assert.NoError(t, err)
+
+	// assert a module name without the -module-api suffix is refused
+	assert.NoError(t, ValidModuleName("acme.corp/acme-02-module-api"))
+	assert.Error(t, ValidModuleName("acme.corp/acme-02"))
 }

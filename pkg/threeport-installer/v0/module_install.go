@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
@@ -178,16 +179,58 @@ func ReplacedModuleNamespace(raw string) string {
 	return replaced
 }
 
-// DeleteReplacedModuleNamespace deletes the namespace of the module a finished
-// install request replaced, so the replaced module stops once its replacement
-// runs. A request that replaces no module deletes nothing, and a namespace
-// already gone is success, so a retry after a later failure is safe.
-func DeleteReplacedModuleNamespace(
+// ReplacedModuleNamespaceAnnotation, on the namespace of a control plane a
+// module blue-green replaces, names the namespace of the module the new control
+// plane's install replaces.  That control plane namespace is kept until a
+// module install on the new control plane succeeds, the reinstall that recovers
+// from a failed one included, so the old module's namespace is known until the
+// cleanup that deletes both of them.
+const ReplacedModuleNamespaceAnnotation = "threeport.io/replaced-module-namespace"
+
+// RecordReplacedModuleNamespace annotates the namespace of the control plane
+// being replaced with the namespace of the module request replaces.  A request
+// that replaces no module records nothing.
+func RecordReplacedModuleNamespace(
 	kubeClient dynamic.Interface,
-	mapper *meta.RESTMapper,
+	controlPlaneNamespace string,
 	request string,
 ) error {
 	replaced := ReplacedModuleNamespace(request)
+	if replaced == "" {
+		return nil
+	}
+	patch := fmt.Appendf(nil, `{"metadata":{"annotations":{%q:%q}}}`, ReplacedModuleNamespaceAnnotation, replaced)
+	if _, err := kubeClient.Resource(namespaceGVR).Patch(
+		context.Background(),
+		controlPlaneNamespace,
+		types.MergePatchType,
+		patch,
+		metav1.PatchOptions{},
+	); err != nil {
+		return fmt.Errorf("failed to record replaced module namespace %s on namespace %s: %w", replaced, controlPlaneNamespace, err)
+	}
+
+	return nil
+}
+
+// DeleteRecordedReplacedModuleNamespace deletes the module namespace recorded
+// on the namespace of a replaced control plane, so the old module stops once
+// its replacement runs.  A control plane namespace that is gone, or that
+// records no module namespace, deletes nothing, and a module namespace already
+// gone is success, so a retry after a later failure is safe.
+func DeleteRecordedReplacedModuleNamespace(
+	kubeClient dynamic.Interface,
+	mapper *meta.RESTMapper,
+	controlPlaneNamespace string,
+) error {
+	recorded, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), controlPlaneNamespace, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to get namespace %s: %w", controlPlaneNamespace, err)
+	}
+	replaced := recorded.GetAnnotations()[ReplacedModuleNamespaceAnnotation]
 	if replaced == "" {
 		return nil
 	}
@@ -195,6 +238,17 @@ func DeleteReplacedModuleNamespace(
 		return fmt.Errorf("failed to delete namespace %s of the replaced module: %w", replaced, err)
 	}
 	fmt.Printf("Info: deleted namespace %s of the replaced module\n", replaced)
+
+	return nil
+}
+
+// ValidModuleName returns an error for a module name a module install cannot
+// use: its image names are threeport- and the part of the name before
+// -module-api, so a name without that suffix names no image.
+func ValidModuleName(moduleName string) error {
+	if moduleKebab(moduleName) == "" {
+		return fmt.Errorf("module name %s does not end in %s, so it names no image", moduleName, moduleAPINameSuffix)
+	}
 
 	return nil
 }

@@ -1541,7 +1541,12 @@ func removeSourceAfterInstall(
 		return nil
 	}
 
-	// remove the source, then clear the record so the cleanup runs once
+	// remove the module a module blue-green replaced, which the source
+	// namespace records, then the source, then clear the record so the
+	// cleanup runs once
+	if err := threeport.DeleteRecordedReplacedModuleNamespace(kubeClient, mapper, from); err != nil {
+		return err
+	}
 	if err := cli.RemoveReplacedNamespace(
 		kubeClient,
 		mapper,
@@ -1838,11 +1843,8 @@ func v0ControlPlaneInstanceUpdated(
 		case !finished:
 			moduleInstallRequeue = moduleInstallCheckSeconds
 		default:
-			// remove the module this install replaced and the source first, so a
-			// failure leaves the request stored and the next pass tries again
-			if err := threeport.DeleteReplacedModuleNamespace(dynamicKubeClient, mapper, started); err != nil {
-				return controller.Retry(err)
-			}
+			// remove the source first, so a failure leaves the request stored and the
+			// next pass tries again
 			if err := removeSourceAfterInstall(r, controlPlaneInstance, dynamicKubeClient, mapper); err != nil {
 				return controller.Retry(err)
 			}
