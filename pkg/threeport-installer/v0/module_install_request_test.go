@@ -781,3 +781,24 @@ func TestClusterAccountControllers(t *testing.T) {
 		require.False(t, ActsAsClusterAccount(name), name)
 	}
 }
+
+// TestRenamedControllerAccountIsNotAnnotated covers a child that renames a
+// controller's service account. The account's Workload Identity binding names
+// the default account, so the renamed one cannot impersonate it, and annotating
+// it would leave the pod with no Google token at all.
+func TestRenamedControllerAccountIsNotAnnotated(t *testing.T) {
+	runtimeController := &v0.ControlPlaneComponent{
+		Name:               ThreeportKubernetesRuntimeControllerName,
+		ServiceAccountName: ThreeportKubernetesRuntimeControllerName,
+	}
+	require.True(t, actsAsClusterAccount(runtimeController))
+
+	runtimeController.ServiceAccountName = "custom-runtime-controller"
+	require.False(t, actsAsClusterAccount(runtimeController))
+
+	// a controller outside the list stays unannotated under its own name
+	require.False(t, actsAsClusterAccount(&v0.ControlPlaneComponent{
+		Name:               ThreeportHelmWorkloadControllerName,
+		ServiceAccountName: ThreeportHelmWorkloadControllerName,
+	}))
+}

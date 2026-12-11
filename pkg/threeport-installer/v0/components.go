@@ -681,7 +681,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 		}
 
 		// annotate the controllers that call Google as the cluster account
-		if cpi.Opts.GcpServiceAccountEmail != "" && ActsAsClusterAccount(controller.Name) {
+		if cpi.Opts.GcpServiceAccountEmail != "" && actsAsClusterAccount(controller) {
 			serviceAccountMetadata["annotations"] = map[string]interface{}{
 				"iam.gke.io/gcp-service-account": cpi.Opts.GcpServiceAccountEmail,
 			}
@@ -2943,6 +2943,20 @@ func ActsAsClusterAccount(controllerName string) bool {
 	}
 
 	return false
+}
+
+// actsAsClusterAccount reports whether this installed controller is annotated to
+// act as the cluster account.
+//
+// The account's Workload Identity binding names each controller's default
+// service account, because it is made before any install options are known. A
+// controller whose service account was renamed through the control plane's
+// component overrides is therefore not one the account can be impersonated
+// from. Annotating it would leave its pod unable to get any Google token, so it
+// stays a bare Workload Identity principal instead.
+func actsAsClusterAccount(controller *v0.ControlPlaneComponent) bool {
+	return ActsAsClusterAccount(controller.Name) &&
+		controller.ServiceAccountName == controller.Name
 }
 
 // ClusterAccountControllers returns the controllers that act as the cluster
