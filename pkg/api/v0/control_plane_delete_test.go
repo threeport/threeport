@@ -1,10 +1,13 @@
 package v0
 
 import (
+	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -103,4 +106,53 @@ func TestControlPlaneInstanceRefuseDeleteFromParent(t *testing.T) {
 	assert.Contains(t, err.Error(), "workload")
 	assert.Contains(t, err.Error(), "child-host")
 	assert.NotContains(t, err.Error(), "test-kri")
+}
+
+// TestControlPlaneInstanceRefuseDeleteGenesisOrParent refuses the genesis
+// control plane instance and one another instance names as its parent, and
+// allows a leaf once its children are deleted.
+func TestControlPlaneInstanceRefuseDeleteGenesisOrParent(t *testing.T) {
+	db := setupControlPlaneAuthDB(t)
+	runtime := runtimeOn(t, db, KubernetesRuntimeInfraProviderKind, "refuse-runtime")
+	definition := controlPlaneDefinitionWithAuth(t, db, "refuse-definition", true)
+
+	// a genesis row with no children is refused with a 409
+	genesis := controlPlaneRow(t, db, "refuse-genesis", definition, runtime, nil, util.Ptr(true))
+	require.NoError(t, db.Model(genesis).Session(&gorm.Session{SkipHooks: true}).
+		Update("genesis", true).Error)
+	genesis.Genesis = util.Ptr(true)
+	err := genesis.RefuseDelete(db)
+	var refused *DeleteRefusedError
+	require.ErrorAs(t, err, &refused)
+	var httpErr *util.HttpError
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusConflict, httpErr.StatusCode)
+	assert.Contains(t, err.Error(), ErrMsgDeleteBlocked)
+	assert.Contains(t, err.Error(), "tptctl down")
+	require.ErrorAs(t, callBeforeDelete(db, genesis), &refused, "a direct delete is refused too")
+
+	// a non-genesis row a child names as its parent is refused
+	parent := controlPlaneRow(t, db, "refuse-parent", definition, runtime, nil, util.Ptr(true))
+	child := controlPlaneRow(t, db, "refuse-child", definition, runtime, parent.ID, util.Ptr(false))
+	err = parent.RefuseDelete(db)
+	require.ErrorAs(t, err, &refused)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusConflict, httpErr.StatusCode)
+	assert.Contains(t, err.Error(), ErrMsgDeleteBlocked)
+	assert.Contains(t, err.Error(), "refuse-child")
+	require.ErrorAs(t, callBeforeDelete(db, parent), &refused)
+
+	// the child is a leaf and is not refused for being a parent
+	require.NoError(t, refuseGenesisOrParentDelete(db, child))
+
+	// a child whose delete is only scheduled still holds its parent
+	scheduled := time.Now().UTC()
+	require.NoError(t, db.Model(child).Session(&gorm.Session{SkipHooks: true}).
+		Update("deletion_scheduled", scheduled).Error)
+	require.ErrorAs(t, parent.RefuseDelete(db), &refused)
+
+	// once the child is deleted the parent is a leaf and can be deleted
+	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Delete(child).Error)
+	require.NoError(t, parent.RefuseDelete(db))
+	require.NoError(t, callBeforeDelete(db, parent))
 }
