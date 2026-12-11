@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
 	client_v0 "github.com/threeport/threeport/pkg/client/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -304,6 +305,10 @@ func (s *SecretInstanceConfig) Replace(
 		}
 		updatedSecretInstance.HelmWorkloadInstanceID = helmWorkloadInstance.ID
 	}
+
+	// a field a controller sets is refused from this caller; the replace
+	// keeps the value it stores
+	api_lib.OmitAbsentFields(updatedSecretInstance)
 
 	// replace secret instance
 	replacedSecretInstance, err := client_v0.ReplaceSecretInstance(

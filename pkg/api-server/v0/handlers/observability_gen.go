@@ -432,6 +432,10 @@ func (h Handler) ReplaceLoggingDefinition(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedLoggingDefinition, existingLoggingDefinition)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedLoggingDefinition, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -1058,6 +1062,10 @@ func (h Handler) ReplaceLoggingInstance(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedLoggingInstance, existingLoggingInstance)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedLoggingInstance, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -1677,6 +1685,10 @@ func (h Handler) ReplaceMetricsDefinition(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedMetricsDefinition, existingMetricsDefinition)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedMetricsDefinition, objectType); err != nil {
@@ -2304,6 +2316,10 @@ func (h Handler) ReplaceMetricsInstance(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedMetricsInstance, existingMetricsInstance)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedMetricsInstance, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -2923,6 +2939,10 @@ func (h Handler) ReplaceObservabilityDashboardDefinition(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedObservabilityDashboardDefinition, existingObservabilityDashboardDefinition)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedObservabilityDashboardDefinition, objectType); err != nil {
@@ -3550,6 +3570,10 @@ func (h Handler) ReplaceObservabilityDashboardInstance(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedObservabilityDashboardInstance, existingObservabilityDashboardInstance)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedObservabilityDashboardInstance, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -4169,6 +4193,10 @@ func (h Handler) ReplaceObservabilityStackDefinition(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedObservabilityStackDefinition, existingObservabilityStackDefinition)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedObservabilityStackDefinition, objectType); err != nil {
@@ -4795,6 +4823,10 @@ func (h Handler) ReplaceObservabilityStackInstance(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedObservabilityStackInstance, existingObservabilityStackInstance)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedObservabilityStackInstance, objectType); err != nil {

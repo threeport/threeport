@@ -22,6 +22,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/threeport/threeport/internal/provider"
+	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	auth "github.com/threeport/threeport/pkg/auth/v0"
 	tpaws "github.com/threeport/threeport/pkg/aws/v0"
@@ -1424,10 +1425,14 @@ func DeleteGenesisControlPlane(customInstaller *threeport.ControlPlaneInstaller)
 		case v0.KubernetesRuntimeInfraProviderOKE:
 			kubernetesRuntimeInstance.ConnectionToken = &kubeConnection.Token
 			kubernetesRuntimeInstance.ConnectionTokenExpiration = &kubeConnection.TokenExpiration
+			// a field a controller sets is refused from this caller; the
+			// update leaves it as it is stored
+			refreshed := *kubernetesRuntimeInstance
+			api_lib.OmitAbsentFields(&refreshed)
 			kubernetesRuntimeInstance, err = client.UpdateKubernetesRuntimeInstance(
 				apiClient,
 				threeportControlPlaneConfig.APIServer,
-				kubernetesRuntimeInstance,
+				&refreshed,
 			)
 			if err != nil {
 				return fmt.Errorf("failed to update OKE token on kubernetes runtime instance: %w", err)

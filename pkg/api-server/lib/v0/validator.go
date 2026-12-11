@@ -36,6 +36,12 @@ func IsOptional(fl validator.FieldLevel) bool {
 func IsAssociation(fl validator.FieldLevel) bool {
 	return true
 }
+
+// IsAbsent accepts any value: who may name an absent field is decided by
+// PayloadCheck, which knows the request and its caller.
+func IsAbsent(fl validator.FieldLevel) bool {
+	return true
+}
 func IsSliceOrArray(v interface{}) bool {
 	return (reflect.TypeOf(v).Kind() == reflect.Array) || (reflect.TypeOf(v).Kind() == reflect.Slice)
 }

@@ -64,6 +64,24 @@ func TestValidateTags_Valid(t *testing.T) {
 	assert.NoError(t, g.ValidateTags())
 }
 
+// TestValidateTags_Absent accepts the value of a field a controller sets.
+// Example:
+//
+//	type Foo struct {
+//	    ComponentID *uint `validate:"absent"`
+//	}
+//
+// Expected: no error.
+func TestValidateTags_Absent(t *testing.T) {
+	g := fixture(
+		map[string]map[string]map[string]string{
+			"Foo": {"ComponentID": tag("validate", "absent")},
+		},
+		nil, nil, nil,
+	)
+	assert.NoError(t, g.ValidateTags())
+}
+
 // TestValidateTags_BogusValidateValue rejects unknown validate-tag values.
 // Example:
 //

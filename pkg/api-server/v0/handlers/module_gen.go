@@ -391,6 +391,10 @@ func (h Handler) ReplaceModuleApi(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedModuleApi, existingModuleApi)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedModuleApi, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -890,6 +894,10 @@ func (h Handler) ReplaceModuleApiRoute(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedModuleApiRoute, existingModuleApiRoute)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedModuleApiRoute, objectType); err != nil {
@@ -1391,6 +1399,10 @@ func (h Handler) ReplaceModuleController(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedModuleController, existingModuleController)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedModuleController, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -1890,6 +1902,10 @@ func (h Handler) ReplaceModuleObject(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedModuleObject, existingModuleObject)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedModuleObject, objectType); err != nil {

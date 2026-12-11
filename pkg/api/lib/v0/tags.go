@@ -25,6 +25,10 @@ const (
 	ValidateOptional            Validate = "optional"
 	ValidateAssociation         Validate = "association"
 	ValidateOptionalAssociation Validate = ValidateOptional + "," + ValidateAssociation
+	// ValidateAbsent marks a field a controller sets.  A create never names
+	// it, and an update or replace names it only when the caller is the
+	// control plane: any other request that names it is refused.
+	ValidateAbsent Validate = "absent"
 )
 
 const (

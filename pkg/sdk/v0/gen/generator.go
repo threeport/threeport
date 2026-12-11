@@ -1242,17 +1242,18 @@ func (g *Generator) ValidateTags() error {
 						lib.EncryptTag, enc, lib.EncryptTrue,
 					))
 				}
-				// validate accepts one of three known values; anything else
+				// validate accepts one of four known values; anything else
 				// is a typo or a stale value and must be flagged
 				if val, ok := tagMap[string(lib.ValidateTag)]; ok &&
 					val != string(lib.ValidateRequired) &&
 					val != string(lib.ValidateOptional) &&
-					val != string(lib.ValidateOptionalAssociation) {
+					val != string(lib.ValidateOptionalAssociation) &&
+					val != string(lib.ValidateAbsent) {
 					problems = append(problems, fmt.Sprintf(
-						"%s.%s: %s:%q invalid (allowed: %q, %q, %q)",
+						"%s.%s: %s:%q invalid (allowed: %q, %q, %q, %q)",
 						objectName, fieldName,
 						lib.ValidateTag, val,
-						lib.ValidateRequired, lib.ValidateOptional, lib.ValidateOptionalAssociation,
+						lib.ValidateRequired, lib.ValidateOptional, lib.ValidateOptionalAssociation, lib.ValidateAbsent,
 					))
 				}
 				// persist defaults to true — only PersistFalse opts out;
