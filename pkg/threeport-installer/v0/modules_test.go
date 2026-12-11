@@ -22,6 +22,7 @@ import (
 	apiserver_lib "github.com/threeport/threeport/pkg/api-server/lib/v0"
 	"github.com/threeport/threeport/pkg/api-server/v0/database"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
+	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
 // moduleRegistryApiServer is a threeport API stand-in that lists registered
@@ -1030,4 +1031,72 @@ func TestDeleteModuleNamespacesDeletesEachModuleNamespaceOnce(t *testing.T) {
 
 	// assert no recorded deployments is a no-op
 	require.NoError(t, DeleteModuleNamespaces(kubeClient, &mapper, nil))
+}
+
+// TestAReplacedModuleRunsUntilItsReplacementIsInstalled covers a module
+// blue-green: the request installs the new module into its own namespace and
+// names the namespace of the module it replaces.  The restore replaces only
+// the new module's namespace, so the old module keeps running, and its
+// namespace is deleted once the install succeeds.
+func TestAReplacedModuleRunsUntilItsReplacementIsInstalled(t *testing.T) {
+	newModule := &v0.ModuleApi{
+		Name:           util.Ptr("acme.corp/acme-02-module-api"),
+		ImageNamespace: util.Ptr("registry.example/acme"),
+		ImageTag:       util.Ptr("v1.5.0"),
+	}
+
+	// assert the request carries the new module, its namespace, and the old namespace
+	request := ModuleReplaceRequest(newModule, "threeport-acme-02-custom", "threeport-acme")
+	require.Equal(t, "acme.corp/acme-02-module-api registry.example/acme v1.5.0 threeport-acme-02-custom replaces=threeport-acme", request)
+	module, moduleNamespace, err := moduleFromInstallRequest(request)
+	require.NoError(t, err)
+	assert.Equal(t, "acme.corp/acme-02-module-api", util.DerefString(module.Name))
+	assert.Equal(t, "v1.5.0", util.DerefString(module.ImageTag))
+	assert.Equal(t, "threeport-acme-02-custom", moduleNamespace)
+	assert.Equal(t, "threeport-acme", ReplacedModuleNamespace(request))
+
+	// assert a new namespace that is the new name's default is still read as the default
+	request = ModuleReplaceRequest(newModule, DefaultModuleNamespace("acme.corp/acme-02-module-api"), "threeport-acme")
+	require.Equal(t, "acme.corp/acme-02-module-api registry.example/acme v1.5.0 replaces=threeport-acme", request)
+	_, moduleNamespace, err = moduleFromInstallRequest(request)
+	require.NoError(t, err)
+	assert.Empty(t, moduleNamespace)
+	assert.Equal(t, "threeport-acme-02", moduleInstallTargetNamespace(newModule, moduleNamespace))
+
+	// assert the restore leaves the old module running
+	scales := []ModuleDeploymentScale{
+		{Namespace: "threeport-acme", Name: "threeport-acme-api-server", Replicas: 2},
+		{Namespace: "threeport-widget", Name: "threeport-widget-api-server", Replicas: 1},
+	}
+	replaced, others := SplitModuleScales(request, scales)
+	assert.Empty(t, replaced, "the old module's namespace is deleted only after its replacement is installed")
+	assert.Equal(t, scales, others)
+
+	// assert a request that replaces no module names no namespace, and a cut-off field is refused
+	assert.Empty(t, ReplacedModuleNamespace("example.com/acme-module-api registry.example v1"))
+	_, _, err = moduleFromInstallRequest("example.com/acme-module-api registry.example v1 replaces=")
+	assert.Error(t, err)
+
+	// assert the install's success deletes the old namespace alone, and a retry is safe
+	namespace := func(name string) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]interface{}{
+			"apiVersion": "v1",
+			"kind":       "Namespace",
+			"metadata":   map[string]interface{}{"name": name},
+		}}
+	}
+	kubeClient := testKubeClient(namespace("threeport-acme"), namespace("threeport-acme-02"))
+	mapper := testComponentMapper()
+	require.NoError(t, DeleteReplacedModuleNamespace(kubeClient, &mapper, request))
+	namespaces := schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme", metav1.GetOptions{})
+	assert.True(t, k8serrors.IsNotFound(err), "the replaced module's namespace stayed: %v", err)
+	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme-02", metav1.GetOptions{})
+	assert.NoError(t, err, "the new module's namespace was deleted")
+	require.NoError(t, DeleteReplacedModuleNamespace(kubeClient, &mapper, request))
+
+	// assert a request that replaces no module deletes nothing
+	require.NoError(t, DeleteReplacedModuleNamespace(kubeClient, &mapper, "acme.corp/acme-02-module-api registry.example/acme v1.5.0"))
+	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme-02", metav1.GetOptions{})
+	assert.NoError(t, err)
 }

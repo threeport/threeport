@@ -1838,8 +1838,11 @@ func v0ControlPlaneInstanceUpdated(
 		case !finished:
 			moduleInstallRequeue = moduleInstallCheckSeconds
 		default:
-			// remove the source first, so a failure leaves the request stored and the
-			// next pass tries again
+			// remove the module this install replaced and the source first, so a
+			// failure leaves the request stored and the next pass tries again
+			if err := threeport.DeleteReplacedModuleNamespace(dynamicKubeClient, mapper, started); err != nil {
+				return controller.Retry(err)
+			}
 			if err := removeSourceAfterInstall(r, controlPlaneInstance, dynamicKubeClient, mapper); err != nil {
 				return controller.Retry(err)
 			}
