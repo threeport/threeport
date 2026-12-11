@@ -231,14 +231,12 @@ var DeleteObservabilityStackCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if observabilityConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read observability stack config
-		configContent, err := cli.ReadConfigContent(observabilityConfigPath, observabilityStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			observabilityConfigPath,
+			observabilityName,
+			"observability stack",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -246,14 +244,28 @@ var DeleteObservabilityStackCmd = &cobra.Command{
 		switch observabilityVersion {
 		case "v0":
 			var observabilityStackConfig config_v0.ObservabilityStackConfig
-			if err := yaml.UnmarshalStrict(configContent, &observabilityStackConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if observabilityConfigPath != "" || observabilityStdin {
+				// load observability stack config
+				configContent, err := cli.ReadConfigContent(observabilityConfigPath, observabilityStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &observabilityStackConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				observabilityStackConfig = config_v0.ObservabilityStackConfig{
+					ObservabilityStack: config_v0.ObservabilityStackValues{
+						Name: &observabilityName,
+					},
+				}
 			}
 
 			// delete observability stack
 			observabilityStackConfig.ObservabilityStack.ObservabilityConfigPath = &observabilityConfigPath
-			_, err = observabilityStackConfig.Delete(apiClient, apiEndpoint)
+			_, err := observabilityStackConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete observability stack", err)
 				os.Exit(1)
@@ -278,6 +290,10 @@ func init() {
 	DeleteObservabilityStackCmd.Flags().StringVarP(
 		&observabilityConfigPath,
 		"config", "c", "", "Path to file with observability stack config.",
+	)
+	DeleteObservabilityStackCmd.Flags().StringVarP(
+		&observabilityName,
+		"name", "n", "", "Name of observability stack.",
 	)
 	DeleteObservabilityStackCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

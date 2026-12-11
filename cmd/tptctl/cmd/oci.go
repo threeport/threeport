@@ -582,14 +582,12 @@ var DeleteOciOkeKubernetesRuntimeCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if ociConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read oci oke kubernetes runtime config
-		configContent, err := cli.ReadConfigContent(ociConfigPath, ociStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			ociConfigPath,
+			ociName,
+			"oci oke kubernetes runtime",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -597,13 +595,27 @@ var DeleteOciOkeKubernetesRuntimeCmd = &cobra.Command{
 		switch ociVersion {
 		case "v0":
 			var ociOkeKubernetesRuntimeConfig config_v0.OciOkeKubernetesRuntimeConfig
-			if err := yaml.UnmarshalStrict(configContent, &ociOkeKubernetesRuntimeConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if ociConfigPath != "" || ociStdin {
+				// load oci oke kubernetes runtime config
+				configContent, err := cli.ReadConfigContent(ociConfigPath, ociStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &ociOkeKubernetesRuntimeConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				ociOkeKubernetesRuntimeConfig = config_v0.OciOkeKubernetesRuntimeConfig{
+					OciOkeKubernetesRuntime: config_v0.OciOkeKubernetesRuntimeValues{
+						Name: &ociName,
+					},
+				}
 			}
 
 			// delete oci oke kubernetes runtime
-			_, err = ociOkeKubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
+			_, err := ociOkeKubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete oci oke kubernetes runtime", err)
 				os.Exit(1)
@@ -628,6 +640,10 @@ func init() {
 	DeleteOciOkeKubernetesRuntimeCmd.Flags().StringVarP(
 		&ociConfigPath,
 		"config", "c", "", "Path to file with oci oke kubernetes runtime config.",
+	)
+	DeleteOciOkeKubernetesRuntimeCmd.Flags().StringVarP(
+		&ociName,
+		"name", "n", "", "Name of oci oke kubernetes runtime.",
 	)
 	DeleteOciOkeKubernetesRuntimeCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

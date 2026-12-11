@@ -582,14 +582,12 @@ var DeleteAwsEksKubernetesRuntimeCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if awsConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read aws eks kubernetes runtime config
-		configContent, err := cli.ReadConfigContent(awsConfigPath, awsStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			awsConfigPath,
+			awsName,
+			"aws eks kubernetes runtime",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -597,13 +595,27 @@ var DeleteAwsEksKubernetesRuntimeCmd = &cobra.Command{
 		switch awsVersion {
 		case "v0":
 			var awsEksKubernetesRuntimeConfig config_v0.AwsEksKubernetesRuntimeConfig
-			if err := yaml.UnmarshalStrict(configContent, &awsEksKubernetesRuntimeConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if awsConfigPath != "" || awsStdin {
+				// load aws eks kubernetes runtime config
+				configContent, err := cli.ReadConfigContent(awsConfigPath, awsStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &awsEksKubernetesRuntimeConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				awsEksKubernetesRuntimeConfig = config_v0.AwsEksKubernetesRuntimeConfig{
+					AwsEksKubernetesRuntime: config_v0.AwsEksKubernetesRuntimeValues{
+						Name: &awsName,
+					},
+				}
 			}
 
 			// delete aws eks kubernetes runtime
-			_, err = awsEksKubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
+			_, err := awsEksKubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete aws eks kubernetes runtime", err)
 				os.Exit(1)
@@ -628,6 +640,10 @@ func init() {
 	DeleteAwsEksKubernetesRuntimeCmd.Flags().StringVarP(
 		&awsConfigPath,
 		"config", "c", "", "Path to file with aws eks kubernetes runtime config.",
+	)
+	DeleteAwsEksKubernetesRuntimeCmd.Flags().StringVarP(
+		&awsName,
+		"name", "n", "", "Name of aws eks kubernetes runtime.",
 	)
 	DeleteAwsEksKubernetesRuntimeCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

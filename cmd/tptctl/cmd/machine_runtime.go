@@ -250,14 +250,12 @@ var DeleteMachineRuntimeCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if machineRuntimeConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read machine runtime config
-		configContent, err := cli.ReadConfigContent(machineRuntimeConfigPath, machineRuntimeStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			machineRuntimeConfigPath,
+			machineRuntimeName,
+			"machine runtime",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -265,13 +263,27 @@ var DeleteMachineRuntimeCmd = &cobra.Command{
 		switch machineRuntimeVersion {
 		case "v0":
 			var machineRuntimeConfig config_v0.MachineRuntimeConfig
-			if err := yaml.UnmarshalStrict(configContent, &machineRuntimeConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if machineRuntimeConfigPath != "" || machineRuntimeStdin {
+				// load machine runtime config
+				configContent, err := cli.ReadConfigContent(machineRuntimeConfigPath, machineRuntimeStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &machineRuntimeConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				machineRuntimeConfig = config_v0.MachineRuntimeConfig{
+					MachineRuntime: config_v0.MachineRuntimeValues{
+						Name: &machineRuntimeName,
+					},
+				}
 			}
 
 			// delete machine runtime
-			_, err = machineRuntimeConfig.Delete(apiClient, apiEndpoint)
+			_, err := machineRuntimeConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete machine runtime", err)
 				os.Exit(1)
@@ -296,6 +308,10 @@ func init() {
 	DeleteMachineRuntimeCmd.Flags().StringVarP(
 		&machineRuntimeConfigPath,
 		"config", "c", "", "Path to file with machine runtime config.",
+	)
+	DeleteMachineRuntimeCmd.Flags().StringVarP(
+		&machineRuntimeName,
+		"name", "n", "", "Name of machine runtime.",
 	)
 	DeleteMachineRuntimeCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,
