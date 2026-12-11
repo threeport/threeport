@@ -728,10 +728,10 @@ func TestTheDependencyContextsMeetTheStandard(t *testing.T) {
 func TestNatsBoxPinsTheNumericUserItsImageDeclaresByName(t *testing.T) {
 	securityContext := natsBoxPodSecurityContext()
 	assert.Equal(t, true, securityContext["runAsNonRoot"])
-	// confirmed against the image with
-	// `docker run --entrypoint id natsio/nats-box:0.16.0-nonroot`
+	// natsio/nats-box:0.20.2-nonroot declares USER 1000:1000; earlier
+	// releases declared the same user by name, as nats:nats
 	assert.Equal(t, int64(1000), securityContext["runAsUser"],
-		"nats-box's image declares USER nats:nats by name, which the kubelet cannot resolve on its own")
+		"nats-box's non-root user is 1000, which the kubelet cannot resolve from a named USER on its own")
 	assert.Equal(t, int64(1000), securityContext["runAsGroup"])
 	profile, _, err := unstructured.NestedString(securityContext, "seccompProfile", "type")
 	require.NoError(t, err)
