@@ -683,9 +683,13 @@ func v0ControlPlaneInstanceCreated(
 			return controller.Retry(fmt.Errorf("failed to retarget installed modules: %w", err))
 		}
 
-		// delete the source namespace, which a child control plane never shares,
-		// and the cluster objects of the control plane it held
+		// update the objects the control planes share in place, then delete the
+		// source namespace, which a child control plane never shares, and the
+		// cluster objects of the control plane it held
 		if cpi.Opts.FromNamespace != cpi.Opts.Namespace {
+			if err := cpi.UpdateSharedObjectsInPlace(dynamicKubeClient, mapper); err != nil {
+				return controller.Retry(err)
+			}
 			if err := threeport.DeleteReplacedControlPlane(
 				dynamicKubeClient,
 				mapper,

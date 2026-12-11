@@ -1276,108 +1276,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 	}
 	agentImagePullSecrets := cpi.getImagePullSecrets(cpi.Opts.AgentInfo.ImagePullSecretName)
 
-	var threeportAgentCRD = &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "apiextensions.k8s.io/v1",
-			"kind":       "CustomResourceDefinition",
-			"metadata": map[string]interface{}{
-				"annotations": map[string]interface{}{
-					"controller-gen.kubebuilder.io/version": "v0.11.3",
-				},
-				"creationTimestamp": nil,
-				"name":              "threeportworkloads.control-plane.threeport.io",
-			},
-			"spec": map[string]interface{}{
-				"group": "control-plane.threeport.io",
-				"names": map[string]interface{}{
-					"kind":     "ThreeportWorkload",
-					"listKind": "ThreeportWorkloadList",
-					"plural":   "threeportworkloads",
-					"singular": "threeportworkload",
-				},
-				"scope": "Cluster",
-				"versions": []interface{}{
-					map[string]interface{}{
-						"name": "v1alpha1",
-						"schema": map[string]interface{}{
-							"openAPIV3Schema": map[string]interface{}{
-								"description": "ThreeportWorkload is the Schema for the threeportworkloads API",
-								"properties": map[string]interface{}{
-									"apiVersion": map[string]interface{}{
-										"description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
-										"type":        "string",
-									},
-									"kind": map[string]interface{}{
-										"description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
-										"type":        "string",
-									},
-									"metadata": map[string]interface{}{
-										"type": "object",
-									},
-									"spec": map[string]interface{}{
-										"description": "ThreeportWorkloadSpec defines the desired state of ThreeportWorkload",
-										"properties": map[string]interface{}{
-											"workloadType": map[string]interface{}{
-												"description": "WorkloadType informs the threeport agent which threeport API type was used to represent a Kubernetes workload.",
-												"enum": []interface{}{
-													"KubernetesWorkloadInstance",
-													"HelmWorkloadInstance",
-												},
-												"type": "string",
-											},
-											"workloadInstanceId": map[string]interface{}{
-												"description": "KubernetesWorkloadInstance is the unique ID for a threeport object that represents a deployed instance of a workload.",
-												"type":        "integer",
-											},
-											"workloadResourceInstances": map[string]interface{}{
-												"description": "WorkloadResources is a slice of WorkloadResource objects.",
-												"items": map[string]interface{}{
-													"description": "WorkloadResource is a Kubernetes resource that should be watched and reported upon by the threeport agent.",
-													"properties": map[string]interface{}{
-														"group": map[string]interface{}{
-															"type": "string",
-														},
-														"kind": map[string]interface{}{
-															"type": "string",
-														},
-														"name": map[string]interface{}{
-															"type": "string",
-														},
-														"namespace": map[string]interface{}{
-															"type": "string",
-														},
-														"threeportID": map[string]interface{}{
-															"type": "integer",
-														},
-														"version": map[string]interface{}{
-															"type": "string",
-														},
-													},
-													"type": "object",
-												},
-												"type": "array",
-											},
-										},
-										"type": "object",
-									},
-									"status": map[string]interface{}{
-										"description": "ThreeportWorkloadStatus defines the observed state of ThreeportWorkload",
-										"type":        "object",
-									},
-								},
-								"type": "object",
-							},
-						},
-						"served":  true,
-						"storage": true,
-						"subresources": map[string]interface{}{
-							"status": map[string]interface{}{},
-						},
-					},
-				},
-			},
-		},
-	}
+	threeportAgentCRD := ThreeportWorkloadCRD()
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentCRD, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent CRD: %w", err)
 	}
@@ -2993,6 +2892,117 @@ func (cpi *ControlPlaneInstaller) computeSpaceWorkloadControllerBinding(
 					"kind":     "User",
 					"name":     computeSpaceWorkloadControllerSubject(gcpProjectID, controlPlaneNamespace, controllerName, serviceAccountEmail),
 					"apiGroup": "rbac.authorization.k8s.io",
+				},
+			},
+		},
+	}
+}
+
+// ThreeportWorkloadCRDName is the custom resource definition of ThreeportWorkload.
+const ThreeportWorkloadCRDName = "threeportworkloads.control-plane.threeport.io"
+
+// ThreeportWorkloadCRD returns the custom resource definition of
+// ThreeportWorkload, which every control plane on a cluster shares: its name
+// is the API, so it is updated in place and never deleted.
+func ThreeportWorkloadCRD() *unstructured.Unstructured {
+	return &unstructured.Unstructured{
+		Object: map[string]interface{}{
+			"apiVersion": "apiextensions.k8s.io/v1",
+			"kind":       "CustomResourceDefinition",
+			"metadata": map[string]interface{}{
+				"annotations": map[string]interface{}{
+					"controller-gen.kubebuilder.io/version": "v0.11.3",
+				},
+				"creationTimestamp": nil,
+				"name":              ThreeportWorkloadCRDName,
+			},
+			"spec": map[string]interface{}{
+				"group": "control-plane.threeport.io",
+				"names": map[string]interface{}{
+					"kind":     "ThreeportWorkload",
+					"listKind": "ThreeportWorkloadList",
+					"plural":   "threeportworkloads",
+					"singular": "threeportworkload",
+				},
+				"scope": "Cluster",
+				"versions": []interface{}{
+					map[string]interface{}{
+						"name": "v1alpha1",
+						"schema": map[string]interface{}{
+							"openAPIV3Schema": map[string]interface{}{
+								"description": "ThreeportWorkload is the Schema for the threeportworkloads API",
+								"properties": map[string]interface{}{
+									"apiVersion": map[string]interface{}{
+										"description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+										"type":        "string",
+									},
+									"kind": map[string]interface{}{
+										"description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+										"type":        "string",
+									},
+									"metadata": map[string]interface{}{
+										"type": "object",
+									},
+									"spec": map[string]interface{}{
+										"description": "ThreeportWorkloadSpec defines the desired state of ThreeportWorkload",
+										"properties": map[string]interface{}{
+											"workloadType": map[string]interface{}{
+												"description": "WorkloadType informs the threeport agent which threeport API type was used to represent a Kubernetes workload.",
+												"enum": []interface{}{
+													"KubernetesWorkloadInstance",
+													"HelmWorkloadInstance",
+												},
+												"type": "string",
+											},
+											"workloadInstanceId": map[string]interface{}{
+												"description": "KubernetesWorkloadInstance is the unique ID for a threeport object that represents a deployed instance of a workload.",
+												"type":        "integer",
+											},
+											"workloadResourceInstances": map[string]interface{}{
+												"description": "WorkloadResources is a slice of WorkloadResource objects.",
+												"items": map[string]interface{}{
+													"description": "WorkloadResource is a Kubernetes resource that should be watched and reported upon by the threeport agent.",
+													"properties": map[string]interface{}{
+														"group": map[string]interface{}{
+															"type": "string",
+														},
+														"kind": map[string]interface{}{
+															"type": "string",
+														},
+														"name": map[string]interface{}{
+															"type": "string",
+														},
+														"namespace": map[string]interface{}{
+															"type": "string",
+														},
+														"threeportID": map[string]interface{}{
+															"type": "integer",
+														},
+														"version": map[string]interface{}{
+															"type": "string",
+														},
+													},
+													"type": "object",
+												},
+												"type": "array",
+											},
+										},
+										"type": "object",
+									},
+									"status": map[string]interface{}{
+										"description": "ThreeportWorkloadStatus defines the observed state of ThreeportWorkload",
+										"type":        "object",
+									},
+								},
+								"type": "object",
+							},
+						},
+						"served":  true,
+						"storage": true,
+						"subresources": map[string]interface{}{
+							"status": map[string]interface{}{},
+						},
+					},
 				},
 			},
 		},

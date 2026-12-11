@@ -849,25 +849,23 @@ func runBlueGreen(
 		return fmt.Errorf("new control plane API is up, source writers left stopped: %w", installErr)
 	}
 
+	// the new control plane's own objects are up: update the objects every
+	// control plane on the cluster shares in place
+	if err := created.UpdateSharedObjectsInPlace(source.Kube, source.Mapper); err != nil {
+		return fmt.Errorf("new control plane API is up, source writers left stopped: %w", err)
+	}
+
 	// run the support services operator in the runtime namespace.
 	// The control plane being replaced hands it to this one.
 	if runsSupportServices(source.Instance) {
-		if err := installer.RecordSupportServicesOperatorReplacement(
-			source.Kube,
-			source.Mapper,
-			util.DerefString(source.Instance.Name),
-			newName,
-		); err != nil {
-			return fmt.Errorf("new control plane API is up, source writers left stopped: failed to record the support services operator owner: %w", err)
-		}
-		if err := installer.InstallThreeportSupportServicesOperator(
+		if err := installer.UpdateSupportServicesInPlace(
 			source.Kube,
 			source.Mapper,
 			installer.SupportServicesCloud(api.KubernetesRuntimeInfraProvider(providerName)),
-			installer.RuntimeNamespace,
+			util.DerefString(source.Instance.Name),
 			newName,
 		); err != nil {
-			return fmt.Errorf("new control plane API is up, source writers left stopped: failed to install the support services operator: %w", err)
+			return fmt.Errorf("new control plane API is up, source writers left stopped: %w", err)
 		}
 	}
 
