@@ -39,6 +39,13 @@ func (a *AwsProvider) beforeCreate(tx *gorm.DB) error {
 		return err
 	}
 
+	// only one AWS provider may be the default
+	if a.DefaultProvider != nil && *a.DefaultProvider {
+		if err := rejectSecondDefaultProvider(tx, &AwsProvider{}, a.ID, "AWS"); err != nil {
+			return err
+		}
+	}
+
 	// generate and set external ID
 	uuid := uuid.New().String()
 	columnName := schema.NamingStrategy{}.ColumnName("", "ExternalId")
@@ -64,6 +71,17 @@ func (a *AwsProvider) beforeCreate(tx *gorm.DB) error {
 //
 //	lib "github.com/threeport/threeport/pkg/api/lib/v0"
 func (a *AwsProvider) beforeUpdate(tx *gorm.DB) error {
+	// only one AWS provider may be the default, as on create
+	settingDefault, err := isSettingDefaultProvider(tx)
+	if err != nil {
+		return err
+	}
+	if settingDefault {
+		if err := rejectSecondDefaultProvider(tx, &AwsProvider{}, a.ID, "AWS"); err != nil {
+			return err
+		}
+	}
+
 	// Re-enforce the create-time rule: both keys set, or neither.
 	accessKeyIDChanged, err := lib.IsFieldChanged(tx, "AccessKeyID")
 	if err != nil {
