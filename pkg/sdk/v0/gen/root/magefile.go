@@ -615,21 +615,34 @@ func GenMagefile(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	if gen.Module {
 		f.Comment("Plugin compiles the extension's tptctl plugin.")
 		f.Func().Params(Id("Build")).Id("Plugin").Params().Error().Block(
-			Id("buildCmd").Op(":=").Qual("os/exec", "Command").Call(
-				Line().Lit("go"),
-				Line().Lit("build"),
-				Line().Lit("-o"),
-				Line().Lit(fmt.Sprintf(
+			Comment("stamp the Head commit into the version package when HEAD_COMMIT is set"),
+			List(Id("ldflags"), Err()).Op(":=").Qual(
+				"github.com/threeport/threeport/pkg/util/v0",
+				"VersionLdflags",
+			).Call(Lit(".")),
+			If(Err().Op("!=").Nil()).Block(
+				Return(Qual("fmt", "Errorf").Call(
+					Lit("failed to stamp the tptctl plugin build: %w"),
+					Err(),
+				)),
+			),
+			Id("args").Op(":=").Index().String().Values(Lit("build")),
+			Id("args").Op("=").Append(Id("args"), Id("ldflags").Op("...")),
+			Id("args").Op("=").Append(
+				Id("args"),
+				Lit("-o"),
+				Lit(fmt.Sprintf(
 					"bin/%s",
 					strcase.ToKebab(sdkConfig.ModuleName),
 				)),
-				Line().Lit(fmt.Sprintf(
+				Lit(fmt.Sprintf(
 					"cmd/%s/main_gen.go",
 					strcase.ToSnake(sdkConfig.ModuleName),
 				)),
-				Line(),
 			),
 			Line(),
+
+			Id("buildCmd").Op(":=").Qual("os/exec", "Command").Call(Lit("go"), Id("args").Op("...")),
 
 			Id("output").Op(",").Id("err").Op(":=").Id("buildCmd").Dot("CombinedOutput").Call(),
 			If(Id("err").Op("!=").Nil()).Block(
