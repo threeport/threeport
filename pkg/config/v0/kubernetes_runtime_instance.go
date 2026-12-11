@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/threeport/threeport/internal/provider"
+	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
 	client_v0 "github.com/threeport/threeport/pkg/client/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -220,6 +221,10 @@ func (k *KubernetesRuntimeInstanceConfig) Replace(
 	if kubernetesRuntimeInstanceValues.NetworkCidr != nil {
 		updatedKubernetesRuntimeInstance.NetworkCidr = kubernetesRuntimeInstanceValues.NetworkCidr
 	}
+
+	// a field a controller sets is refused from this caller; the replace
+	// keeps the value it stores
+	api_lib.OmitAbsentFields(updatedKubernetesRuntimeInstance)
 
 	// replace kubernetes runtime instance
 	replacedKubernetesRuntimeInstance, err := client_v0.ReplaceKubernetesRuntimeInstance(

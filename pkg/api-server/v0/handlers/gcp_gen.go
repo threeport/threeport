@@ -396,6 +396,10 @@ func (h Handler) ReplaceGcpGkeKubernetesRuntimeDefinition(c echo.Context) error 
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGcpGkeKubernetesRuntimeDefinition, existingGcpGkeKubernetesRuntimeDefinition)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGcpGkeKubernetesRuntimeDefinition, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -937,6 +941,10 @@ func (h Handler) ReplaceGcpGkeKubernetesRuntimeInstance(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGcpGkeKubernetesRuntimeInstance, existingGcpGkeKubernetesRuntimeInstance)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGcpGkeKubernetesRuntimeInstance, objectType); err != nil {
@@ -1521,6 +1529,10 @@ func (h Handler) ReplaceGcpProvider(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGcpProvider, existingGcpProvider)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGcpProvider, objectType); err != nil {

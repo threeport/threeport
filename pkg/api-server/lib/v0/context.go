@@ -12,6 +12,8 @@ import (
 
 	"github.com/labstack/echo/v4"
 
+	lib "github.com/threeport/threeport/pkg/api/lib/v0"
+	auth "github.com/threeport/threeport/pkg/auth/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -107,6 +109,12 @@ func PayloadCheck(
 	// extract API version from context path i.e. v0, v11 etc.
 	apiVer := versionFromPath(c.Path(), extension)
 
+	// a field a controller sets may be named only by the control plane, and
+	// only on an update or replace; every other request that names it is
+	// refused as naming an unsupported field
+	absentAllowed := checkAssociation &&
+		lib.Caller(c.Request().Context()).OrganizationalUnit == auth.OUControlPlane
+
 	bodyBytes := readBody(c)
 
 	// get payload k/v pairs
@@ -124,7 +132,7 @@ func PayloadCheck(
 			// check array/slice of payload objects
 			for _, v := range payloadArray {
 				if id, err := checkPayloadObject(
-					apiVer, v, objectType, objectStruct,
+					apiVer, v, objectType, objectStruct, absentAllowed,
 					&providedGORMModelFields,
 					&providedAssociationsFields,
 					&unsupportedFields,
@@ -139,7 +147,7 @@ func PayloadCheck(
 		}
 		// check single payload object
 		if id, err := checkPayloadObject(
-			apiVer, payload, objectType, objectStruct,
+			apiVer, payload, objectType, objectStruct, absentAllowed,
 			&providedGORMModelFields,
 			&providedAssociationsFields,
 			&unsupportedFields,
@@ -166,8 +174,9 @@ func PayloadCheck(
 }
 
 // checkPayloadObject analyzes payload using Object model tags and returns providedGORMModelFields,
-// providedAssociationsFields, unsupportedFields for further decision making
-func checkPayloadObject(apiVer string, payloadObject map[string]interface{}, objectType string, objectStruct interface{}, providedGORMModelFields *[]string, providedAssociationsFields *[]string, unsupportedFields *[]string) (int, error) {
+// providedAssociationsFields, unsupportedFields for further decision making.
+// An absent field is supported only when absentAllowed.
+func checkPayloadObject(apiVer string, payloadObject map[string]interface{}, objectType string, objectStruct interface{}, absentAllowed bool, providedGORMModelFields *[]string, providedAssociationsFields *[]string, unsupportedFields *[]string) (int, error) {
 	var associatedFields = &[]string{}
 	var optionalFields = &[]string{}
 	var optionalAssociationsFields = &[]string{}
@@ -199,6 +208,10 @@ func checkPayloadObject(apiVer string, payloadObject map[string]interface{}, obj
 	optionalFields = &ObjectTaggedFields[VersionObject{Version: apiVer, Object: string(objectType)}].Optional
 	optionalAssociationsFields = &ObjectTaggedFields[VersionObject{Version: apiVer, Object: string(objectType)}].OptionalAssociations
 	requiredFields = &ObjectTaggedFields[VersionObject{Version: apiVer, Object: string(objectType)}].Required
+	var absentFields []string
+	if absentAllowed {
+		absentFields = ObjectTaggedFields[VersionObject{Version: apiVer, Object: string(objectType)}].Absent
+	}
 
 	// reject explicit null on a required field; gorm.Updates drops nil
 	// pointer fields silently so the violation is invisible downstream.
@@ -211,13 +224,15 @@ func checkPayloadObject(apiVer string, payloadObject map[string]interface{}, obj
 		// check the field k form the payload
 		if !util.StringSliceContains(*optionalFields, k, false) &&
 			!util.StringSliceContains(*optionalAssociationsFields, k, false) &&
-			!util.StringSliceContains(*requiredFields, k, false) {
+			!util.StringSliceContains(*requiredFields, k, false) &&
+			!util.StringSliceContains(absentFields, k, false) {
 			// now we need to check the same for the alias of the k
 			kAlias := getFieldNameByJsonTag(k, "json", objectStruct)
 			if len(kAlias) > 0 {
 				if !util.StringSliceContains(*optionalFields, kAlias, false) &&
 					!util.StringSliceContains(*optionalAssociationsFields, kAlias, false) &&
-					!util.StringSliceContains(*requiredFields, kAlias, false) {
+					!util.StringSliceContains(*requiredFields, kAlias, false) &&
+					!util.StringSliceContains(absentFields, kAlias, false) {
 					*unsupportedFields = append(*unsupportedFields, kAlias)
 				}
 			} else {
@@ -227,6 +242,51 @@ func checkPayloadObject(apiVer string, payloadObject map[string]interface{}, obj
 	}
 
 	return 200, nil
+}
+
+// KeepUnnamedAbsentFields copies onto updated, from existing, each field a
+// controller sets that the request body does not name.  A replace writes every
+// field of the object, so a field the body leaves out would be cleared: a
+// caller other than the control plane cannot name such a field, and must not
+// clear the value a controller recorded either.  updated is a pointer to the
+// bound object and existing is the stored object, of the same type.
+func KeepUnnamedAbsentFields(
+	c echo.Context,
+	extension bool,
+	objectType string,
+	updated interface{},
+	existing interface{},
+) {
+	fieldsByTag, ok := ObjectTaggedFields[VersionObject{Version: versionFromPath(c.Path(), extension), Object: objectType}]
+	if !ok || len(fieldsByTag.Absent) == 0 {
+		return
+	}
+
+	// the keys the body names, by field name and by json name
+	var payload map[string]interface{}
+	if err := json.Unmarshal(readBody(c), &payload); err != nil {
+		return
+	}
+	named := map[string]bool{}
+	for key := range payload {
+		named[key] = true
+		if alias := getFieldNameByJsonTag(key, "json", existing); alias != "" {
+			named[alias] = true
+		}
+	}
+
+	to := reflect.ValueOf(updated).Elem()
+	from := reflect.ValueOf(existing)
+	for _, field := range fieldsByTag.Absent {
+		if named[field] {
+			continue
+		}
+		target := to.FieldByName(field)
+		source := from.FieldByName(field)
+		if target.IsValid() && source.IsValid() && target.CanSet() {
+			target.Set(source)
+		}
+	}
 }
 
 // versionFromPath returns the API version from the REST path based on whether

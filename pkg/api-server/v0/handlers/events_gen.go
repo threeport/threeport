@@ -391,6 +391,10 @@ func (h Handler) ReplaceEvent(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedEvent, existingEvent)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedEvent, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))

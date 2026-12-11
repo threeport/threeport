@@ -391,6 +391,10 @@ func (h Handler) ReplaceProfile(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedProfile, existingProfile)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedProfile, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -890,6 +894,10 @@ func (h Handler) ReplaceTier(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedTier, existingTier)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedTier, objectType); err != nil {
