@@ -135,3 +135,54 @@ func TestAModuleSpreadsAndProtectsItsReplicasLikeTheControlPlane(t *testing.T) {
 	require.NotEqual(t, -1, budget)
 	assert.Less(t, deployment, budget, "the budget is applied before the API deployment")
 }
+
+// TestAModuleWaitsForItsApiServerToRollOut checks that the installer waits
+// for the API server deployment to roll out before its readiness GET.  On an
+// upgrade the old API server pod stays ready until the new one is, so the GET
+// alone can be answered by the pod being replaced.
+func TestAModuleWaitsForItsApiServerToRollOut(t *testing.T) {
+	t.Chdir(t.TempDir())
+	widget := &gen.ApiObject{TypeName: "WidgetInstance", Version: "v0", Reconciler: true}
+	require.NoError(t, GenInstaller(
+		&gen.Generator{
+			Module:     true,
+			ModulePath: "example.com/widget-module",
+			ApiObjectGroups: []gen.ApiObjectGroup{{
+				ControllerDomain: "Widget",
+				ControllerName:   "widget-controller",
+				ReconciledObjects: []gen.ReconciledObject{
+					{Name: "WidgetInstance", Versions: []string{"v0"}},
+				},
+				ApiObjects: []*gen.ApiObject{widget},
+			}},
+			VersionedApiObjectCollections: []gen.VersionedApiObjectCollection{{
+				Version: "v0",
+				VersionedApiObjectGroups: []gen.VersionedApiObjectGroup{{
+					Name:       "widget",
+					ApiObjects: []*gen.ApiObject{widget},
+				}},
+			}},
+		},
+		&sdk.SdkConfig{ModuleName: "Widget", ApiNamespace: "widget.example.com"},
+	))
+	generated, err := os.ReadFile(filepath.Join("pkg", "installer", "v0", "installer_gen.go"))
+	require.NoError(t, err)
+	source := string(generated)
+
+	// assert the wait is the control plane's, on the API server deployment
+	wait := regexp.MustCompile(`tp_installer\.WaitForRollout\(\s*i\.KubeClient,\s*schema\.GroupVersionResource\{\s*Group:\s*"apps",\s*Resource:\s*"deployments",\s*Version:\s*"v1",?\s*\},\s*i\.ModuleNamespace,\s*apiServerName,\s*nil,\s*\)`)
+	at := wait.FindStringIndex(source)
+	require.NotNil(t, at, "the installer does not wait for the API server deployment to roll out")
+	assert.Equal(t, 1, strings.Count(source, "WaitForRollout("), "the installer waits for a rollout more than once")
+
+	// assert it runs after the deployment is applied and before the GET
+	deployment := strings.Index(source, "failed to create/update widget API deployment")
+	readiness := strings.Index(source, "client_lib.GetResponse(")
+	require.NotEqual(t, -1, deployment)
+	require.NotEqual(t, -1, readiness, "the installer has no readiness GET")
+	assert.Less(t, deployment, at[0], "the installer waits for the rollout before it applies the deployment")
+	assert.Less(t, at[0], readiness, "the readiness GET runs before the rollout wait")
+
+	// assert the deployment still rolls out one pod at a time
+	assert.Contains(t, source, `"type": "RollingUpdate"`)
+}
