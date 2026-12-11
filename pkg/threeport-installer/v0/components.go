@@ -681,9 +681,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 		}
 
 		// annotate the controllers that call Google as the cluster account
-		if cpi.Opts.GcpServiceAccountEmail != "" &&
-			(controller.Name == ThreeportGcpControllerName ||
-				controller.Name == ThreeportControlPlaneControllerName) {
+		if cpi.Opts.GcpServiceAccountEmail != "" && ActsAsClusterAccount(controller.Name) {
 			serviceAccountMetadata["annotations"] = map[string]interface{}{
 				"iam.gke.io/gcp-service-account": cpi.Opts.GcpServiceAccountEmail,
 			}
@@ -2923,6 +2921,37 @@ func GetLocalThreeportAPIEndpoint(authEnabled bool, apiPort int) string {
 func (cpi *ControlPlaneInstaller) getCommand(name string) []interface{} {
 	return []interface{}{
 		fmt.Sprintf("/%s", name),
+	}
+}
+
+// ActsAsClusterAccount reports whether a controller calls Google, and connects
+// to the GKE clusters the control plane creates, as the cluster-creating
+// Google service account rather than as a bare Workload Identity principal.
+//
+// The runtime controller is one of them because it is the controller that
+// installs the bootstrap RBAC on a new cluster. A bare principal holds nothing
+// on a cluster another identity created, so it cannot install the bindings that
+// would give it access. The cluster account holds roles/container.admin, which
+// GKE honors on every cluster in the project. The service account annotation
+// and the account's Workload Identity binding both read this list, so a
+// controller cannot be annotated without being allowed to impersonate.
+func ActsAsClusterAccount(controllerName string) bool {
+	for _, name := range ClusterAccountControllers() {
+		if name == controllerName {
+			return true
+		}
+	}
+
+	return false
+}
+
+// ClusterAccountControllers returns the controllers that act as the cluster
+// account.
+func ClusterAccountControllers() []string {
+	return []string{
+		ThreeportGcpControllerName,
+		ThreeportKubernetesRuntimeControllerName,
+		ThreeportControlPlaneControllerName,
 	}
 }
 

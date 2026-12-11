@@ -762,3 +762,22 @@ func TestInstallRequestedModuleKeepsItsOwnNamespace(t *testing.T) {
 		Group: "batch", Version: "v1", Resource: "jobs",
 	}, namespace, installJobName))
 }
+
+// TestClusterAccountControllers covers which controllers act as the cluster
+// account. The runtime controller has to be one: it installs the bootstrap RBAC
+// on a new cluster, and a bare Workload Identity principal holds nothing there.
+func TestClusterAccountControllers(t *testing.T) {
+	for _, name := range []string{
+		ThreeportGcpControllerName,
+		ThreeportKubernetesRuntimeControllerName,
+		ThreeportControlPlaneControllerName,
+	} {
+		require.True(t, ActsAsClusterAccount(name), name)
+	}
+	for _, name := range []string{
+		ThreeportHelmWorkloadControllerName,
+		ThreeportKubernetesWorkloadControllerName,
+	} {
+		require.False(t, ActsAsClusterAccount(name), name)
+	}
+}
