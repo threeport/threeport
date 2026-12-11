@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
@@ -148,11 +149,120 @@ func ModuleInstallRequest(module *api.ModuleApi, moduleNamespace ...string) stri
 	return strings.Join(parts, " ")
 }
 
+// replacedModuleNamespacePrefix marks the last field of a request that installs
+// a module in place of another one: the namespace the replaced module runs in.
+// A Kubernetes namespace has no "=", so the field cannot be read as one.
+const replacedModuleNamespacePrefix = "replaces="
+
+// ModuleReplaceRequest is the request a module blue-green stores: it installs
+// module into moduleNamespace, and names the namespace of the module it
+// replaces, which is deleted once the install succeeds.
+func ModuleReplaceRequest(module *api.ModuleApi, moduleNamespace, replacedNamespace string) string {
+	return ModuleInstallRequest(module, moduleNamespace) + " " + replacedModuleNamespacePrefix + replacedNamespace
+}
+
+// splitReplacedModuleNamespace returns a request without its replaced module
+// namespace, and that namespace. A request that replaces no module returns
+// itself and an empty namespace.
+func splitReplacedModuleNamespace(raw string) (string, string) {
+	before, last, found := strings.Cut(raw, " "+replacedModuleNamespacePrefix)
+	if !found {
+		return raw, ""
+	}
+	return before, last
+}
+
+// ReplacedModuleNamespace returns the namespace of the module a stored request
+// replaces, or an empty string when it replaces none.
+func ReplacedModuleNamespace(raw string) string {
+	_, replaced := splitReplacedModuleNamespace(raw)
+	return replaced
+}
+
+// ReplacedModuleNamespaceAnnotation, on the namespace of a control plane a
+// module blue-green replaces, names the namespace of the module the new control
+// plane's install replaces.  That control plane namespace is kept until a
+// module install on the new control plane succeeds, the reinstall that recovers
+// from a failed one included, so the old module's namespace is known until the
+// cleanup that deletes both of them.
+const ReplacedModuleNamespaceAnnotation = "threeport.io/replaced-module-namespace"
+
+// RecordReplacedModuleNamespace annotates the namespace of the control plane
+// being replaced with the namespace of the module request replaces.  A request
+// that replaces no module records nothing.
+func RecordReplacedModuleNamespace(
+	kubeClient dynamic.Interface,
+	controlPlaneNamespace string,
+	request string,
+) error {
+	replaced := ReplacedModuleNamespace(request)
+	if replaced == "" {
+		return nil
+	}
+	patch := fmt.Appendf(nil, `{"metadata":{"annotations":{%q:%q}}}`, ReplacedModuleNamespaceAnnotation, replaced)
+	if _, err := kubeClient.Resource(namespaceGVR).Patch(
+		context.Background(),
+		controlPlaneNamespace,
+		types.MergePatchType,
+		patch,
+		metav1.PatchOptions{},
+	); err != nil {
+		return fmt.Errorf("failed to record replaced module namespace %s on namespace %s: %w", replaced, controlPlaneNamespace, err)
+	}
+
+	return nil
+}
+
+// DeleteRecordedReplacedModuleNamespace deletes the module namespace recorded
+// on the namespace of a replaced control plane, so the old module stops once
+// its replacement runs.  A control plane namespace that is gone, or that
+// records no module namespace, deletes nothing, and a module namespace already
+// gone is success, so a retry after a later failure is safe.
+func DeleteRecordedReplacedModuleNamespace(
+	kubeClient dynamic.Interface,
+	mapper *meta.RESTMapper,
+	controlPlaneNamespace string,
+) error {
+	recorded, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), controlPlaneNamespace, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to get namespace %s: %w", controlPlaneNamespace, err)
+	}
+	replaced := recorded.GetAnnotations()[ReplacedModuleNamespaceAnnotation]
+	if replaced == "" {
+		return nil
+	}
+	if err := DeleteNamespaces(kubeClient, mapper, []string{replaced}); err != nil {
+		return fmt.Errorf("failed to delete namespace %s of the replaced module: %w", replaced, err)
+	}
+	fmt.Printf("Info: deleted namespace %s of the replaced module\n", replaced)
+
+	return nil
+}
+
+// ValidModuleName returns an error for a module name a module install cannot
+// use: its image names are threeport- and the part of the name before
+// -module-api, so a name without that suffix names no image.
+func ValidModuleName(moduleName string) error {
+	if moduleKebab(moduleName) == "" {
+		return fmt.Errorf("module name %s does not end in %s, so it names no image", moduleName, moduleAPINameSuffix)
+	}
+
+	return nil
+}
+
 // moduleFromInstallRequest reads the stored name, image namespace, tag, and
 // module namespace. The module namespace is empty when the request has none.
+// The namespace of a replaced module is read by ReplacedModuleNamespace.
 func moduleFromInstallRequest(raw string) (*api.ModuleApi, string, error) {
 	// reject a request that is missing one of the three fields
-	parts := strings.Split(raw, " ")
+	request, replaced := splitReplacedModuleNamespace(raw)
+	if strings.Contains(raw, " "+replacedModuleNamespacePrefix) && replaced == "" {
+		return nil, "", fmt.Errorf("module install request %q is missing a field", raw)
+	}
+	parts := strings.Split(request, " ")
 	if len(parts) < 3 || len(parts) > 4 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return nil, "", fmt.Errorf("module install request %q is missing a field", raw)
 	}
@@ -592,7 +702,19 @@ func installNamespace(module *api.ModuleApi, moduleNamespace string) string {
 
 // defaultModuleNamespace returns the namespace an install uses when none is set.
 func defaultModuleNamespace(module *api.ModuleApi) string {
-	return moduleWorkloadPrefix + moduleKebab(util.DerefString(module.Name))
+	return DefaultModuleNamespace(util.DerefString(module.Name))
+}
+
+// DefaultModuleNamespace returns the namespace a module of this name installs
+// into when the install names none: threeport- and the module's kebab name.
+func DefaultModuleNamespace(moduleName string) string {
+	return moduleWorkloadPrefix + moduleKebab(moduleName)
+}
+
+// ModuleNamespace returns the namespace a module runs in: the one its endpoint
+// records, or the default for its name when the endpoint records none.
+func ModuleNamespace(module *api.ModuleApi) string {
+	return moduleWorkloadNamespace(module)
 }
 
 // recordedModuleNamespace returns the namespace the module endpoint records.

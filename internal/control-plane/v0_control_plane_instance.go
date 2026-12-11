@@ -1541,7 +1541,12 @@ func removeSourceAfterInstall(
 		return nil
 	}
 
-	// remove the source, then clear the record so the cleanup runs once
+	// remove the module a module blue-green replaced, which the source
+	// namespace records, then the source, then clear the record so the
+	// cleanup runs once
+	if err := threeport.DeleteRecordedReplacedModuleNamespace(kubeClient, mapper, from); err != nil {
+		return err
+	}
 	if err := cli.RemoveReplacedNamespace(
 		kubeClient,
 		mapper,

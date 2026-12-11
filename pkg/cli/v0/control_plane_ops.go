@@ -300,40 +300,121 @@ func UpgradeModule(
 	return nil
 }
 
-// ModuleInstallRequestFor returns the install request for a module from the
-// image its record holds on the named child, or on the connected control plane
-// when the name is empty. A module upgrade saves the new image there first.
-func ModuleInstallRequestFor(
+// ModuleReplacement names the module a module blue-green installs and the one
+// it replaces.
+type ModuleReplacement struct {
+	// The module whose record the upgrade replaces. It keeps running, with
+	// its recorded image, until the new module's install succeeds.
+	OldModuleName string
+	// The module the new control plane installs.
+	NewModuleName string
+	// The Kubernetes namespace of the new module. Empty derives it from
+	// NewModuleName.
+	NewModuleNamespace string
+	// The image of the new module. An empty image namespace takes the one
+	// the old module records.
+	ImageNamespace string
+	ImageTag       string
+}
+
+// ModuleReplaceRequestFor returns the install request of a module blue-green
+// on the named child. The old module is read from the child's API, for the
+// namespace its endpoint records and for its image namespace. Its record is
+// left unchanged.
+func ModuleReplaceRequestFor(
 	currentClient *http.Client,
 	currentEndpoint string,
 	controlPlaneName string,
-	moduleName string,
+	replacement ModuleReplacement,
 ) (string, error) {
-	// read the module record from the API that stores it
+	// the two modules are different modules, and the new one names its images
+	if err := replacement.validNames(); err != nil {
+		return "", err
+	}
+
+	// read the modules from the API that stores them
 	target, err := resolveControlPlane(currentClient, currentEndpoint, controlPlaneName, false)
 	if err != nil {
 		return "", err
 	}
-	module, err := client.GetModuleApiByName(target.APIClient, target.APIEndpoint, moduleName)
+	modules, err := client.GetModuleApis(target.APIClient, target.APIEndpoint)
 	if err != nil {
-		return "", fmt.Errorf("failed to get module api: %w", err)
+		return "", fmt.Errorf("failed to get module apis: %w", err)
 	}
 
-	return moduleInstallRequestFromRecord(module)
+	return replacement.request(*modules)
 }
 
-// moduleInstallRequestFromRecord builds an install request from a module
-// record. The install job needs both coordinates of the image.
-func moduleInstallRequestFromRecord(module *api.ModuleApi) (string, error) {
-	// refuse a record that lacks the image namespace or tag
-	if util.DerefString(module.ImageNamespace) == "" || util.DerefString(module.ImageTag) == "" {
-		return "", fmt.Errorf(
-			"module %s has no recorded image namespace or tag to reinstall",
-			util.DerefString(module.Name),
-		)
+// validNames refuses a replacement that does not name two modules, or whose
+// new module names no image.
+func (replacement ModuleReplacement) validNames() error {
+	if replacement.OldModuleName == "" || replacement.NewModuleName == "" {
+		return errors.New("both the old and the new module name are required")
+	}
+	if replacement.OldModuleName == replacement.NewModuleName {
+		return fmt.Errorf("new module name %s is the name of the module it replaces: choose a different name", replacement.NewModuleName)
 	}
 
-	return installer.ModuleInstallRequest(module), nil
+	return installer.ValidModuleName(replacement.NewModuleName)
+}
+
+// request returns the install request that installs the new module in place
+// of the old one, from the modules the control plane records.  The new module
+// takes neither the name nor the namespace of a module already installed: the
+// restore deletes the namespace the new module installs into.
+func (replacement ModuleReplacement) request(modules []api.ModuleApi) (string, error) {
+	if err := replacement.validNames(); err != nil {
+		return "", err
+	}
+
+	// find the old module
+	var old *api.ModuleApi
+	for i := range modules {
+		if util.DerefString(modules[i].Name) == replacement.OldModuleName {
+			old = &modules[i]
+		}
+	}
+	if old == nil {
+		return "", fmt.Errorf("module %s is not installed", replacement.OldModuleName)
+	}
+
+	// the new module runs in a namespace no installed module runs in
+	newNamespace := replacement.NewModuleNamespace
+	if newNamespace == "" {
+		newNamespace = installer.DefaultModuleNamespace(replacement.NewModuleName)
+	}
+	for i := range modules {
+		name := util.DerefString(modules[i].Name)
+		if name == replacement.NewModuleName {
+			return "", fmt.Errorf("module %s is already installed: choose a different new module name", name)
+		}
+		if installer.ModuleNamespace(&modules[i]) == newNamespace {
+			return "", fmt.Errorf(
+				"module %s would install into namespace %s, where module %s runs: pass --new-module-namespace",
+				replacement.NewModuleName, newNamespace, name,
+			)
+		}
+	}
+	oldNamespace := installer.ModuleNamespace(old)
+
+	// the install job needs both coordinates of the image
+	imageNamespace := replacement.ImageNamespace
+	if imageNamespace == "" {
+		imageNamespace = util.DerefString(old.ImageNamespace)
+	}
+	if imageNamespace == "" {
+		return "", fmt.Errorf("module %s records no image namespace: pass --module-image-namespace", replacement.OldModuleName)
+	}
+	if replacement.ImageTag == "" {
+		return "", fmt.Errorf("module %s has no image tag: pass --module-image-tag", replacement.NewModuleName)
+	}
+
+	module := &api.ModuleApi{
+		Name:           &replacement.NewModuleName,
+		ImageNamespace: &imageNamespace,
+		ImageTag:       &replacement.ImageTag,
+	}
+	return installer.ModuleReplaceRequest(module, newNamespace, oldNamespace), nil
 }
 
 // BackupNamedControlPlane backs up the named control plane. A child may back itself up.
@@ -872,6 +953,15 @@ func runBlueGreen(
 	}
 
 	// replace only the module being installed, and bring the others back
+	// a module blue-green records the old module's namespace on the source
+	// namespace, which stays until the new module's install succeeds
+	if err := installer.RecordReplacedModuleNamespace(
+		source.Kube,
+		namespace,
+		util.DerefString(source.Instance.ModuleInstall),
+	); err != nil {
+		return err
+	}
 	replaced, others := installer.SplitModuleScales(util.DerefString(source.Instance.ModuleInstall), modules)
 	if err := installer.DeleteModuleNamespaces(source.Kube, source.Mapper, replaced); err != nil {
 		return err
