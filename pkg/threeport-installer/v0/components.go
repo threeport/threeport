@@ -602,7 +602,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 			"apiVersion": "rbac.authorization.k8s.io/v1",
 			"kind":       "ClusterRole",
 			"metadata": map[string]interface{}{
-				"name": "threeport-controllers-threeportworkloads",
+				"name": cpi.controlPlaneClusterRoleName(threeportWorkloadsClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -625,6 +625,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportWorkloadClusterRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportWorkloadClusterRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport controllers threeportworkloads cluster role: %w", err)
 	}
@@ -731,11 +732,12 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 				"roleRef": map[string]interface{}{
 					"apiGroup": "rbac.authorization.k8s.io",
 					"kind":     "ClusterRole",
-					"name":     "threeport-controllers-threeportworkloads",
+					"name":     cpi.controlPlaneClusterRoleName(threeportWorkloadsClusterRoleName),
 				},
 				"subjects": threeportWorkloadSubjects,
 			},
 		}
+		cpi.labelForControlPlane(threeportWorkloadClusterRoleBinding)
 		if err := cpi.CreateOrUpdateKubeResource(threeportWorkloadClusterRoleBinding, kubeClient, mapper); err != nil {
 			return fmt.Errorf("failed to create threeportworkloads cluster role binding for %s: %w", controller.Name, err)
 		}
@@ -782,6 +784,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 					"subjects": clusterAdminSubjects,
 				},
 			}
+			cpi.labelForControlPlane(clusterAdminBinding)
 			if err := cpi.CreateOrUpdateKubeResource(clusterAdminBinding, kubeClient, mapper); err != nil {
 				return fmt.Errorf("failed to create %s cluster-admin binding: %w", controller.Name, err)
 			}
@@ -838,6 +841,9 @@ func (cpi *ControlPlaneInstaller) CreateOrUpdateKubeResource(
 	}
 
 	if cpi.Opts.CreateOrUpdateKubeResources {
+		if err := replaceBindingForAnotherRole(resource, kubeClient); err != nil {
+			return err
+		}
 		if _, err := kube.CreateOrUpdateResource(resource, kubeClient, *mapper); err != nil {
 			return fmt.Errorf("failed to create/update resource: %w", err)
 		}
@@ -1125,7 +1131,16 @@ func (cpi *ControlPlaneInstaller) DeleteControlPlaneRoleBindings(
 			return err
 		}
 	}
-	return nil
+
+	// delete the roles and bindings labeled with this control plane's name
+	if cpi.Opts.ControlPlaneName == "" {
+		return nil
+	}
+	selector := metav1.ListOptions{LabelSelector: LabelControlPlane + "=" + cpi.Opts.ControlPlaneName}
+	if err := deleteLabeled(kubeClient, clusterRoleGVR, "ClusterRole", selector, cpi.Opts.ControlPlaneName, ""); err != nil {
+		return err
+	}
+	return deleteLabeled(kubeClient, clusterRoleBindingGVR, "ClusterRoleBinding", selector, cpi.Opts.ControlPlaneName, SupportServicesOperatorManagerBindingName)
 }
 
 // kubeObject returns an object with only its name set, for a delete.
@@ -1261,108 +1276,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 	}
 	agentImagePullSecrets := cpi.getImagePullSecrets(cpi.Opts.AgentInfo.ImagePullSecretName)
 
-	var threeportAgentCRD = &unstructured.Unstructured{
-		Object: map[string]interface{}{
-			"apiVersion": "apiextensions.k8s.io/v1",
-			"kind":       "CustomResourceDefinition",
-			"metadata": map[string]interface{}{
-				"annotations": map[string]interface{}{
-					"controller-gen.kubebuilder.io/version": "v0.11.3",
-				},
-				"creationTimestamp": nil,
-				"name":              "threeportworkloads.control-plane.threeport.io",
-			},
-			"spec": map[string]interface{}{
-				"group": "control-plane.threeport.io",
-				"names": map[string]interface{}{
-					"kind":     "ThreeportWorkload",
-					"listKind": "ThreeportWorkloadList",
-					"plural":   "threeportworkloads",
-					"singular": "threeportworkload",
-				},
-				"scope": "Cluster",
-				"versions": []interface{}{
-					map[string]interface{}{
-						"name": "v1alpha1",
-						"schema": map[string]interface{}{
-							"openAPIV3Schema": map[string]interface{}{
-								"description": "ThreeportWorkload is the Schema for the threeportworkloads API",
-								"properties": map[string]interface{}{
-									"apiVersion": map[string]interface{}{
-										"description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
-										"type":        "string",
-									},
-									"kind": map[string]interface{}{
-										"description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
-										"type":        "string",
-									},
-									"metadata": map[string]interface{}{
-										"type": "object",
-									},
-									"spec": map[string]interface{}{
-										"description": "ThreeportWorkloadSpec defines the desired state of ThreeportWorkload",
-										"properties": map[string]interface{}{
-											"workloadType": map[string]interface{}{
-												"description": "WorkloadType informs the threeport agent which threeport API type was used to represent a Kubernetes workload.",
-												"enum": []interface{}{
-													"KubernetesWorkloadInstance",
-													"HelmWorkloadInstance",
-												},
-												"type": "string",
-											},
-											"workloadInstanceId": map[string]interface{}{
-												"description": "KubernetesWorkloadInstance is the unique ID for a threeport object that represents a deployed instance of a workload.",
-												"type":        "integer",
-											},
-											"workloadResourceInstances": map[string]interface{}{
-												"description": "WorkloadResources is a slice of WorkloadResource objects.",
-												"items": map[string]interface{}{
-													"description": "WorkloadResource is a Kubernetes resource that should be watched and reported upon by the threeport agent.",
-													"properties": map[string]interface{}{
-														"group": map[string]interface{}{
-															"type": "string",
-														},
-														"kind": map[string]interface{}{
-															"type": "string",
-														},
-														"name": map[string]interface{}{
-															"type": "string",
-														},
-														"namespace": map[string]interface{}{
-															"type": "string",
-														},
-														"threeportID": map[string]interface{}{
-															"type": "integer",
-														},
-														"version": map[string]interface{}{
-															"type": "string",
-														},
-													},
-													"type": "object",
-												},
-												"type": "array",
-											},
-										},
-										"type": "object",
-									},
-									"status": map[string]interface{}{
-										"description": "ThreeportWorkloadStatus defines the observed state of ThreeportWorkload",
-										"type":        "object",
-									},
-								},
-								"type": "object",
-							},
-						},
-						"served":  true,
-						"storage": true,
-						"subresources": map[string]interface{}{
-							"status": map[string]interface{}{},
-						},
-					},
-				},
-			},
-		},
-	}
+	threeportAgentCRD := ThreeportWorkloadCRD()
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentCRD, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent CRD: %w", err)
 	}
@@ -1468,7 +1382,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			"kind":       "ClusterRole",
 			"metadata": map[string]interface{}{
 				"creationTimestamp": nil,
-				"name":              "threeport-agent-manager-role",
+				"name":              cpi.controlPlaneClusterRoleName(agentManagerClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -1528,6 +1442,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentManagerRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentManagerRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent manager role: %w", err)
 	}
@@ -1545,7 +1460,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 					"app.kubernetes.io/part-of":    cpi.Opts.Namespace,
 					"app.kubernetes.io/managed-by": "threeport",
 				},
-				"name": "threeport-agent-metrics-reader",
+				"name": cpi.controlPlaneClusterRoleName(agentMetricsReaderClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -1559,6 +1474,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentMetricsReaderRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentMetricsReaderRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent metrics reader role: %w", err)
 	}
@@ -1576,7 +1492,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 					"app.kubernetes.io/part-of":    cpi.Opts.Namespace,
 					"app.kubernetes.io/managed-by": "threeport",
 				},
-				"name": "threeport-agent-proxy-role",
+				"name": cpi.controlPlaneClusterRoleName(agentProxyClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -1604,6 +1520,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentProxyRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentProxyRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent proxy role: %w", err)
 	}
@@ -1661,7 +1578,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			"roleRef": map[string]interface{}{
 				"apiGroup": "rbac.authorization.k8s.io",
 				"kind":     "ClusterRole",
-				"name":     "threeport-agent-manager-role",
+				"name":     cpi.controlPlaneClusterRoleName(agentManagerClusterRoleName),
 			},
 			"subjects": []interface{}{
 				map[string]interface{}{
@@ -1672,6 +1589,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentManagerRoleBinding)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentManagerRoleBinding, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent manager role binding: %w", err)
 	}
@@ -1695,7 +1613,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			"roleRef": map[string]interface{}{
 				"apiGroup": "rbac.authorization.k8s.io",
 				"kind":     "ClusterRole",
-				"name":     "threeport-agent-proxy-role",
+				"name":     cpi.controlPlaneClusterRoleName(agentProxyClusterRoleName),
 			},
 			"subjects": []interface{}{
 				map[string]interface{}{
@@ -1706,6 +1624,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentProxyRoleBinding)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentProxyRoleBinding, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent proxy role binding: %w", err)
 	}
@@ -2606,6 +2525,15 @@ func (cpi *ControlPlaneInstaller) agentInstanceLabel() string {
 	return "threeport-agent-" + cpi.Opts.ControlPlaneName
 }
 
+const (
+	// agentManagerClusterRoleName is the base name of the agent's manager role.
+	agentManagerClusterRoleName = "threeport-agent-manager-role"
+	// agentMetricsReaderClusterRoleName is the base name of the agent's metrics role.
+	agentMetricsReaderClusterRoleName = "threeport-agent-metrics-reader"
+	// agentProxyClusterRoleName is the base name of the agent's proxy role.
+	agentProxyClusterRoleName = "threeport-agent-proxy-role"
+)
+
 // agentManagerBindingName returns the name of the agent's manager
 // ClusterRoleBinding.  It is cluster-scoped, so it is qualified with the
 // namespace to keep agents installed in different namespaces of one cluster
@@ -2964,6 +2892,117 @@ func (cpi *ControlPlaneInstaller) computeSpaceWorkloadControllerBinding(
 					"kind":     "User",
 					"name":     computeSpaceWorkloadControllerSubject(gcpProjectID, controlPlaneNamespace, controllerName, serviceAccountEmail),
 					"apiGroup": "rbac.authorization.k8s.io",
+				},
+			},
+		},
+	}
+}
+
+// ThreeportWorkloadCRDName is the custom resource definition of ThreeportWorkload.
+const ThreeportWorkloadCRDName = "threeportworkloads.control-plane.threeport.io"
+
+// ThreeportWorkloadCRD returns the custom resource definition of
+// ThreeportWorkload, which every control plane on a cluster shares: its name
+// is the API, so it is updated in place and never deleted.
+func ThreeportWorkloadCRD() *unstructured.Unstructured {
+	return &unstructured.Unstructured{
+		Object: map[string]interface{}{
+			"apiVersion": "apiextensions.k8s.io/v1",
+			"kind":       "CustomResourceDefinition",
+			"metadata": map[string]interface{}{
+				"annotations": map[string]interface{}{
+					"controller-gen.kubebuilder.io/version": "v0.11.3",
+				},
+				"creationTimestamp": nil,
+				"name":              ThreeportWorkloadCRDName,
+			},
+			"spec": map[string]interface{}{
+				"group": "control-plane.threeport.io",
+				"names": map[string]interface{}{
+					"kind":     "ThreeportWorkload",
+					"listKind": "ThreeportWorkloadList",
+					"plural":   "threeportworkloads",
+					"singular": "threeportworkload",
+				},
+				"scope": "Cluster",
+				"versions": []interface{}{
+					map[string]interface{}{
+						"name": "v1alpha1",
+						"schema": map[string]interface{}{
+							"openAPIV3Schema": map[string]interface{}{
+								"description": "ThreeportWorkload is the Schema for the threeportworkloads API",
+								"properties": map[string]interface{}{
+									"apiVersion": map[string]interface{}{
+										"description": "APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources",
+										"type":        "string",
+									},
+									"kind": map[string]interface{}{
+										"description": "Kind is a string value representing the REST resource this object represents. Servers may infer this from the endpoint the client submits requests to. Cannot be updated. In CamelCase. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds",
+										"type":        "string",
+									},
+									"metadata": map[string]interface{}{
+										"type": "object",
+									},
+									"spec": map[string]interface{}{
+										"description": "ThreeportWorkloadSpec defines the desired state of ThreeportWorkload",
+										"properties": map[string]interface{}{
+											"workloadType": map[string]interface{}{
+												"description": "WorkloadType informs the threeport agent which threeport API type was used to represent a Kubernetes workload.",
+												"enum": []interface{}{
+													"KubernetesWorkloadInstance",
+													"HelmWorkloadInstance",
+												},
+												"type": "string",
+											},
+											"workloadInstanceId": map[string]interface{}{
+												"description": "KubernetesWorkloadInstance is the unique ID for a threeport object that represents a deployed instance of a workload.",
+												"type":        "integer",
+											},
+											"workloadResourceInstances": map[string]interface{}{
+												"description": "WorkloadResources is a slice of WorkloadResource objects.",
+												"items": map[string]interface{}{
+													"description": "WorkloadResource is a Kubernetes resource that should be watched and reported upon by the threeport agent.",
+													"properties": map[string]interface{}{
+														"group": map[string]interface{}{
+															"type": "string",
+														},
+														"kind": map[string]interface{}{
+															"type": "string",
+														},
+														"name": map[string]interface{}{
+															"type": "string",
+														},
+														"namespace": map[string]interface{}{
+															"type": "string",
+														},
+														"threeportID": map[string]interface{}{
+															"type": "integer",
+														},
+														"version": map[string]interface{}{
+															"type": "string",
+														},
+													},
+													"type": "object",
+												},
+												"type": "array",
+											},
+										},
+										"type": "object",
+									},
+									"status": map[string]interface{}{
+										"description": "ThreeportWorkloadStatus defines the observed state of ThreeportWorkload",
+										"type":        "object",
+									},
+								},
+								"type": "object",
+							},
+						},
+						"served":  true,
+						"storage": true,
+						"subresources": map[string]interface{}{
+							"status": map[string]interface{}{},
+						},
+					},
 				},
 			},
 		},
