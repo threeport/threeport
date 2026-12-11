@@ -1044,6 +1044,42 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 			g.Line()
 		}
 
+		// emit a wait for the API server deployment to roll out before the
+		// readiness GET: on an upgrade the old pod stays ready until the new one
+		// is, so a GET alone can be answered by the API server being replaced
+		g.Comment("wait for every API server replica to run the spec just applied, so")
+		g.Comment("the check below is answered by the new API server, not the one it replaces")
+		g.Qual("github.com/threeport/threeport/pkg/cli/v0", "Info").Call(
+			Lit(fmt.Sprintf(
+				"Waiting for the %s module API server to roll out",
+				moduleNameKebab,
+			)),
+		)
+		g.If(Err().Op(":=").Qual(
+			"github.com/threeport/threeport/pkg/threeport-installer/v0",
+			"WaitForRollout",
+		).Call(
+			Line().Id("i").Dot("KubeClient"),
+			Line().Qual("k8s.io/apimachinery/pkg/runtime/schema", "GroupVersionResource").Values(Dict{
+				Id("Group"):    Lit("apps"),
+				Id("Version"):  Lit("v1"),
+				Id("Resource"): Lit("deployments"),
+			}),
+			Line().Id("i").Dot("ModuleNamespace"),
+			Line().Id("apiServerName"),
+			Line().Nil(),
+			Line(),
+		), Err().Op("!=").Nil()).Block(
+			Return(Qual("fmt", "Errorf").Call(
+				Lit(fmt.Sprintf(
+					"%s module API server did not roll out: %%w",
+					moduleNameKebab,
+				)),
+				Err(),
+			)),
+		)
+		g.Line()
+
 		// emit a wait that GETs that path through the Threeport API until 200
 		// the poll runs last so the API Service already exists
 		// a 200 means the module is serving through the Threeport API proxy

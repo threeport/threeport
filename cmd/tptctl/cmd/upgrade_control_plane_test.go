@@ -302,6 +302,28 @@ func TestTheUpgradeWaitsForTheRolloutRatherThanTheApiCall(t *testing.T) {
 	}
 }
 
+// TestAFirstRolloutThatFailsSaysNothingAboutGoingBack covers a workload that
+// had no images before, as a module's API server on its first install: there
+// is no upgrade to go back from, so the error does not offer one.
+func TestAFirstRolloutThatFailsSaysNothingAboutGoingBack(t *testing.T) {
+	resource := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	listKinds := map[schema.GroupVersionResource]string{resource: "DeploymentList"}
+
+	originalAttempts, originalPoll := installer.RolloutAttempts, installer.RolloutPollSeconds
+	installer.RolloutAttempts, installer.RolloutPollSeconds = 2, 1
+	t.Cleanup(func() { installer.RolloutAttempts, installer.RolloutPollSeconds = originalAttempts, originalPoll })
+
+	deployment := deploymentWithStatus("first-install", 1, 1, 1, 1, 1, 0)
+	client := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds, deployment)
+
+	err := installer.WaitForRollout(client, resource, deployment.GetNamespace(), deployment.GetName(), nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "first-install did not roll out within 2 seconds")
+	assert.Contains(t, err.Error(), "0 of 1 new replica(s) available")
+	assert.NotContains(t, err.Error(), "part upgraded")
+	assert.NotContains(t, err.Error(), "it was running")
+}
+
 func TestPinnedComponentsWarning(t *testing.T) {
 	component := func(name, tag string) *api_v0.ControlPlaneComponent {
 		return &api_v0.ControlPlaneComponent{Name: name, ImageTag: tag}
