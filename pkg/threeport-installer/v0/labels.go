@@ -17,7 +17,9 @@ const (
 	LabelTier = "threeport.io/tier"
 	// Label key naming the install a workload belongs to
 	LabelInstall = "threeport.io/install"
-	// Label key naming the control plane that may update the support services operator
+	// Label key naming the control plane that owns an object: its namespace,
+	// ClusterRole and ClusterRoleBinding objects, and the support services
+	// operator binding of the control plane that may update the operator
 	LabelControlPlane = "threeport.io/control-plane"
 )
 

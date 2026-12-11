@@ -683,12 +683,13 @@ func v0ControlPlaneInstanceCreated(
 			return controller.Retry(fmt.Errorf("failed to retarget installed modules: %w", err))
 		}
 
-		// delete the source namespace, which a child control plane never shares
+		// delete the source namespace, which a child control plane never shares,
+		// and the cluster objects of the control plane it held
 		if cpi.Opts.FromNamespace != cpi.Opts.Namespace {
-			if err := threeport.DeleteNamespaces(
+			if err := threeport.DeleteReplacedControlPlane(
 				dynamicKubeClient,
 				mapper,
-				[]string{cpi.Opts.FromNamespace},
+				cpi.Opts.FromNamespace,
 			); err != nil {
 				return controller.Retry(fmt.Errorf("failed to delete source namespace %s: %w", cpi.Opts.FromNamespace, err))
 			}
@@ -2261,6 +2262,7 @@ func v0ControlPlaneInstanceDeleted(
 
 	// delete the cluster role bindings, which the namespace delete leaves behind
 	cpi := threeport.NewInstaller(threeport.Namespace(*controlPlaneInstance.Namespace))
+	cpi.Opts.ControlPlaneName = util.DerefString(controlPlaneInstance.Name)
 	if err := cpi.DeleteControlPlaneRoleBindings(deleteDynamicClient, deleteMapper); err != nil {
 		return controller.Retry(fmt.Errorf("failed to delete control plane role bindings: %w", err))
 	}
