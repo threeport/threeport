@@ -1187,9 +1187,10 @@ func RemoveReplacedNamespace(
 		return nil
 	}
 
-	// delete the replaced control plane namespace
+	// delete the replaced control plane namespace, then the cluster objects
+	// of the control plane it held
 	fmt.Printf("Info: deleting source namespace %s\n", namespace)
-	if err := installer.DeleteNamespaces(kube, mapper, []string{namespace}); err != nil {
+	if err := installer.DeleteReplacedControlPlane(kube, mapper, namespace); err != nil {
 		return fmt.Errorf("failed to delete source namespace %s: %w", namespace, err)
 	}
 	fmt.Printf("Info: deleted source namespace %s\n", namespace)

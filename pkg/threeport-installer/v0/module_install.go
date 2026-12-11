@@ -278,7 +278,7 @@ func (cpi *ControlPlaneInstaller) ensureControlPlaneControllerAccount(
 		"apiVersion": "rbac.authorization.k8s.io/v1",
 		"kind":       "ClusterRole",
 		"metadata": map[string]interface{}{
-			"name": threeportWorkloadsClusterRoleName,
+			"name": cpi.controlPlaneClusterRoleName(threeportWorkloadsClusterRoleName),
 		},
 		"rules": []interface{}{
 			map[string]interface{}{
@@ -296,6 +296,7 @@ func (cpi *ControlPlaneInstaller) ensureControlPlaneControllerAccount(
 			},
 		},
 	}}
+	cpi.labelForControlPlane(role)
 	if _, err := kube.CreateOrUpdateResource(role, kubeClient, *mapper); err != nil {
 		return fmt.Errorf("failed to create threeport controllers threeportworkloads cluster role: %w", err)
 	}
@@ -325,8 +326,9 @@ func (cpi *ControlPlaneInstaller) ensureControlPlaneControllerAccount(
 		kubeClient,
 		mapper,
 		fmt.Sprintf("%s-%s-threeportworkloads", namespace, account),
-		threeportWorkloadsClusterRoleName,
+		cpi.controlPlaneClusterRoleName(threeportWorkloadsClusterRoleName),
 		subjects,
+		cpi.Opts.ControlPlaneName,
 	); err != nil {
 		return err
 	}
@@ -337,6 +339,7 @@ func (cpi *ControlPlaneInstaller) ensureControlPlaneControllerAccount(
 		fmt.Sprintf("%s-%s-%s", namespace, account, clusterAdminClusterRoleName),
 		clusterAdminClusterRoleName,
 		subjects,
+		cpi.Opts.ControlPlaneName,
 	)
 }
 
@@ -370,6 +373,7 @@ func ensureControllerClusterRoleBinding(
 	mapper *meta.RESTMapper,
 	name, role string,
 	subjects []interface{},
+	controlPlaneName string,
 ) error {
 	// write the binding
 	binding := &unstructured.Unstructured{Object: map[string]interface{}{
@@ -385,11 +389,9 @@ func ensureControllerClusterRoleBinding(
 		},
 		"subjects": subjects,
 	}}
-	if _, err := kube.CreateOrUpdateResource(binding, kubeClient, *mapper); err != nil {
-		return fmt.Errorf("failed to create cluster role binding %s: %w", name, err)
-	}
+	labelForControlPlane(binding, controlPlaneName)
 
-	return nil
+	return applyClusterRoleBinding(binding, kubeClient, mapper)
 }
 
 // EnsureModuleInstallJob moves a module install toward its requested image and
