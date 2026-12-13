@@ -108,5 +108,10 @@ deployments have none.
 * The reconciler locks each instance, not the capability. Modules need a way
   to keep a Release Function on one instance from removing a capability that
   another instance's Ensure Function just found. This is still open.
+* The Release Function runs only when a module instance is deleted. If the
+  last instances on a runtime are module bypass instances, deleting them
+  triggers no Release Function, and the capability stays deployed until a
+  module instance there is next deleted. How modules detect these deletions
+  is still open.
 * Users who create instances without the module must make sure the
   capability is already deployed.

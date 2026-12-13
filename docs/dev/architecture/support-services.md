@@ -291,8 +291,9 @@ sequenceDiagram
 
 ## Capability Lifecycle
 
-A capability exists on a runtime only while that runtime has instances that
-use it ([ADR 0005](adrs/0005-deploy-capabilities-on-demand.md)):
+A capability is deployed on a runtime when instances there first need it, and
+removed when they no longer do
+([ADR 0005](adrs/0005-deploy-capabilities-on-demand.md)):
 
 * **Module installed:** nothing is deployed. Installing a module adds its API
   and controller to the control plane only.
@@ -351,6 +352,14 @@ The Release Function counts resources in the cluster, not instance objects in
 the module's database. Instances created by
 [module bypass instance deployment](#module-bypass-instance-deployment) have no
 module object, and the capability must not be removed from under them.
+
+The Release Function runs only when a module instance is deleted. If the
+instances left on a runtime are module bypass instances, the module gets no
+notification when they are deleted later. The capability then stays deployed
+until a module instance on that runtime is next deleted. This errs on the safe
+side: an unused capability costs compute, but a capability removed too early
+breaks the instances that use it. How modules detect these later deletions is
+an [open question](#open-questions).
 
 The instance workload must be fully removed before the Release Function
 counts, or the instance being deleted counts as one that remains. If its
@@ -528,6 +537,10 @@ In addition:
   resources while another instance's Ensure Function finds the capability
   present, the capability can be deleted from under the new instance. Modules
   need a way to serialize Ensure and Release for each runtime.
+* **Deleted bypass instances.** When the last instances on a runtime are
+  module bypass instances, their deletion triggers no Release Function, and
+  the unused capability stays deployed. Modules could watch the qualifying
+  resources on each runtime, or check again on a schedule.
 * **Shared interfaces across implementations.** Several modules may implement
   the same kind of service, for example ingress with Kong or Envoy Gateway. It
   is not yet decided whether modules of one kind share a common object shape,
