@@ -10,6 +10,23 @@ to date with the code. For why modules have their own API server instead of
 extending the core Threeport API, see
 [ADR 0001: Control Plane Modules](adrs/0001-control-plane-modules.md).
 
+## Contents
+
+* [Context](#context)
+* [System Overview](#system-overview)
+  * [Example: Creating a Module Object](#example-creating-a-module-object)
+* [Module Registration and Routing](#module-registration-and-routing)
+* [Namespacing](#namespacing)
+* [Installation](#installation)
+  * [Control Plane Lifecycle](#control-plane-lifecycle)
+* [Developing a Module with the SDK](#developing-a-module-with-the-sdk)
+  * [1. Write the SDK Config](#1-write-the-sdk-config)
+  * [2. Create the API Objects](#2-create-the-api-objects)
+  * [3. Generate the Code](#3-generate-the-code)
+  * [4. Write the Reconcilers](#4-write-the-reconcilers)
+  * [5. Build and Install](#5-build-and-install)
+* [Code Map](#code-map)
+
 ## Context
 
 Modules orchestrate the app lifecycle for a specific type of app with a common
