@@ -147,11 +147,19 @@ The core API keeps its `ModuleRouter` (`pkg/api/v0/module_router.go`) in line
 with the `ModuleApiRoute` records:
 
 * At startup it loads every route from the database.
-* After a route is committed or deleted, it reconciles that path against the
-  database. It does this after the transaction commits, so the router never
-  serves a route that the database doesn't have.
-* Every 30 seconds it re-reads all routes, so that multiple replicas of the
-  core API converge.
+* After a transaction that creates or deletes a route commits, the replica
+  that handled the request reconciles that path against the database. It
+  reads committed state, so a create or delete that rolls back never changes
+  the router. If the read fails, the replica retries the path every 10
+  seconds until it succeeds.
+* Every 30 seconds each replica re-reads all routes. This is how the other
+  replicas of the core API pick up a route change.
+
+A route change therefore takes effect on the replica that handled it right
+after the transaction commits, unless that replica's read fails, and on the
+other replicas at their next re-read.
+Until then, another replica can go on serving a deleted route, or not yet
+serve a new one.
 
 A request matches a route when the registered path is a prefix of the request
 path, compared segment by segment. One registered route,
