@@ -12,7 +12,18 @@ operations:
 
 * [NATS CLI](https://github.com/nats-io/natscli) for interacting with NATS
   messages used by the control plane.
-* [mage](https://magefile.org/) for using mage targets.
+
+[mage](https://magefile.org/), which runs this repo's build and test targets,
+and [ginkgo](https://onsi.github.io/ginkgo/), which runs the end-to-end tests,
+are pinned in `go.mod` as Go tools.  Install them from the root of this repo:
+
+```bash
+go install tool
+```
+
+This installs the versions pinned in `go.mod` into `$GOBIN` (or
+`$GOPATH/bin`, `~/go/bin` by default), which must be on your `PATH`.  Run it
+again after `go.mod` changes to pick up new versions.
 
 The swag CLI doesn't need to be installed: `mage dev:generateSwaggerDocs` runs
 the version pinned in `go.mod` through `go tool`.
