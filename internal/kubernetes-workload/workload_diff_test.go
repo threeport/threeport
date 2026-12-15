@@ -672,6 +672,7 @@ func TestRemovedWorkloadObjects_CoversADroppedObject(t *testing.T) {
 		[]*unstructured.Unstructured{kept},
 		declared,
 		append(declared, resourceInstance(t, elsewhere)),
+		namespace.GetName(),
 	)
 	require.NoError(t, err)
 

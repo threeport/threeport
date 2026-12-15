@@ -416,11 +416,12 @@ func removedWorkloadObjects(
 	proposed []*unstructured.Unstructured,
 	declared []api.KubernetesWorkloadResourceInstance,
 	stored []api.KubernetesWorkloadResourceInstance,
+	namespace string,
 ) ([]*unstructured.Unstructured, error) {
 	// index the proposal and the resources the definition declares
 	proposedKeys := map[string]struct{}{}
 	for _, object := range proposed {
-		key, err := workloadResourceKey(object)
+		key, err := workloadResourceKey(object, namespace)
 		if err != nil {
 			return nil, err
 		}
@@ -434,7 +435,7 @@ func removedWorkloadObjects(
 		if resourceInstance.JSONDefinition == nil {
 			continue
 		}
-		key, isResource, err := instanceResourceKey(*resourceInstance.JSONDefinition)
+		key, isResource, err := instanceResourceKey(*resourceInstance.JSONDefinition, namespace)
 		if err != nil {
 			return nil, fmt.Errorf("failed to identify declared workload object: %w", err)
 		}
@@ -450,7 +451,7 @@ func removedWorkloadObjects(
 		if resourceInstance.JSONDefinition == nil || resourceInstance.ScheduledForDeletion != nil {
 			continue
 		}
-		key, isResource, err := instanceResourceKey(*resourceInstance.JSONDefinition)
+		key, isResource, err := instanceResourceKey(*resourceInstance.JSONDefinition, namespace)
 		if err != nil {
 			return nil, fmt.Errorf("failed to identify stored workload object: %w", err)
 		}
@@ -476,14 +477,15 @@ func removedWorkloadObjects(
 	return removed, nil
 }
 
-// workloadResourceKey returns the group, kind, and name an instance matches on.
-func workloadResourceKey(object *unstructured.Unstructured) (string, error) {
+// workloadResourceKey returns the key an instance matches the object on, for
+// resources placed in namespace (see instanceResourceKey).
+func workloadResourceKey(object *unstructured.Unstructured, namespace string) (string, error) {
 	// marshal so the key matches a stored resource
 	encoded, err := object.MarshalJSON()
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal %s: %w", workloadObjectLabel(object), err)
 	}
-	key, isResource, err := instanceResourceKey(encoded)
+	key, isResource, err := instanceResourceKey(encoded, namespace)
 	if err != nil {
 		return "", err
 	}

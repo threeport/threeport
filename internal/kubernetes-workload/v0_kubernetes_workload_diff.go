@@ -150,7 +150,13 @@ func kubernetesWorkloadDiffObjects(
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	isNamespaced, err := knownNamespacing(stored, connected.isNamespaced)
+	// key resources by the namespace the instance's resources are placed in,
+	// as the definition's update path does
+	namespace, err := renderedNamespace(stored)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	isNamespaced, err := knownNamespacing(stored, namespace, connected.isNamespaced)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -180,7 +186,7 @@ func kubernetesWorkloadDiffObjects(
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
-		removed, err = removedWorkloadObjects(objects, declared, stored)
+		removed, err = removedWorkloadObjects(objects, declared, stored, namespace)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
