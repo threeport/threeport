@@ -113,7 +113,7 @@ func PayloadCheck(
 	// only on an update or replace; every other request that names it is
 	// refused as naming an unsupported field
 	absentAllowed := checkAssociation &&
-		lib.Caller(c.Request().Context()).OrganizationalUnit == auth.OUControlPlane
+		lib.RequestCaller(c.Request().Context()).OrganizationalUnit == auth.OUControlPlane
 
 	bodyBytes := readBody(c)
 
@@ -264,7 +264,7 @@ func KeepUnnamedAbsentFields(
 
 	// the keys the body names, by field name and by json name
 	var payload map[string]interface{}
-	if err := json.Unmarshal(readBody(c), &payload); err != nil {
+	if err := json.Unmarshal(payloadBody(c), &payload); err != nil {
 		return
 	}
 	named := map[string]bool{}
@@ -304,7 +304,20 @@ func readBody(c echo.Context) []byte {
 	defer c.Request().Body.Close()
 	bodyBytes, _ := io.ReadAll(c.Request().Body)
 	c.Request().Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
+	c.Set(payloadBodyKey, bodyBytes)
 	return bodyBytes
+}
+
+// payloadBodyKey is the echo context key readBody keeps the request body under.
+const payloadBodyKey = "threeport.payloadBody"
+
+// payloadBody returns the request body PayloadCheck read, which binding the
+// payload consumes afterwards, or reads it when nothing read it yet.
+func payloadBody(c echo.Context) []byte {
+	if body, ok := c.Get(payloadBodyKey).([]byte); ok {
+		return body
+	}
+	return readBody(c)
 }
 
 // nullValuedRequiredFields returns Go field names of required fields

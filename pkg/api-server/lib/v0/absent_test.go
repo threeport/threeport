@@ -90,8 +90,16 @@ func TestOnlyTheControlPlaneUpdatesAnAbsentField(t *testing.T) {
 		})
 	}
 
+	// assert a request the core API proxied for tptctl is refused although the
+	// module sees the control plane as the peer
+	proxied := absentRequest("/widget.example.com/v0/absent-widgets/:id", body, auth.OUControlPlane)
+	proxied.SetRequest(proxied.Request().WithContext(lib.WithForwardedCaller(proxied.Request().Context(), lib.CallerIdentity{CommonName: "alice"})))
+	status, err := PayloadCheck(proxied, true, true, "AbsentWidget", absentWidget{})
+	require.Error(t, err)
+	assert.Equal(t, http.StatusBadRequest, status)
+
 	// assert a request that does not name the field is not affected
-	_, err := PayloadCheck(absentRequest(core, `{"Name":"one"}`, ""), false, true, "AbsentWidget", absentWidget{})
+	_, err = PayloadCheck(absentRequest(core, `{"Name":"one"}`, ""), false, true, "AbsentWidget", absentWidget{})
 	require.NoError(t, err)
 }
 
@@ -116,6 +124,19 @@ func TestAReplaceKeepsAnAbsentFieldItDoesNotName(t *testing.T) {
 	updated = absentWidget{Name: &name}
 	KeepUnnamedAbsentFields(absentRequest("/v0/absent-widgets/:id", `{"Name":"two","ComponentID":null}`, auth.OUControlPlane), false, "AbsentWidget", &updated, existing)
 	assert.Nil(t, updated.ComponentID)
+
+	// assert the handler's order, payload check then bind then keep, keeps the
+	// stored value: binding consumes the body the keep step reads
+	c := absentRequest("/v0/absent-widgets/:id", `{"Name":"three"}`, "")
+	c.Request().Method = http.MethodPut
+	_, err := PayloadCheck(c, false, true, "AbsentWidget", existing)
+	require.NoError(t, err)
+	updated = absentWidget{}
+	require.NoError(t, c.Bind(&updated))
+	KeepUnnamedAbsentFields(c, false, "AbsentWidget", &updated, existing)
+	require.NotNil(t, updated.ComponentID)
+	assert.Equal(t, uint(7), *updated.ComponentID)
+	assert.Equal(t, "three", *updated.Name)
 
 	// assert a module route reads the same tagged fields
 	updated = absentWidget{Name: &name}

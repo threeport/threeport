@@ -18,6 +18,8 @@ import (
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 
+	lib "github.com/threeport/threeport/pkg/api/lib/v0"
+
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -250,11 +252,28 @@ func moduleProxyHandler(
 		proxy := httputil.NewSingleHostReverseProxy(proxyUrl)
 		// use the shared module proxy transport
 		proxy.Transport = transport
+		// name the caller the request is forwarded for, replacing any
+		// forwarded caller the client sent
+		forwardCaller(c.Request())
 		// serve the proxied request
 		proxy.ServeHTTP(c.Response().Writer, c.Request())
 
 		return nil
 	}
+}
+
+// forwardCaller names on request the caller the core API forwards it for, so
+// the module API, which sees the core API's certificate, can tell a user's
+// request from the control plane's.  Headers the client sent are replaced.
+func forwardCaller(request *http.Request) {
+	for _, header := range lib.ForwardedCallerHeaders {
+		request.Header.Del(header)
+	}
+	caller := lib.Caller(request.Context())
+	request.Header.Set(lib.ForwardedCallerHeader, "true")
+	request.Header.Set(lib.ForwardedCallerCommonNameHeader, caller.CommonName)
+	request.Header.Set(lib.ForwardedCallerOrganizationHeader, caller.Organization)
+	request.Header.Set(lib.ForwardedCallerOrganizationalUnitHeader, caller.OrganizationalUnit)
 }
 
 // moduleRouteReconcile serialises reconciliation so that concurrent operations
