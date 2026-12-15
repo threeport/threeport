@@ -42,6 +42,14 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 		"kubernetesWorkloadResourceInstanceID", threeportID,
 	)
 
+	// create kubernetes client before opening the watch so a failed NewForConfig
+	// cannot leave an unused resourceWatch open
+	clientset, err := kubernetes.NewForConfig(r.RESTConfig)
+	if err != nil {
+		logger.Error(err, "failed to create kubernetes client for event informer")
+		return
+	}
+
 	// use dynamic client to watch specified resource
 	resourceWatch, err := r.DynamicClient.Resource(
 		gvr,
@@ -61,7 +69,6 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 
 	// create and run a new informer for events related to this watched resource
 	stopChan := make(chan struct{})
-	clientset, err := kubernetes.NewForConfig(r.RESTConfig)
 	listWatcher := eventListWatch(clientset.CoreV1().RESTClient(), resourceUID)
 	informer := cache.NewSharedInformer(listWatcher, &corev1.Event{}, 6e+11) // re-sync every 10 min
 	go informer.Run(stopChan)
