@@ -95,5 +95,10 @@ that step.
   implement the uninstall hooks that remove them.
 * The core `UninstallModule` function is either extended to cover these steps
   for the generated code to call, or removed.
+* `ModuleApi` gains an `UninstallStarted` field, and the core API's
+  `ModuleRouter` refuses requests that create objects on a module's routes
+  while it is set. This keeps new module objects from appearing between the
+  uninstall's check and the module being stopped, including when an uninstall
+  is interrupted and run again.
 * Uninstalling from a child control plane through its parent is not covered.
   It is an open question in the architecture.

@@ -279,8 +279,9 @@ to hooks when they land.
 The generated uninstall is not built yet, so today modules have no standard
 way to be removed.
 
-`tptctl <module> uninstall`, generated for every module, refuses while any of
-the module's objects exist. Otherwise it stops the module, drops its tables
+`tptctl <module> uninstall`, generated for every module, blocks new module
+objects and then refuses while any of the module's objects exist. Otherwise it
+stops the module, drops its tables
 from the control plane database, deletes its namespace and database network
 policy, and deletes its registration records. See
 [Module Installers: Uninstall](module-installers.md#uninstall) and

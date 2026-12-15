@@ -425,40 +425,56 @@ module that would break the contract fails its own tests.
 and calls `UninstallModule` in the generated installer
 ([ADR 0010](adrs/0010-generate-module-uninstall.md)). It runs these steps:
 
-1. List the module's objects with the module's generated client and refuse
+1. Block new module objects. The uninstall sets `UninstallStarted` on the
+   module's `ModuleApi` record and creates its progress record (see below).
+   While `UninstallStarted` is set, the core API's `ModuleRouter` refuses
+   requests that create objects on the module's routes. It still passes
+   reads, updates and deletes, so the module's controller can finish deleting
+   objects.
+2. List the module's objects with the module's generated client and refuse
    while any exist, including objects still scheduled for deletion. Their
    deletion finishes only when the module's controller has cleaned up after
    them, so the controller has to keep running until then. The SDK knows the
    module's objects from its SDK config.
-2. **`PreUninstall` hook.** A module can refuse here too, for example while
+3. **`PreUninstall` hook.** A module can refuse here too, for example while
    core objects it created still exist, and can start removing what it
    created outside the module namespace.
-3. Delete the module's disruption budgets and scale its API and controllers to
+4. Delete the module's disruption budgets and scale its API and controllers to
    zero, so the module API doesn't re-register while it is removed.
-4. Run the module's database migrator with `down-to 0` as a job to drop the
+5. Run the module's database migrator with `down-to 0` as a job to drop the
    module's tables from the control plane database. `down-to 0` rolls back
    every migration, where `down` would roll back only the last one, and it
    does nothing when there is nothing left to roll back. `--keep-data` skips
    this step.
-5. Delete the module namespace, the module's database network policy in the
+6. Delete the module namespace, the module's database network policy in the
    control plane namespace and the stored install config.
-6. Delete the module's registration records: its `ModuleObject`,
+7. Delete the module's registration records: its `ModuleObject`,
    `ModuleController` and `ModuleApiRoute` records, then its `ModuleApi`.
-7. **`PostUninstall` hook.**
+8. **`PostUninstall` hook.**
 
-An uninstall records its progress, so that one interrupted after step 3 can
-still finish. Steps 1 and 2 need the module API, which step 3 stops. After
-step 2, the uninstall creates a ConfigMap named `threeport-<module>-uninstall`
+When step 2 or step 3 refuses, the uninstall clears `UninstallStarted` and
+deletes its progress record, so the module works normally until the uninstall
+is run again.
+
+Step 1 comes before the check in step 2 so that the check stays true. Once
+step 2 finds no objects, none can be created until the module is gone,
+because the block is stored on the `ModuleApi` record and holds even if the
+uninstall is interrupted.
+
+An uninstall records its progress, so that one interrupted after step 4 can
+still finish. Steps 2 and 3 need the module API, which step 4 stops. In
+step 1, the uninstall creates a ConfigMap named `threeport-<module>-uninstall`
 in the control plane namespace. It records each later step there as that step
-finishes, and deletes the ConfigMap after step 7. The control plane namespace
+finishes, and deletes the ConfigMap after step 8. The control plane namespace
 outlives the module namespace, the module's tables and its registration
 records, so the record survives every step.
 
-A rerun that finds the ConfigMap skips steps 1 and 2 and continues from the
-first step not recorded. It doesn't need the module API: once step 3 has run,
-the core API has nothing to proxy module requests to, so no module objects can
-be created. Every step is idempotent, so a step that was interrupted before it
-was recorded runs again safely.
+A rerun that finds the ConfigMap runs step 1 again, which does nothing if the
+block is already set, and continues from the first step not recorded. A rerun
+skips the check only after it has been recorded as passed, and the check only
+passes while the block is set, so no objects can have been created since.
+Every step is idempotent, so a step that was interrupted before it was
+recorded runs again safely.
 
 ## Keeping Modules Current
 
@@ -540,4 +556,5 @@ tells the module developer to move any module flags into hooks and delete it.
 | Install job and its arguments | `pkg/threeport-installer/v0/module_install.go` (threeport) |
 | Plugin image name | `pkg/threeport-installer/v0/module_image.go` (threeport) |
 | Install job runs and repairs | `internal/control-plane/v0_control_plane_instance.go`, `pkg/threeport-installer/v0/module_lifecycle.go` (threeport) |
+| Module registration records and routing, where uninstall blocks new objects | `pkg/api/v0/module.go`, `pkg/api/v0/module_router.go` (threeport) |
 | Generated installer and install command | `pkg/installer/v0/installer_gen.go`, `cmd/<module>/cmd/install.go` (module) |
