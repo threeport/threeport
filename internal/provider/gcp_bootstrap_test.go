@@ -398,6 +398,10 @@ func TestWorkloadIdentityMembers_NameNoRuntime(t *testing.T) {
 	joined := strings.Join(first.getWorkloadIdentityMembers(pool), " ")
 	assert.NotContains(t, joined, "runtime-one")
 	assert.Contains(t, joined, "control-plane-controller")
+	// the controller that bootstraps a new cluster has to be able to
+	// impersonate the account its service account is annotated with
+	assert.Contains(t, joined, "kubernetes-runtime-controller")
+	assert.Contains(t, joined, "gcp-controller")
 	custom := &KubernetesRuntimeInfraGKE{WorkloadIdentityNamespace: "replacement"}
 	assert.Contains(
 		t,
