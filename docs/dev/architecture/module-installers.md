@@ -426,8 +426,10 @@ and calls `UninstallModule` in the generated installer
 ([ADR 0010](adrs/0010-generate-module-uninstall.md)). It runs these steps:
 
 1. List the module's objects with the module's generated client and refuse
-   while any exist that aren't already scheduled for deletion. The SDK knows
-   the module's objects from its SDK config.
+   while any exist, including objects still scheduled for deletion. Their
+   deletion finishes only when the module's controller has cleaned up after
+   them, so the controller has to keep running until then. The SDK knows the
+   module's objects from its SDK config.
 2. **`PreUninstall` hook.** A module can refuse here too, for example while
    core objects it created still exist, and can start removing what it
    created outside the module namespace.
