@@ -539,7 +539,13 @@ func TestBeforeDeleteRejectsChildSelf(t *testing.T) {
 
 	require.ErrorIs(t, callBeforeDelete(db, childSelf), ErrRequestMustBeMadeToParent)
 	require.NoError(t, callBeforeDelete(db, parentRow))
-	require.NoError(t, callBeforeDelete(db, root))
+
+	// the root is refused while the child rows name it as their parent
+	err := callBeforeDelete(db, root)
+	var refused *DeleteRefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Contains(t, err.Error(), "delete-child-self")
+	assert.Contains(t, err.Error(), "delete-parent-row")
 }
 
 // TestControlPlaneFleetMatrix covers root, child, parent record, and grandchild.
@@ -561,7 +567,8 @@ func TestControlPlaneFleetMatrix(t *testing.T) {
 	require.NoError(t, ChildControlPlaneRequest(parentOfChild))
 
 	// delete follows the same shapes, including a parent row that has its own parent
-	require.NoError(t, callBeforeDelete(db, root))
+	var refused *DeleteRefusedError
+	require.ErrorAs(t, callBeforeDelete(db, root), &refused, "the root is a parent")
 	require.ErrorIs(t, callBeforeDelete(db, child), ErrRequestMustBeMadeToParent)
 	require.ErrorIs(t, callBeforeDelete(db, grandchild), ErrRequestMustBeMadeToParent)
 	require.NoError(t, callBeforeDelete(db, parentOfChild))
@@ -628,8 +635,10 @@ func controlPlaneRow(
 
 // callBeforeDelete loads the stored row and runs the delete check.
 func callBeforeDelete(db *gorm.DB, row *ControlPlaneInstance) error {
-	// load the stored row rather than the values on the caller
-	tx := db.Session(&gorm.Session{NewDB: true})
+	// load the stored row rather than the values on the caller; the context
+	// gives the session its own statement, so setting Model and Dest below
+	// leaves db's statement as it was
+	tx := db.Session(&gorm.Session{NewDB: true, Context: context.Background()})
 	tx.Statement.Model = row
 	tx.Statement.Dest = row
 	return row.beforeDelete(tx)
