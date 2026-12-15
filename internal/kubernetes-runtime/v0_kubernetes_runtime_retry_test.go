@@ -149,11 +149,13 @@ type reconcileStep struct {
 	message string
 }
 
-// assertEachStepRetriesOnlyANetworkError fails each step of a reconcile in
-// turn.  A dropped connection requeues the object after 30 seconds, while an
-// error answer from the API stops with no requeue and carries the API's
-// message; either way the error says which step failed.  With nothing failed, the reconcile succeeds without a requeue.
-func assertEachStepRetriesOnlyANetworkError(
+// assertEachStepRetriesAFailedCall fails each step of a reconcile in
+// turn.  A dropped connection and an error answer from the API both return
+// the error with no requeue delay, so the controller retries the object with
+// its backoff; the error says which step failed, and an error answer carries
+// the API's message.  With nothing failed, the reconcile succeeds without a
+// requeue.
+func assertEachStepRetriesAFailedCall(
 	t *testing.T,
 	infraProvider string,
 	accountName *string,
@@ -178,7 +180,7 @@ func assertEachStepRetriesOnlyANetworkError(
 			fault     apiFault
 			wantDelay int64
 		}{
-			{"dropped connection", faultDropConnection, 30},
+			{"dropped connection", faultDropConnection, 0},
 			{"server error", faultServerError, 0},
 		} {
 			t.Run(step.message+": "+c.name, func(t *testing.T) {
@@ -194,10 +196,10 @@ func assertEachStepRetriesOnlyANetworkError(
 	}
 }
 
-// TestKubernetesRuntimeDefinitionCreatedRetriesOnlyANetworkError covers the
+// TestKubernetesRuntimeDefinitionCreatedRetriesAFailedCall covers the
 // call that creates the provider definition for a new EKS or GKE kubernetes
 // runtime definition.
-func TestKubernetesRuntimeDefinitionCreatedRetriesOnlyANetworkError(t *testing.T) {
+func TestKubernetesRuntimeDefinitionCreatedRetriesAFailedCall(t *testing.T) {
 	for infraProvider, step := range map[string]reconcileStep{
 		v0.KubernetesRuntimeInfraProviderEKS: {
 			apiCall{http.MethodPost, v0.PathAwsEksKubernetesRuntimeDefinitions},
@@ -209,7 +211,7 @@ func TestKubernetesRuntimeDefinitionCreatedRetriesOnlyANetworkError(t *testing.T
 		},
 	} {
 		t.Run(infraProvider, func(t *testing.T) {
-			assertEachStepRetriesOnlyANetworkError(t, infraProvider, util.Ptr("account"), []reconcileStep{step}, func(r *controller.Reconciler) (int64, error) {
+			assertEachStepRetriesAFailedCall(t, infraProvider, util.Ptr("account"), []reconcileStep{step}, func(r *controller.Reconciler) (int64, error) {
 				log := logr.Discard()
 				return v0KubernetesRuntimeDefinitionCreated(r, &v0.KubernetesRuntimeDefinition{
 					Common:           v0.Common{ID: util.Ptr(uint(3))},
@@ -226,10 +228,10 @@ func TestKubernetesRuntimeDefinitionCreatedRetriesOnlyANetworkError(t *testing.T
 	}
 }
 
-// TestKubernetesRuntimeInstanceCreatedRetriesOnlyANetworkError covers each
+// TestKubernetesRuntimeInstanceCreatedRetriesAFailedCall covers each
 // call that creates the provider instance for a new EKS or GKE kubernetes
 // runtime instance.
-func TestKubernetesRuntimeInstanceCreatedRetriesOnlyANetworkError(t *testing.T) {
+func TestKubernetesRuntimeInstanceCreatedRetriesAFailedCall(t *testing.T) {
 	definition := reconcileStep{
 		apiCall{http.MethodGet, v0.PathKubernetesRuntimeDefinitions + "/3"},
 		"failed to get kubernetes runtime definition by ID",
@@ -267,7 +269,7 @@ func TestKubernetesRuntimeInstanceCreatedRetriesOnlyANetworkError(t *testing.T) 
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			assertEachStepRetriesOnlyANetworkError(t, c.infraProvider, c.accountName, c.steps, func(r *controller.Reconciler) (int64, error) {
+			assertEachStepRetriesAFailedCall(t, c.infraProvider, c.accountName, c.steps, func(r *controller.Reconciler) (int64, error) {
 				log := logr.Discard()
 				return v0KubernetesRuntimeInstanceCreated(r, &v0.KubernetesRuntimeInstance{
 					Common:                        v0.Common{ID: util.Ptr(uint(kubernetesRuntimeInstanceID))},
@@ -281,10 +283,10 @@ func TestKubernetesRuntimeInstanceCreatedRetriesOnlyANetworkError(t *testing.T) 
 	}
 }
 
-// TestKubernetesRuntimeInstanceDeletedRetriesOnlyANetworkError covers each
+// TestKubernetesRuntimeInstanceDeletedRetriesAFailedCall covers each
 // call that deletes the provider instance of an EKS, GKE or OKE kubernetes
 // runtime instance.
-func TestKubernetesRuntimeInstanceDeletedRetriesOnlyANetworkError(t *testing.T) {
+func TestKubernetesRuntimeInstanceDeletedRetriesAFailedCall(t *testing.T) {
 	definition := reconcileStep{
 		apiCall{http.MethodGet, v0.PathKubernetesRuntimeDefinitions + "/3"},
 		"failed to retrieve kubernetes runtime definition by ID",
@@ -310,7 +312,7 @@ func TestKubernetesRuntimeInstanceDeletedRetriesOnlyANetworkError(t *testing.T) 
 		},
 	} {
 		t.Run(infraProvider, func(t *testing.T) {
-			assertEachStepRetriesOnlyANetworkError(t, infraProvider, util.Ptr("account"), steps, func(r *controller.Reconciler) (int64, error) {
+			assertEachStepRetriesAFailedCall(t, infraProvider, util.Ptr("account"), steps, func(r *controller.Reconciler) (int64, error) {
 				log := logr.Discard()
 				return v0KubernetesRuntimeInstanceDeleted(r, &v0.KubernetesRuntimeInstance{
 					Common:                        v0.Common{ID: util.Ptr(uint(kubernetesRuntimeInstanceID))},
@@ -326,8 +328,9 @@ func TestKubernetesRuntimeInstanceDeletedRetriesOnlyANetworkError(t *testing.T) 
 // update of a kubernetes runtime instance handles its API endpoint, up to
 // the client it reaches the cluster with: one that is not stored yet is
 // waited for, and one with no host fails the reconcile.  A network error
-// reading the definition, or reaching the cluster, is retried, while an
-// error answer is not.
+// or an error answer, reading the definition or reaching the cluster, fails
+// the reconcile with no requeue delay, so the controller retries it with its
+// backoff.
 func TestKubernetesRuntimeInstanceUpdatedWaitsForItsEndpoint(t *testing.T) {
 	definitionCall := apiCall{http.MethodGet, v0.PathKubernetesRuntimeDefinitions + "/3"}
 	update := func(r *controller.Reconciler, endpoint *string) (int64, error) {
@@ -362,7 +365,7 @@ func TestKubernetesRuntimeInstanceUpdatedWaitsForItsEndpoint(t *testing.T) {
 		fault     apiFault
 		wantDelay int64
 	}{
-		{"dropped connection reading the definition", faultDropConnection, 30},
+		{"dropped connection reading the definition", faultDropConnection, 0},
 		{"server error reading the definition", faultServerError, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -386,7 +389,7 @@ func TestKubernetesRuntimeInstanceUpdatedWaitsForItsEndpoint(t *testing.T) {
 		delay, err := update(r, &closed)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get a Kubernetes client and mapper")
-		assert.Equal(t, int64(30), delay)
+		assert.Zero(t, delay)
 	})
 	t.Run("a cluster that answers with an error", func(t *testing.T) {
 		cluster := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
