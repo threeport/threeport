@@ -25,9 +25,19 @@ func CaptureCaller(authEnabled bool) echo.MiddlewareFunc {
 				if len(subject.OrganizationalUnit) > 0 {
 					id.OrganizationalUnit = subject.OrganizationalUnit[0]
 				}
-				c.SetRequest(c.Request().WithContext(
-					lib.WithCaller(c.Request().Context(), id),
-				))
+				ctx := lib.WithCaller(c.Request().Context(), id)
+
+				// the core API proxies a module request as the control plane,
+				// and names the caller it forwards the request for
+				header := c.Request().Header
+				if id.OrganizationalUnit == auth.OUControlPlane && header.Get(lib.ForwardedCallerHeader) != "" {
+					ctx = lib.WithForwardedCaller(ctx, lib.CallerIdentity{
+						CommonName:         header.Get(lib.ForwardedCallerCommonNameHeader),
+						Organization:       header.Get(lib.ForwardedCallerOrganizationHeader),
+						OrganizationalUnit: header.Get(lib.ForwardedCallerOrganizationalUnitHeader),
+					})
+				}
+				c.SetRequest(c.Request().WithContext(ctx))
 				return next(c)
 			}
 

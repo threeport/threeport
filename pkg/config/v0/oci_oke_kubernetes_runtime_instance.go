@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
 	client_lib "github.com/threeport/threeport/pkg/client/lib/v0"
 	client_v0 "github.com/threeport/threeport/pkg/client/v0"
@@ -389,10 +390,14 @@ func (o *OciOkeKubernetesRuntimeInstanceConfig) Delete(
 		// triggering unnecessary reconciliation
 		now := time.Now().UTC()
 		kubernetesRuntimeInstance.DeletionConfirmed = &now
+		// a field a controller sets is refused from this caller; the update
+		// leaves it as it is stored
+		confirmed := *kubernetesRuntimeInstance
+		api_lib.OmitAbsentFields(&confirmed)
 		_, err = client_v0.UpdateKubernetesRuntimeInstance(
 			apiClient,
 			apiEndpoint,
-			kubernetesRuntimeInstance,
+			&confirmed,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to update associated kubernetes runtime instance to set deletion confirmed: %w", err)

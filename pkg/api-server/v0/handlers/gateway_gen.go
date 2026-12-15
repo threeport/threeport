@@ -396,6 +396,10 @@ func (h Handler) ReplaceDomainNameDefinition(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedDomainNameDefinition, existingDomainNameDefinition)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedDomainNameDefinition, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -937,6 +941,10 @@ func (h Handler) ReplaceDomainNameInstance(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedDomainNameInstance, existingDomainNameInstance)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedDomainNameInstance, objectType); err != nil {
@@ -1558,6 +1566,10 @@ func (h Handler) ReplaceGatewayDefinition(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGatewayDefinition, existingGatewayDefinition)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGatewayDefinition, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -2148,6 +2160,10 @@ func (h Handler) ReplaceGatewayHttpPort(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGatewayHttpPort, existingGatewayHttpPort)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGatewayHttpPort, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -2683,6 +2699,10 @@ func (h Handler) ReplaceGatewayInstance(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGatewayInstance, existingGatewayInstance)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGatewayInstance, objectType); err != nil {
@@ -3267,6 +3287,10 @@ func (h Handler) ReplaceGatewayTcpPort(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedGatewayTcpPort, existingGatewayTcpPort)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedGatewayTcpPort, objectType); err != nil {

@@ -158,19 +158,19 @@ type KubernetesRuntimeInstance struct {
 	ControlPlaneInstances []*ControlPlaneInstance `validate:"optional,association"`
 
 	// The workload that runs the ingress component for this runtime.
-	IngressComponentInstanceID *uint `validate:"optional"`
+	IngressComponentInstanceID *uint `validate:"absent"`
 
 	// The workload that runs the certificates component for this runtime.
-	CertificatesComponentInstanceID *uint `validate:"optional"`
+	CertificatesComponentInstanceID *uint `validate:"absent"`
 
 	// The workload that stores secrets for this runtime.
-	SecretsComponentInstanceID *uint `validate:"optional"`
+	SecretsComponentInstanceID *uint `validate:"absent"`
 
 	// The workload that provides a database for this runtime.
-	DatabaseComponentInstanceID *uint `validate:"optional"`
+	DatabaseComponentInstanceID *uint `validate:"absent"`
 
 	// The workload that provides object storage for this runtime.
-	StorageComponentInstanceID *uint `validate:"optional"`
+	StorageComponentInstanceID *uint `validate:"absent"`
 
 	// An alternate threeport image to use when deploying threeport agent to
 	// managed Kubernetes runtime clusters.  If not supplied, the official image

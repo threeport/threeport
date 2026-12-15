@@ -9,6 +9,7 @@ import (
 
 	. "github.com/dave/jennifer/jen"
 
+	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	cli "github.com/threeport/threeport/pkg/cli/v0"
 	sdk "github.com/threeport/threeport/pkg/sdk/v0"
 	"github.com/threeport/threeport/pkg/sdk/v0/gen"
@@ -320,6 +321,12 @@ func GenRestApiMain(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Lit("association"), Qual(
 				"github.com/threeport/threeport/pkg/api-server/lib/v0",
 				"IsAssociation",
+			),
+		)
+		g.Id("validate").Dot("RegisterValidation").Call(
+			Lit(string(api_lib.ValidateAbsent)), Qual(
+				"github.com/threeport/threeport/pkg/api-server/lib/v0",
+				"IsAbsent",
 			),
 		)
 		g.Id("validate").Dot("RegisterValidation").Call(

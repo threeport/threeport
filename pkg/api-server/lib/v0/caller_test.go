@@ -96,3 +96,59 @@ func TestCaptureCallerStashesIdentity(t *testing.T) {
 		})
 	}
 }
+
+// TestAModuleTrustsTheForwardedCallerOnlyFromTheControlPlane covers a module
+// request the core API proxied: the caller it names is the one the request
+// acts for when the peer is the control plane, and headers another peer sends
+// are ignored.
+func TestAModuleTrustsTheForwardedCallerOnlyFromTheControlPlane(t *testing.T) {
+	forwarded := map[string]string{
+		apilib.ForwardedCallerHeader:                   "true",
+		apilib.ForwardedCallerCommonNameHeader:         "alice",
+		apilib.ForwardedCallerOrganizationHeader:       "acme",
+		apilib.ForwardedCallerOrganizationalUnitHeader: "",
+	}
+	for name, test := range map[string]struct {
+		peerUnit string
+		headers  map[string]string
+		want     apilib.CallerIdentity
+	}{
+		"the core API forwards a user": {
+			peerUnit: auth.OUControlPlane,
+			headers:  forwarded,
+			want:     apilib.CallerIdentity{CommonName: "alice", Organization: "acme"},
+		},
+		"the core API calls for itself": {
+			peerUnit: auth.OUControlPlane,
+			want:     apilib.CallerIdentity{CommonName: "peer", OrganizationalUnit: auth.OUControlPlane},
+		},
+		"a user sends the headers": {
+			peerUnit: "",
+			headers: map[string]string{
+				apilib.ForwardedCallerHeader:                   "true",
+				apilib.ForwardedCallerOrganizationalUnitHeader: auth.OUControlPlane,
+			},
+			want: apilib.CallerIdentity{CommonName: "peer"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPatch, "/", nil)
+			for header, value := range test.headers {
+				req.Header.Set(header, value)
+			}
+			peer := &x509.Certificate{Subject: pkix.Name{CommonName: "peer"}}
+			if test.peerUnit != "" {
+				peer.Subject.OrganizationalUnit = []string{test.peerUnit}
+			}
+			req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{peer}}
+			c := echo.New().NewContext(req, httptest.NewRecorder())
+
+			var got apilib.CallerIdentity
+			require.NoError(t, CaptureCaller(true)(func(c echo.Context) error {
+				got = apilib.RequestCaller(c.Request().Context())
+				return nil
+			})(c))
+			assert.Equal(t, test.want, got)
+		})
+	}
+}

@@ -11,6 +11,9 @@ type FieldsByTag struct {
 	Required             []string
 	Optional             []string
 	OptionalAssociations []string
+	// Absent holds the fields a controller sets, which only the control
+	// plane may name, and only on an update or replace.
+	Absent []string
 }
 
 type VersionObject struct {
@@ -31,7 +34,7 @@ func Translate(tagName string, v reflect.Value, tag reflect.StructTag) {
 	}
 }
 
-// ParseStruct parses structure's fields into respective Required, Optional and OptionalAssociations arrays
+// ParseStruct parses structure's fields into respective Required, Optional, OptionalAssociations and Absent arrays
 func ParseStruct(
 	tagName string,
 	v reflect.Value,
@@ -52,6 +55,8 @@ func ParseStruct(
 				tf[tagName].Optional = append(tf[tagName].Optional, t.Field(i).Name)
 			case string(api_lib.ValidateOptionalAssociation):
 				tf[tagName].OptionalAssociations = append(tf[tagName].OptionalAssociations, t.Field(i).Name)
+			case string(api_lib.ValidateAbsent):
+				tf[tagName].Absent = append(tf[tagName].Absent, t.Field(i).Name)
 			}
 			ParseStruct(tagName, v.Field(i), t.Field(i).Tag, fn, tf)
 		}

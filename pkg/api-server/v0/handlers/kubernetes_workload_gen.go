@@ -432,6 +432,10 @@ func (h Handler) ReplaceKubernetesWorkloadDefinition(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedKubernetesWorkloadDefinition, existingKubernetesWorkloadDefinition)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedKubernetesWorkloadDefinition, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -1058,6 +1062,10 @@ func (h Handler) ReplaceKubernetesWorkloadDiff(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedKubernetesWorkloadDiff, existingKubernetesWorkloadDiff)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedKubernetesWorkloadDiff, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -1678,6 +1686,10 @@ func (h Handler) ReplaceKubernetesWorkloadInstance(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedKubernetesWorkloadInstance, existingKubernetesWorkloadInstance)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedKubernetesWorkloadInstance, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -2262,6 +2274,10 @@ func (h Handler) ReplaceKubernetesWorkloadResourceDefinition(c echo.Context) err
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedKubernetesWorkloadResourceDefinition, existingKubernetesWorkloadResourceDefinition)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedKubernetesWorkloadResourceDefinition, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -2761,6 +2777,10 @@ func (h Handler) ReplaceKubernetesWorkloadResourceInstance(c echo.Context) error
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedKubernetesWorkloadResourceInstance, existingKubernetesWorkloadResourceInstance)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedKubernetesWorkloadResourceInstance, objectType); err != nil {

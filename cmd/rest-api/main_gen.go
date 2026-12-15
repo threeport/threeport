@@ -68,6 +68,7 @@ func main() {
 	validate = validator.New()
 	validate.RegisterValidation("optional", apiserver_lib.IsOptional)
 	validate.RegisterValidation("association", apiserver_lib.IsAssociation)
+	validate.RegisterValidation("absent", apiserver_lib.IsAbsent)
 	validate.RegisterValidation("ISO8601date", apiserver_lib.IsISO8601Date)
 	e.Validator = &apiserver_lib.CustomValidator{Validator: validate}
 
