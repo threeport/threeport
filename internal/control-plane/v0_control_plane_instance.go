@@ -690,6 +690,7 @@ func v0ControlPlaneInstanceCreated(
 				dynamicKubeClient,
 				mapper,
 				cpi.Opts.FromNamespace,
+				cpi.Opts.Namespace,
 			); err != nil {
 				return controller.Retry(fmt.Errorf("failed to delete source namespace %s: %w", cpi.Opts.FromNamespace, err))
 			}

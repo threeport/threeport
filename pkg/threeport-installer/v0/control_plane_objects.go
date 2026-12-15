@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 
 	kube "github.com/threeport/threeport/pkg/kube/v0"
@@ -106,34 +107,89 @@ func bindingResource(kind string) (schema.GroupVersionResource, bool) {
 	return schema.GroupVersionResource{}, false
 }
 
+// ReplacedControlPlaneAnnotation, on the namespace of the control plane a
+// blue-green stood up, names the control plane it replaced while the cleanup
+// of that control plane's objects runs.  The replaced namespace records the
+// name on its label, and that namespace is deleted first, so a cleanup that
+// fails after the delete reads the name from here when it runs again.
+const ReplacedControlPlaneAnnotation = "threeport.io/replaced-control-plane"
+
 // DeleteReplacedControlPlane deletes namespace, the namespace of a control
 // plane a blue-green replaced, and then the cluster-scoped objects labeled
-// with the control plane name the namespace records.  A namespace that
+// with the control plane name the namespace records.  newNamespace, the
+// namespace of the control plane that replaced it, holds that name until the
+// cleanup finishes, so a retry after a failure finishes it.  A namespace that
 // predates the label is deleted alone, and one already gone is success.
 func DeleteReplacedControlPlane(
 	kubeClient dynamic.Interface,
 	mapper *meta.RESTMapper,
 	namespace string,
+	newNamespace string,
 ) error {
 	// read the name of the control plane the namespace belongs to
-	recorded, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), namespace, metav1.GetOptions{})
-	if k8serrors.IsNotFound(err) {
-		return nil
-	}
-	if err != nil {
+	controlPlaneName := ""
+	replaced, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), namespace, metav1.GetOptions{})
+	switch {
+	case k8serrors.IsNotFound(err):
+		replaced = nil
+	case err != nil:
 		return fmt.Errorf("failed to get namespace %s: %w", namespace, err)
+	default:
+		controlPlaneName = replaced.GetLabels()[LabelControlPlane]
 	}
-	controlPlaneName := recorded.GetLabels()[LabelControlPlane]
 
-	// delete the namespace, then what the control plane owns outside it
-	if err := DeleteNamespaces(kubeClient, mapper, []string{namespace}); err != nil {
-		return err
+	// a cleanup that ran before has the name on the new namespace
+	if controlPlaneName == "" && newNamespace != "" {
+		replacing, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), newNamespace, metav1.GetOptions{})
+		if err != nil && !k8serrors.IsNotFound(err) {
+			return fmt.Errorf("failed to get namespace %s: %w", newNamespace, err)
+		}
+		if err == nil {
+			controlPlaneName = replacing.GetAnnotations()[ReplacedControlPlaneAnnotation]
+		}
+	}
+
+	// keep the name on the new namespace, then delete the replaced namespace
+	if replaced != nil {
+		if controlPlaneName != "" && newNamespace != "" {
+			if err := annotateReplacedControlPlane(kubeClient, newNamespace, &controlPlaneName); err != nil {
+				return err
+			}
+		}
+		if err := DeleteNamespaces(kubeClient, mapper, []string{namespace}); err != nil {
+			return err
+		}
 	}
 	if controlPlaneName == "" {
 		return nil
 	}
 
-	return DeleteControlPlaneClusterObjects(kubeClient, mapper, controlPlaneName)
+	// delete what the control plane owns outside the namespace, then the record
+	if err := DeleteControlPlaneClusterObjects(kubeClient, mapper, controlPlaneName); err != nil {
+		return err
+	}
+	if newNamespace == "" {
+		return nil
+	}
+
+	return annotateReplacedControlPlane(kubeClient, newNamespace, nil)
+}
+
+// annotateReplacedControlPlane sets ReplacedControlPlaneAnnotation on
+// namespace to controlPlaneName, or removes it when controlPlaneName is nil.
+// A namespace that is gone records nothing.
+func annotateReplacedControlPlane(kubeClient dynamic.Interface, namespace string, controlPlaneName *string) error {
+	value := "null"
+	if controlPlaneName != nil {
+		value = fmt.Sprintf("%q", *controlPlaneName)
+	}
+	patch := fmt.Appendf(nil, `{"metadata":{"annotations":{%q:%s}}}`, ReplacedControlPlaneAnnotation, value)
+	_, err := kubeClient.Resource(namespaceGVR).Patch(context.Background(), namespace, types.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil && !k8serrors.IsNotFound(err) {
+		return fmt.Errorf("failed to record the replaced control plane on namespace %s: %w", namespace, err)
+	}
+
+	return nil
 }
 
 // DeleteControlPlaneClusterObjects deletes the objects labeled with the
