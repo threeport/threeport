@@ -444,8 +444,19 @@ and calls `UninstallModule` in the generated installer
    `ModuleController` and `ModuleApiRoute` records, then its `ModuleApi`.
 7. **`PostUninstall` hook.**
 
-Like the install, every step is idempotent, so an interrupted uninstall can be
-run again.
+An uninstall records its progress, so that one interrupted after step 3 can
+still finish. Steps 1 and 2 need the module API, which step 3 stops. After
+step 2, the uninstall creates a ConfigMap named `threeport-<module>-uninstall`
+in the control plane namespace. It records each later step there as that step
+finishes, and deletes the ConfigMap after step 7. The control plane namespace
+outlives the module namespace, the module's tables and its registration
+records, so the record survives every step.
+
+A rerun that finds the ConfigMap skips steps 1 and 2 and continues from the
+first step not recorded. It doesn't need the module API: once step 3 has run,
+the core API has nothing to proxy module requests to, so no module objects can
+be created. Every step is idempotent, so a step that was interrupted before it
+was recorded runs again safely.
 
 ## Keeping Modules Current
 
