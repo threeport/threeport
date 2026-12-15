@@ -11,7 +11,242 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: (unknown)
+    controller-gen.kubebuilder.io/version: v0.21.0
+  name: autoscalingcomponents.platform.addons.nukleros.io
+spec:
+  group: platform.addons.nukleros.io
+  names:
+    kind: AutoscalingComponent
+    listKind: AutoscalingComponentList
+    plural: autoscalingcomponents
+    singular: autoscalingcomponent
+  scope: Cluster
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: AutoscalingComponent is the Schema for the autoscalingcomponents
+          API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: AutoscalingComponentSpec defines the desired state of AutoscalingComponent.
+            properties:
+              collection:
+                description: |-
+                  Specifies a reference to the collection to use for this workload.
+                  Requires the name and namespace input to find the collection.
+                  If no collection field is set, default to selecting the only
+                  workload collection in the cluster, which will result in an error
+                  if not exactly one collection is found.
+                properties:
+                  name:
+                    description: |-
+                      Required if specifying collection.  The name of the collection
+                      within a specific collection.namespace to reference.
+                    type: string
+                  namespace:
+                    description: |-
+                      (Default: "") The namespace where the collection exists.  Required only if
+                      the collection is namespace scoped and not cluster scoped.
+                    type: string
+                required:
+                - name
+                type: object
+              keda:
+                default: {}
+                properties:
+                  admissionWebhooks:
+                    default: {}
+                    properties:
+                      image:
+                        default: ghcr.io/kedacore/keda-admission-webhooks
+                        description: |-
+                          (Default: "ghcr.io/kedacore/keda-admission-webhooks")
+
+                          Image repo and name to use for the KEDA admission webhooks.
+                        type: string
+                      replicas:
+                        default: 2
+                        description: |-
+                          (Default: 2)
+
+                          Number of replicas to use for the KEDA admission webhooks deployment.  With 1
+                          replica, its pod disruption budget (minAvailable: 1) blocks node drains.
+                        type: integer
+                    type: object
+                  metricsApiserver:
+                    default: {}
+                    properties:
+                      image:
+                        default: ghcr.io/kedacore/keda-metrics-apiserver
+                        description: |-
+                          (Default: "ghcr.io/kedacore/keda-metrics-apiserver")
+
+                          Image repo and name to use for the KEDA metrics apiserver.
+                        type: string
+                      replicas:
+                        default: 2
+                        description: |-
+                          (Default: 2)
+
+                          Number of replicas to use for the KEDA metrics apiserver deployment.  With 1
+                          replica, its pod disruption budget (minAvailable: 1) blocks node drains.
+                        type: integer
+                    type: object
+                  operator:
+                    default: {}
+                    properties:
+                      image:
+                        default: ghcr.io/kedacore/keda
+                        description: |-
+                          (Default: "ghcr.io/kedacore/keda")
+
+                          Image repo and name to use for the KEDA operator.
+                        type: string
+                      replicas:
+                        default: 2
+                        description: |-
+                          (Default: 2)
+
+                          Number of replicas to use for the KEDA operator deployment.  With 1 replica, its
+                          pod disruption budget (minAvailable: 1) blocks node drains.
+                        type: integer
+                    type: object
+                  version:
+                    default: 2.21.0
+                    description: |-
+                      (Default: "2.21.0")
+
+                      Version of KEDA to use.  Applies to the operator, metrics apiserver and
+                      admission webhooks, which are released together.
+                    type: string
+                type: object
+              namespace:
+                default: nukleros-autoscaling-system
+                description: |-
+                  (Default: "nukleros-autoscaling-system")
+
+                  Namespace to use for autoscaling support services.
+                type: string
+            type: object
+          status:
+            description: AutoscalingComponentStatus defines the observed state of
+              AutoscalingComponent.
+            properties:
+              conditions:
+                items:
+                  description: |-
+                    PhaseCondition describes an event that has occurred during a phase
+                    of the controller reconciliation loop.
+                  properties:
+                    lastModified:
+                      description: LastModified defines the time in which this component
+                        was updated.
+                      type: string
+                    message:
+                      description: Message defines a helpful message from the phase.
+                      type: string
+                    phase:
+                      description: Phase defines the phase in which the condition
+                        was set.
+                      type: string
+                    state:
+                      description: PhaseState defines the current state of the phase.
+                      enum:
+                      - Complete
+                      - Reconciling
+                      - Failed
+                      - Pending
+                      type: string
+                  required:
+                  - lastModified
+                  - message
+                  - phase
+                  - state
+                  type: object
+                type: array
+              created:
+                type: boolean
+              dependenciesSatisfied:
+                type: boolean
+              resources:
+                items:
+                  description: ChildResource is the resource and its condition as
+                    stored on the workload custom resource's status field.
+                  properties:
+                    condition:
+                      description: ResourceCondition defines the current condition
+                        of this resource.
+                      properties:
+                        created:
+                          description: Created defines whether this object has been
+                            successfully created or not.
+                          type: boolean
+                        lastModified:
+                          description: LastModified defines the time in which this
+                            resource was updated.
+                          type: string
+                        message:
+                          description: Message defines a helpful message from the
+                            resource phase.
+                          type: string
+                      required:
+                      - created
+                      type: object
+                    group:
+                      description: Group defines the API Group of the resource.
+                      type: string
+                    kind:
+                      description: Kind defines the kind of the resource.
+                      type: string
+                    name:
+                      description: Name defines the name of the resource from the
+                        metadata.name field.
+                      type: string
+                    namespace:
+                      description: Namespace defines the namespace in which this resource
+                        exists in.
+                      type: string
+                    version:
+                      description: Version defines the API Version of the resource.
+                      type: string
+                  required:
+                  - group
+                  - kind
+                  - name
+                  - namespace
+                  - version
+                  type: object
+                type: array
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
   name: certificatescomponents.platform.addons.nukleros.io
 spec:
   group: platform.addons.nukleros.io
@@ -51,6 +286,7 @@ spec:
               certManager:
                 properties:
                   cainjector:
+                    default: {}
                     properties:
                       image:
                         default: quay.io/jetstack/cert-manager-cainjector
@@ -73,6 +309,7 @@ spec:
                       LetsEncrypt.
                     type: string
                   controller:
+                    default: {}
                     properties:
                       image:
                         default: quay.io/jetstack/cert-manager-controller
@@ -97,6 +334,7 @@ spec:
                       Version of cert-manager to use.
                     type: string
                   webhook:
+                    default: {}
                     properties:
                       image:
                         default: quay.io/jetstack/cert-manager-webhook
@@ -245,7 +483,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: (unknown)
+    controller-gen.kubebuilder.io/version: v0.21.0
   name: databasecomponents.application.addons.nukleros.io
 spec:
   group: application.addons.nukleros.io
@@ -282,6 +520,7 @@ spec:
             description: DatabaseComponentSpec defines the desired state of DatabaseComponent.
             properties:
               cloudNativePg:
+                default: {}
                 properties:
                   image:
                     default: ghcr.io/cloudnative-pg/cloudnative-pg
@@ -345,6 +584,7 @@ spec:
                 - cloudnative-pg
                 type: string
               zalandoPostgres:
+                default: {}
                 properties:
                   image:
                     default: registry.opensource.zalan.do/acid/postgres-operator
@@ -468,7 +708,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: (unknown)
+    controller-gen.kubebuilder.io/version: v0.21.0
   name: ingresscomponents.platform.addons.nukleros.io
 spec:
   group: platform.addons.nukleros.io
@@ -594,6 +834,7 @@ spec:
               kong:
                 properties:
                   gateway:
+                    default: {}
                     properties:
                       image:
                         default: kong/kong-gateway
@@ -618,6 +859,7 @@ spec:
                       Include the Kong ingress controller when installing ingress components.
                     type: boolean
                   ingressController:
+                    default: {}
                     properties:
                       image:
                         default: kong/kubernetes-ingress-controller
@@ -654,6 +896,7 @@ spec:
                   Namespace to use for ingress support services.
                 type: string
               nginx:
+                default: {}
                 properties:
                   image:
                     default: nginx/nginx-ingress
@@ -796,7 +1039,7 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: (unknown)
+    controller-gen.kubebuilder.io/version: v0.21.0
   name: secretscomponents.platform.addons.nukleros.io
 spec:
   group: platform.addons.nukleros.io
@@ -854,8 +1097,10 @@ spec:
                 - name
                 type: object
               externalSecrets:
+                default: {}
                 properties:
                   certController:
+                    default: {}
                     properties:
                       replicas:
                         default: 1
@@ -866,6 +1111,7 @@ spec:
                         type: integer
                     type: object
                   controller:
+                    default: {}
                     properties:
                       replicas:
                         default: 2
@@ -890,6 +1136,7 @@ spec:
                       Version of external-secrets to use.
                     type: string
                   webhook:
+                    default: {}
                     properties:
                       replicas:
                         default: 2
@@ -908,7 +1155,20 @@ spec:
                   Namespace to use for secrets support services.
                 type: string
               openbao:
+                default: {}
                 properties:
+                  audit:
+                    default: {}
+                    properties:
+                      enabled:
+                        default: false
+                        description: |-
+                          (Default: false)
+
+                          Enables a declarative file audit device named 'stdout' that writes to the
+                          server's stdout, so the cluster's log agent collects it.
+                        type: boolean
+                    type: object
                   image:
                     default: quay.io/openbao/openbao
                     description: |-
@@ -917,6 +1177,7 @@ spec:
                       Image repo and name to use for OpenBao.
                     type: string
                   injector:
+                    default: {}
                     properties:
                       image:
                         default: docker.io/hashicorp/vault-k8s
@@ -949,6 +1210,15 @@ spec:
                           Number of replicas to use for the OpenBao Agent Injector deployment.
                         type: integer
                     type: object
+                  nodeSelector:
+                    additionalProperties:
+                      type: string
+                    default: {}
+                    description: |-
+                      (Default: {})
+
+                      Node labels OpenBao server pods must match, merged into the pod nodeSelector.
+                    type: object
                   replicas:
                     default: 3
                     description: |-
@@ -956,9 +1226,73 @@ spec:
 
                       Number of replicas to use for the OpenBao server statefulset.
                     type: integer
+                  seal:
+                    default: {}
+                    properties:
+                      gcpckms:
+                        default: {}
+                        properties:
+                          cryptoKey:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Name of the KMS crypto key.  Required when openbao.seal.type is gcpckms.
+                            type: string
+                          keyRing:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Name of the KMS key ring.  Required when openbao.seal.type is gcpckms.
+                            type: string
+                          project:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Google Cloud project of the KMS key.  Required when openbao.seal.type is
+                              gcpckms.
+                            type: string
+                          region:
+                            default: ""
+                            description: |-
+                              (Default: "")
+
+                              Location of the KMS key ring.  Required when openbao.seal.type is gcpckms.
+                            type: string
+                        type: object
+                      migrateFromStatic:
+                        default: false
+                        description: |-
+                          (Default: false)
+
+                          When true with openbao.seal.type gcpckms, also keeps the static seal as a
+                          disabled seal so an existing static-sealed cluster can be migrated with 'bao
+                          operator unseal -migrate'.  Set back to false after the migration.
+                        type: boolean
+                      type:
+                        default: static
+                        description: |-
+                          (Default: "static")
+
+                          How OpenBao unseals itself.  One of 'static' or 'gcpckms'.
+
+                          static: the key comes from the unseal key Secret (see openbao.unsealKey.secret).
+
+                          gcpckms: Google Cloud KMS auto-unseal, configured with openbao.seal.gcpckms.
+                          The openbao ServiceAccount needs roles/cloudkms.cryptoKeyEncrypterDecrypter on
+                          the key through Workload Identity.
+                        enum:
+                        - static
+                        - gcpckms
+                        type: string
+                    type: object
                   storage:
+                    default: {}
                     properties:
                       audit:
+                        default: {}
                         properties:
                           class:
                             default: ""
@@ -977,6 +1311,7 @@ spec:
                             type: string
                         type: object
                       data:
+                        default: {}
                         properties:
                           class:
                             default: ""
@@ -995,9 +1330,58 @@ spec:
                             type: string
                         type: object
                     type: object
+                  tls:
+                    default: {}
+                    properties:
+                      enabled:
+                        default: false
+                        description: |-
+                          (Default: false)
+
+                          Serves the OpenBao API (8200) over TLS with a cert-manager certificate and joins
+                          raft peers over https.  Needs cert-manager (CertificatesComponent).  Clients
+                          trust the CA in Secret openbao-tls key ca.crt.
+                        type: boolean
+                      issuerRef:
+                        default: {}
+                        properties:
+                          kind:
+                            default: Issuer
+                            description: |-
+                              (Default: "Issuer")
+
+                              Kind of the issuer of the server certificate.  One of 'Issuer' or
+                              'ClusterIssuer'.
+                            enum:
+                            - Issuer
+                            - ClusterIssuer
+                            type: string
+                          name:
+                            default: openbao-ca
+                            description: |-
+                              (Default: "openbao-ca")
+
+                              Name of the issuer of the server certificate.  The default is the self-signed CA
+                              issuer this component creates.
+                            type: string
+                        type: object
+                    type: object
+                  tolerations:
+                    default: []
+                    description: |-
+                      (Default: [])
+
+                      Taints OpenBao server pods tolerate, each 'key=value:Effect' (operator Equal) or
+                      'key:Effect' (operator Exists).  Effect is NoSchedule, PreferNoSchedule or
+                      NoExecute.
+                    items:
+                      type: string
+                    type: array
                   unsealKey:
+                    default: {}
                     properties:
                       secret:
+                        default: {}
                         properties:
                           name:
                             default: openbao-unseal-key
@@ -1038,8 +1422,18 @@ spec:
 
                       Version of OpenBao to use.
                     type: string
+                  zoneSpread:
+                    default: false
+                    description: |-
+                      (Default: false)
+
+                      Places every OpenBao server replica in a different zone (required, not
+                      preferred). The nodes OpenBao can use must span at least as many zones as there
+                      are replicas, or the extra replicas stay Pending.
+                    type: boolean
                 type: object
               reloader:
+                default: {}
                 properties:
                   image:
                     default: stakater/reloader
@@ -1163,7 +1557,418 @@ apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
   annotations:
-    controller-gen.kubebuilder.io/version: (unknown)
+    controller-gen.kubebuilder.io/version: v0.21.0
+  name: servicemeshcomponents.platform.addons.nukleros.io
+spec:
+  group: platform.addons.nukleros.io
+  names:
+    kind: ServiceMeshComponent
+    listKind: ServiceMeshComponentList
+    plural: servicemeshcomponents
+    singular: servicemeshcomponent
+  scope: Cluster
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: ServiceMeshComponent is the Schema for the servicemeshcomponents
+          API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: ServiceMeshComponentSpec defines the desired state of ServiceMeshComponent.
+            properties:
+              collection:
+                description: |-
+                  Specifies a reference to the collection to use for this workload.
+                  Requires the name and namespace input to find the collection.
+                  If no collection field is set, default to selecting the only
+                  workload collection in the cluster, which will result in an error
+                  if not exactly one collection is found.
+                properties:
+                  name:
+                    description: |-
+                      Required if specifying collection.  The name of the collection
+                      within a specific collection.namespace to reference.
+                    type: string
+                  namespace:
+                    description: |-
+                      (Default: "") The namespace where the collection exists.  Required only if
+                      the collection is namespace scoped and not cluster scoped.
+                    type: string
+                required:
+                - name
+                type: object
+              istio:
+                default: {}
+                properties:
+                  images:
+                    default: {}
+                    properties:
+                      cni:
+                        default: registry.istio.io/release/install-cni
+                        description: |-
+                          (Default: "registry.istio.io/release/install-cni")
+
+                          Image repo and name to use for the istio cni node agent.
+                        type: string
+                      istiod:
+                        default: registry.istio.io/release/pilot
+                        description: |-
+                          (Default: "registry.istio.io/release/pilot")
+
+                          Image repo and name to use for istiod.
+                        type: string
+                      ztunnel:
+                        default: registry.istio.io/release/ztunnel
+                        description: |-
+                          (Default: "registry.istio.io/release/ztunnel")
+
+                          Image repo and name to use for ztunnel.
+                        type: string
+                    type: object
+                  maxReplicas:
+                    default: 5
+                    description: |-
+                      (Default: 5)
+
+                      Maximum number of replicas to use for the istiod deployment.  The istiod
+                      deployment is autoscaled between istio.replicas and istio.maxReplicas.
+                    type: integer
+                  replicas:
+                    default: 2
+                    description: |-
+                      (Default: 2)
+
+                      Minimum number of replicas to use for the istiod deployment.  The istiod
+                      deployment is autoscaled between istio.replicas and istio.maxReplicas.
+                    type: integer
+                  version:
+                    default: 1.30.4
+                    description: |-
+                      (Default: "1.30.4")
+
+                      Version of istio to use.  This version is used for all istio images, including
+                      the proxy image used for waypoints.  Distroless images are used, so this should
+                      not include the '-distroless' suffix.
+                    type: string
+                type: object
+              namespace:
+                default: nukleros-service-mesh-system
+                description: |-
+                  (Default: "nukleros-service-mesh-system")
+
+                  Namespace to use for service mesh component support services.
+                type: string
+            type: object
+          status:
+            description: ServiceMeshComponentStatus defines the observed state of
+              ServiceMeshComponent.
+            properties:
+              conditions:
+                items:
+                  description: |-
+                    PhaseCondition describes an event that has occurred during a phase
+                    of the controller reconciliation loop.
+                  properties:
+                    lastModified:
+                      description: LastModified defines the time in which this component
+                        was updated.
+                      type: string
+                    message:
+                      description: Message defines a helpful message from the phase.
+                      type: string
+                    phase:
+                      description: Phase defines the phase in which the condition
+                        was set.
+                      type: string
+                    state:
+                      description: PhaseState defines the current state of the phase.
+                      enum:
+                      - Complete
+                      - Reconciling
+                      - Failed
+                      - Pending
+                      type: string
+                  required:
+                  - lastModified
+                  - message
+                  - phase
+                  - state
+                  type: object
+                type: array
+              created:
+                type: boolean
+              dependenciesSatisfied:
+                type: boolean
+              resources:
+                items:
+                  description: ChildResource is the resource and its condition as
+                    stored on the workload custom resource's status field.
+                  properties:
+                    condition:
+                      description: ResourceCondition defines the current condition
+                        of this resource.
+                      properties:
+                        created:
+                          description: Created defines whether this object has been
+                            successfully created or not.
+                          type: boolean
+                        lastModified:
+                          description: LastModified defines the time in which this
+                            resource was updated.
+                          type: string
+                        message:
+                          description: Message defines a helpful message from the
+                            resource phase.
+                          type: string
+                      required:
+                      - created
+                      type: object
+                    group:
+                      description: Group defines the API Group of the resource.
+                      type: string
+                    kind:
+                      description: Kind defines the kind of the resource.
+                      type: string
+                    name:
+                      description: Name defines the name of the resource from the
+                        metadata.name field.
+                      type: string
+                    namespace:
+                      description: Namespace defines the namespace in which this resource
+                        exists in.
+                      type: string
+                    version:
+                      description: Version defines the API Version of the resource.
+                      type: string
+                  required:
+                  - group
+                  - kind
+                  - name
+                  - namespace
+                  - version
+                  type: object
+                type: array
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
+  name: storagecomponents.platform.addons.nukleros.io
+spec:
+  group: platform.addons.nukleros.io
+  names:
+    kind: StorageComponent
+    listKind: StorageComponentList
+    plural: storagecomponents
+    singular: storagecomponent
+  scope: Cluster
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: StorageComponent is the Schema for the storagecomponents API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: StorageComponentSpec defines the desired state of StorageComponent.
+            properties:
+              collection:
+                description: |-
+                  Specifies a reference to the collection to use for this workload.
+                  Requires the name and namespace input to find the collection.
+                  If no collection field is set, default to selecting the only
+                  workload collection in the cluster, which will result in an error
+                  if not exactly one collection is found.
+                properties:
+                  name:
+                    description: |-
+                      Required if specifying collection.  The name of the collection
+                      within a specific collection.namespace to reference.
+                    type: string
+                  namespace:
+                    description: |-
+                      (Default: "") The namespace where the collection exists.  Required only if
+                      the collection is namespace scoped and not cluster scoped.
+                    type: string
+                required:
+                - name
+                type: object
+              namespace:
+                default: nukleros-storage-system
+                description: |-
+                  (Default: "nukleros-storage-system")
+
+                  Namespace to install the seaweedfs-operator into.  This component installs only
+                  the operator: SeaweedFS clusters, buckets and S3 identities are created by its
+                  consumers, usually in their own namespaces.
+                type: string
+              seaweedfsOperator:
+                default: {}
+                properties:
+                  image:
+                    default: chrislusf/seaweedfs-operator
+                    description: |-
+                      (Default: "chrislusf/seaweedfs-operator")
+
+                      Image repo and name to use for seaweedfs-operator.
+                    type: string
+                  replicas:
+                    default: 2
+                    description: |-
+                      (Default: 2)
+
+                      Number of replicas to use for the seaweedfs-operator deployment.
+                    type: integer
+                  version:
+                    default: 1.0.42
+                    description: |-
+                      (Default: "1.0.42")
+
+                      Version of seaweedfs-operator to use.
+                    type: string
+                type: object
+            type: object
+          status:
+            description: StorageComponentStatus defines the observed state of StorageComponent.
+            properties:
+              conditions:
+                items:
+                  description: |-
+                    PhaseCondition describes an event that has occurred during a phase
+                    of the controller reconciliation loop.
+                  properties:
+                    lastModified:
+                      description: LastModified defines the time in which this component
+                        was updated.
+                      type: string
+                    message:
+                      description: Message defines a helpful message from the phase.
+                      type: string
+                    phase:
+                      description: Phase defines the phase in which the condition
+                        was set.
+                      type: string
+                    state:
+                      description: PhaseState defines the current state of the phase.
+                      enum:
+                      - Complete
+                      - Reconciling
+                      - Failed
+                      - Pending
+                      type: string
+                  required:
+                  - lastModified
+                  - message
+                  - phase
+                  - state
+                  type: object
+                type: array
+              created:
+                type: boolean
+              dependenciesSatisfied:
+                type: boolean
+              resources:
+                items:
+                  description: ChildResource is the resource and its condition as
+                    stored on the workload custom resource's status field.
+                  properties:
+                    condition:
+                      description: ResourceCondition defines the current condition
+                        of this resource.
+                      properties:
+                        created:
+                          description: Created defines whether this object has been
+                            successfully created or not.
+                          type: boolean
+                        lastModified:
+                          description: LastModified defines the time in which this
+                            resource was updated.
+                          type: string
+                        message:
+                          description: Message defines a helpful message from the
+                            resource phase.
+                          type: string
+                      required:
+                      - created
+                      type: object
+                    group:
+                      description: Group defines the API Group of the resource.
+                      type: string
+                    kind:
+                      description: Kind defines the kind of the resource.
+                      type: string
+                    name:
+                      description: Name defines the name of the resource from the
+                        metadata.name field.
+                      type: string
+                    namespace:
+                      description: Namespace defines the namespace in which this resource
+                        exists in.
+                      type: string
+                    version:
+                      description: Version defines the API Version of the resource.
+                      type: string
+                  required:
+                  - group
+                  - kind
+                  - name
+                  - namespace
+                  - version
+                  type: object
+                type: array
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.21.0
   name: supportservices.setup.addons.nukleros.io
 spec:
   group: setup.addons.nukleros.io
@@ -1204,7 +2009,9 @@ spec:
                 description: |-
                   (Default: "local")
 
-                  Cloud that this operator is running on.  One of: local | google | aws.
+                  Cloud that this operator is running on.  One of: local | google | aws. When set
+                  to google, platform must also be set explicitly (e.g. gke), as the default
+                  platform of kind is not allowed.
                 enum:
                 - local
                 - google
@@ -1220,6 +2027,54 @@ spec:
                 - kong
                 - nginx
                 type: string
+              gatewayAPI:
+                default: disabled
+                description: |-
+                  (Default: "disabled")
+
+                  How the Kubernetes Gateway API CRDs are provided.  One of: disabled | external |
+                  managed.
+
+                  NOTE: only managed currently has any effect.  This field controls only whether
+                  this operator installs the Gateway API CRDs and admission policies.  It is not
+                  read by any component and does not toggle Gateway API features (e.g. in istiod),
+                  which detect the CRDs on the cluster independently.  disabled and external are
+                  reserved for future use by components and currently behave identically.
+
+                  disabled: this operator does not install or manage the CRDs.  Any Gateway API
+                  CRDs already present on the cluster are left as-is and may still be used by
+                  components.
+
+                  external: the CRDs are provided by the platform (e.g. GKE with Gateway API
+                  enabled) or installed outside of this operator.  This operator does not install
+                  them.
+
+                  managed: this operator installs and manages the CRDs via the standard channel.
+                  Do not use on clusters where the provider manages them.  Use external instead.
+                  The combination of platform=gke and gatewayAPI=managed is rejected.
+                enum:
+                - disabled
+                - external
+                - managed
+                type: string
+              platform:
+                default: kind
+                description: |-
+                  (Default: "kind")
+
+                  Platform that this operator is running on.  One of: kind | gke | openshift | eks
+                  | aks. Platform is set independently of cloud and is not inferred from it.  GKE
+                  clusters must set platform to gke: the generic (kind) istio-cni daemonset
+                  installs CNI plugins to /opt/cni/bin, while the GKE kubelet reads them from
+                  /home/kubernetes/bin, so pod sandboxes fail to start.  The combination of
+                  cloud=google and platform=kind is rejected.
+                enum:
+                - kind
+                - gke
+                - openshift
+                - eks
+                - aks
+                type: string
               tier:
                 default: development
                 description: |-
@@ -1232,6 +2087,9 @@ spec:
                 - production
                 type: string
             type: object
+            x-kubernetes-validations:
+            - rule: '!(self.cloud==''google''&&self.platform==''kind'')'
+            - rule: '!(self.platform==''gke''&&self.gatewayAPI==''managed'')'
           status:
             description: SupportServicesStatus defines the observed state of SupportServices.
             properties:
@@ -1390,9 +2248,11 @@ rules:
   - namespaces
   - persistentvolumeclaims
   - pods
+  - resourcequotas
   - secrets
   - serviceaccounts
   - services
+  - services/status
   verbs:
   - create
   - delete
@@ -1405,13 +2265,12 @@ rules:
   - ""
   resources:
   - configmaps/status
-  - endpoints/status
-  - secrets/status
-  - services/status
   verbs:
   - get
+  - list
   - patch
   - update
+  - watch
 - apiGroups:
   - ""
   resources:
@@ -1428,6 +2287,16 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - endpoints/status
+  - pods/status
+  - secrets/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - ""
+  resources:
   - events
   verbs:
   - create
@@ -1439,7 +2308,9 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - limitranges
   - nodes
+  - replicationcontrollers
   verbs:
   - get
   - list
@@ -1466,15 +2337,25 @@ rules:
 - apiGroups:
   - ""
   resources:
-  - pods/status
-  verbs:
-  - get
-- apiGroups:
-  - ""
-  resources:
   - serviceaccounts/token
   verbs:
   - create
+- apiGroups:
+  - '*'
+  resources:
+  - '*'
+  verbs:
+  - get
+- apiGroups:
+  - '*'
+  resources:
+  - '*/scale'
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
 - apiGroups:
   - acid.zalan.do
   resources:
@@ -1531,6 +2412,8 @@ rules:
   - admissionregistration.k8s.io
   resources:
   - mutatingwebhookconfigurations
+  - validatingadmissionpolicies
+  - validatingadmissionpolicybindings
   - validatingwebhookconfigurations
   verbs:
   - create
@@ -1557,8 +2440,11 @@ rules:
   resources:
   - apiservices
   verbs:
+  - create
+  - delete
   - get
   - list
+  - patch
   - update
   - watch
 - apiGroups:
@@ -1598,9 +2484,43 @@ rules:
 - apiGroups:
   - apps
   resources:
+  - deployments/scale
+  - statefulsets/scale
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - apps
+  resources:
   - replicasets
   verbs:
   - get
+  - list
+  - watch
+- apiGroups:
+  - authentication.istio.io
+  - config.istio.io
+  - extensions.istio.io
+  - gateway.networking.x-k8s.io
+  - networking.istio.io
+  - rbac.istio.io
+  - security.istio.io
+  - telemetry.istio.io
+  resources:
+  - '*'
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
 - apiGroups:
   - authorization.k8s.io
   resources:
@@ -1608,9 +2528,9 @@ rules:
   verbs:
   - create
 - apiGroups:
-  - batch
+  - autoscaling
   resources:
-  - cronjobs
+  - horizontalpodautoscalers
   verbs:
   - create
   - delete
@@ -1618,9 +2538,11 @@ rules:
   - list
   - patch
   - update
+  - watch
 - apiGroups:
   - batch
   resources:
+  - cronjobs
   - jobs
   verbs:
   - create
@@ -1628,6 +2550,7 @@ rules:
   - get
   - list
   - patch
+  - update
   - watch
 - apiGroups:
   - cert-manager.io
@@ -1757,6 +2680,19 @@ rules:
   - list
   - watch
 - apiGroups:
+  - eventing.keda.sh
+  resources:
+  - cloudeventsources
+  - cloudeventsources/status
+  - clustercloudeventsources
+  - clustercloudeventsources/status
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - events.k8s.io
   resources:
   - events
@@ -1777,17 +2713,19 @@ rules:
   - update
 - apiGroups:
   - extensions
-  - networking.internal.knative.dev
   resources:
   - ingresses
   verbs:
+  - create
+  - delete
   - get
   - list
+  - patch
+  - update
   - watch
 - apiGroups:
   - extensions
   - networking.internal.knative.dev
-  - networking.k8s.io
   resources:
   - ingresses/status
   verbs:
@@ -1841,6 +2779,12 @@ rules:
   - update
   - watch
 - apiGroups:
+  - external.metrics.k8s.io
+  resources:
+  - externalmetrics
+  verbs:
+  - get
+- apiGroups:
   - externaldns.nginx.org
   resources:
   - dnsendpoints
@@ -1860,7 +2804,7 @@ rules:
 - apiGroups:
   - gateway.networking.k8s.io
   resources:
-  - gatewayclasses
+  - '*'
   - tcproutes
   - tlsroutes
   - udproutes
@@ -1871,14 +2815,39 @@ rules:
 - apiGroups:
   - gateway.networking.k8s.io
   resources:
+  - backendtlspolicies/status
+  - grpcroutes/status
+  - listenersets/status
+  - referencegrants/status
+  verbs:
+  - patch
+  - update
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
+  - gatewayclasses
+  - referencepolicies
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - gateway.networking.k8s.io
+  resources:
   - gatewayclasses/status
   - gateways/status
   - httproutes/status
+  - referencepolicies/status
   - tcproutes/status
   - tlsroutes/status
   - udproutes/status
   verbs:
   - get
+  - patch
   - update
 - apiGroups:
   - gateway.networking.k8s.io
@@ -1909,23 +2878,10 @@ rules:
   - update
   - watch
 - apiGroups:
-  - gateway.networking.k8s.io
+  - gateway.networking.x-k8s.io
   resources:
-  - referencepolicies
+  - xbackendtrafficpolicies/status
   verbs:
-  - create
-  - delete
-  - get
-  - list
-  - patch
-  - update
-  - watch
-- apiGroups:
-  - gateway.networking.k8s.io
-  resources:
-  - referencepolicies/status
-  verbs:
-  - get
   - patch
   - update
 - apiGroups:
@@ -1967,6 +2923,33 @@ rules:
   - list
   - watch
 - apiGroups:
+  - inference.networking.k8s.io
+  resources:
+  - inferencepools
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - inference.networking.k8s.io
+  resources:
+  - inferencepools/status
+  verbs:
+  - patch
+  - update
+- apiGroups:
+  - k8s.cni.cncf.io
+  resources:
+  - networkattachmentdefinitions
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - k8s.nginx.org
   resources:
   - dnsendpoints/status
@@ -1989,6 +2972,25 @@ rules:
   - list
   - watch
 - apiGroups:
+  - keda.sh
+  resources:
+  - clustertriggerauthentications
+  - clustertriggerauthentications/status
+  - scaledjobs
+  - scaledjobs/finalizers
+  - scaledjobs/status
+  - scaledobjects
+  - scaledobjects/finalizers
+  - scaledobjects/status
+  - triggerauthentications
+  - triggerauthentications/status
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - monitoring.coreos.com
   resources:
   - podmonitors
@@ -2000,9 +3002,68 @@ rules:
   - patch
   - watch
 - apiGroups:
+  - monitoring.coreos.com
+  resources:
+  - servicemonitors
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - multicluster.x-k8s.io
+  resources:
+  - serviceexports
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - watch
+- apiGroups:
+  - multicluster.x-k8s.io
+  resources:
+  - serviceimports
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - networking.internal.knative.dev
+  resources:
+  - ingresses
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - networking.istio.io
+  resources:
+  - gateways
+  verbs:
+  - create
+- apiGroups:
+  - networking.istio.io
+  resources:
+  - serviceentries/status
+  - workloadentries
+  - workloadentries/status
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - networking.k8s.io
   resources:
   - ingressclasses
+  - ingresses
   - networkpolicies
   verbs:
   - create
@@ -2015,26 +3076,32 @@ rules:
 - apiGroups:
   - networking.k8s.io
   resources:
-  - ingresses
-  verbs:
-  - create
-  - delete
-  - get
-  - list
-  - update
-  - watch
-- apiGroups:
-  - networking.k8s.io
-  resources:
   - ingresses/finalizers
   verbs:
   - update
 - apiGroups:
+  - networking.k8s.io
+  resources:
+  - ingresses/status
+  verbs:
+  - '*'
+- apiGroups:
+  - networking.x-k8s.io
+  resources:
+  - gateways
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
   - platform.addons.nukleros.io
   resources:
+  - autoscalingcomponents
   - certificatescomponents
   - ingresscomponents
   - secretscomponents
+  - servicemeshcomponents
+  - storagecomponents
   verbs:
   - create
   - delete
@@ -2046,9 +3113,12 @@ rules:
 - apiGroups:
   - platform.addons.nukleros.io
   resources:
+  - autoscalingcomponents/status
   - certificatescomponents/status
   - ingresscomponents/status
   - secretscomponents/status
+  - servicemeshcomponents/status
+  - storagecomponents/status
   verbs:
   - get
   - patch
@@ -2157,6 +3227,91 @@ rules:
   verbs:
   - create
 - apiGroups:
+  - seaweed.seaweedfs.com
+  resources:
+  - adminscripts
+  - bucketlifecyclepolicies
+  - bucketnotifications
+  - buckets
+  - s3credentials
+  - s3identities
+  - s3oidcproviders
+  - s3policies
+  - s3policybindings
+  - seaweedbackups
+  - seaweedrestores
+  - seaweeds
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - seaweed.seaweedfs.com
+  resources:
+  - adminscripts/finalizers
+  - bucketlifecyclepolicies/finalizers
+  - bucketnotifications/finalizers
+  - buckets/finalizers
+  - s3credentials/finalizers
+  - s3identities/finalizers
+  - s3oidcproviders/finalizers
+  - s3policies/finalizers
+  - s3policybindings/finalizers
+  - seaweedbackups/finalizers
+  - seaweedrestores/finalizers
+  - seaweeds/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - seaweed.seaweedfs.com
+  resources:
+  - adminscripts/status
+  - bucketlifecyclepolicies/status
+  - bucketnotifications/status
+  - buckets/status
+  - s3credentials/status
+  - s3identities/status
+  - s3oidcproviders/status
+  - s3policies/status
+  - s3policybindings/status
+  - seaweedbackups/status
+  - seaweedrestores/status
+  - seaweeds/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - seaweed.seaweedfs.com
+  resources:
+  - resourcereferencegrants
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - security.istio.io
+  resources:
+  - authorizationpolicies/status
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - security.openshift.io
+  resources:
+  - securitycontextconstraints
+  verbs:
+  - use
+- apiGroups:
   - setup.addons.nukleros.io
   resources:
   - supportservices
@@ -2185,6 +3340,14 @@ rules:
   - get
   - list
   - patch
+  - watch
+- apiGroups:
+  - storage.k8s.io
+  resources:
+  - storageclasses
+  verbs:
+  - get
+  - list
   - watch
 ---
 apiVersion: rbac.authorization.k8s.io/v1

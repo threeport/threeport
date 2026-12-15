@@ -41,6 +41,8 @@ type GcpGkeKubernetesRuntimeValues struct {
 	BootDiskKmsKey               *string
 	SecureBoot                   *bool
 	IntranodeVisibility          *bool
+	PrivateApi                   *bool
+	AllowedCidrs                 *[]string
 	Region                       *string
 	Reconciled                   *bool
 	Age                          *string
@@ -181,6 +183,8 @@ func (g *GcpGkeKubernetesRuntimeConfig) GetOperations(
 			BootDiskKmsKey:               g.GcpGkeKubernetesRuntime.BootDiskKmsKey,
 			SecureBoot:                   g.GcpGkeKubernetesRuntime.SecureBoot,
 			IntranodeVisibility:          g.GcpGkeKubernetesRuntime.IntranodeVisibility,
+			PrivateApi:                   g.GcpGkeKubernetesRuntime.PrivateApi,
+			AllowedCidrs:                 g.GcpGkeKubernetesRuntime.AllowedCidrs,
 		},
 	}
 	operations.AppendOperation(util.Operation{
@@ -303,6 +307,8 @@ func mapToGcpGkeKubernetesRuntimeDefinedInstances(
 						BootDiskKmsKey:               def.GcpGkeKubernetesRuntimeDefinition.BootDiskKmsKey,
 						SecureBoot:                   def.GcpGkeKubernetesRuntimeDefinition.SecureBoot,
 						IntranodeVisibility:          def.GcpGkeKubernetesRuntimeDefinition.IntranodeVisibility,
+						PrivateApi:                   def.GcpGkeKubernetesRuntimeDefinition.PrivateApi,
+						AllowedCidrs:                 def.GcpGkeKubernetesRuntimeDefinition.AllowedCidrs,
 						Region:                       inst.GcpGkeKubernetesRuntimeInstance.Region,
 						Reconciled:                   inst.GcpGkeKubernetesRuntimeInstance.Reconciled,
 						Age:                          inst.GcpGkeKubernetesRuntimeInstance.Age,

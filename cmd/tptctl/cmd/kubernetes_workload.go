@@ -25,6 +25,7 @@ const (
 	kubernetesWorkloadShortAlias           = "kw"
 	kubernetesWorkloadDefinitionShortAlias = "kwd"
 	kubernetesWorkloadInstanceShortAlias   = "kwi"
+	kubernetesWorkloadDiffShortAlias       = "kwdiff"
 )
 
 ///////////////////////////////////////////////////////////////////////////////

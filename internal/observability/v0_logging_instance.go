@@ -28,10 +28,10 @@ func v0LoggingInstanceCreated(
 		*loggingInstance.LoggingDefinitionID,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get logging definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get logging definition: %w", err))
 	}
 	if !*loggingDefinition.Reconciled {
-		return 0, fmt.Errorf("logging definition is not reconciled")
+		return controller.Retry(fmt.Errorf("logging definition is not reconciled"))
 	}
 
 	// generate shared namespace name for loki and promtail
@@ -52,7 +52,7 @@ func v0LoggingInstanceCreated(
 		loggingInstance.LokiHelmValuesDocument,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to merge loki helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge loki helm values: %w", err))
 	}
 
 	// merge promtail helm values
@@ -61,12 +61,12 @@ func v0LoggingInstanceCreated(
 		loggingInstance.PromtailHelmValuesDocument,
 	)
 	if err != nil {
-		return 0, fmt.Errorf("failed to merge loki helm values: %w", err)
+		return controller.Retry(fmt.Errorf("failed to merge loki helm values: %w", err))
 	}
 
 	// execute logging instance create operations
 	if err := c.getLoggingInstanceOperations().Create(); err != nil {
-		return 0, fmt.Errorf("failed to execute logging instance create operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute logging instance create operations: %w", err))
 	}
 
 	// update logging instance
@@ -76,10 +76,10 @@ func v0LoggingInstanceCreated(
 		r.APIServer,
 		loggingInstance,
 	); err != nil {
-		return 0, fmt.Errorf("failed to update logging instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update logging instance: %w", err))
 	}
 
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0LoggingInstanceUpdated performs reconciliation when a v0 LoggingInstance
@@ -89,7 +89,7 @@ func v0LoggingInstanceUpdated(
 	loggingInstance *v0.LoggingInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0LoggingInstanceDeleted performs reconciliation when a v0 LoggingInstance
@@ -109,8 +109,8 @@ func v0LoggingInstanceDeleted(
 
 	// execute delete logging instance operations
 	if err := c.getLoggingInstanceOperations().Delete(); err != nil {
-		return 0, fmt.Errorf("failed to execute logging delete operations: %w", err)
+		return controller.Retry(fmt.Errorf("failed to execute logging delete operations: %w", err))
 	}
 
-	return 0, nil
+	return controller.Complete()
 }

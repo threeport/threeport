@@ -116,10 +116,10 @@ func TestKubernetesRuntimeInstanceDeleted_ProviderRecordAlreadyGone(t *testing.T
 			}
 			log := logr.Discard()
 
-			requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
+			delay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
 
 			require.NoError(t, err, "a provider record that is already gone must not fail the delete")
-			assert.Zero(t, requeueDelay, "no requeue, so the reconciler confirms the deletion")
+			assert.Zero(t, delay, "no requeue, so the reconciler confirms the deletion")
 			for _, request := range requests() {
 				assert.False(t, strings.HasPrefix(request, http.MethodDelete), "nothing is left to delete: %s", request)
 			}
@@ -153,10 +153,10 @@ func TestKubernetesRuntimeInstanceDeleted_ProviderRecordPresent(t *testing.T) {
 			}
 			log := logr.Discard()
 
-			requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
+			delay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
 
 			require.NoError(t, err)
-			assert.Zero(t, requeueDelay)
+			assert.Zero(t, delay)
 			assert.Contains(
 				t,
 				requests(),
@@ -192,10 +192,10 @@ func TestKubernetesRuntimeInstanceDeleted_ProtectedClusterWaits(t *testing.T) {
 			}
 			log := logr.Discard()
 
-			requeueDelay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
+			delay, err := v0KubernetesRuntimeInstanceDeleted(r, instance, &log)
 
 			require.NoError(t, err, "a held delete is a requeue, not a failure the reconciler gives up on")
-			assert.Equal(t, protectedDeleteRequeueSeconds, requeueDelay)
+			assert.Equal(t, protectedDeleteRequeueSeconds, delay)
 			for _, request := range requests() {
 				assert.False(t, strings.HasPrefix(request, http.MethodDelete), "nothing is deleted: %s", request)
 			}
