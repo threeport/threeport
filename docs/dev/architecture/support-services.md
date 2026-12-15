@@ -429,7 +429,7 @@ written, as an instance config option
 the full configurability of the capability operator. For example, with CNPG:
 
 ```yaml
-Postgres:
+PostgresDefinition:
   Name: dev-postgres
   YAMLDocument: |
     apiVersion: postgresql.cnpg.io/v1
@@ -449,7 +449,7 @@ A module may also offer simplified fields that it renders into the custom
 resource. This is optional but recommended. For example:
 
 ```yaml
-Postgres:
+PostgresDefinition:
   Name: dev-postgres
   Type: database # one of [database, cluster]
 ```
