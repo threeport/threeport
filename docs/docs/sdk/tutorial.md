@@ -859,7 +859,7 @@ user, and its `database-migrator` init container migrates its tables there.
     database is left in place. To remove it, first upgrade the control plane
     to a version with this change. On a control plane with scheduled
     backups, an earlier upgrade may have added the database to the backup
-    schedule, and the upgrade's backup sets the schedule to the control
+    schedule, and the upgrade's restore sets the schedule to the control
     plane's database alone. Confirm that the schedule no longer names the
     database and that it has no tables, then drop it from the control
     plane's CockroachDB as root:

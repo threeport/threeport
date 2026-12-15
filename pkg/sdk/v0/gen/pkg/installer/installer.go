@@ -393,7 +393,6 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		})
 		g.Line()
 
-
 		g.Comment("establish volumes and volume mounts for the Threeport API server creds as needed")
 		g.Id("tpAuthVolumes").Op(":=").Index().Interface().Values()
 		g.Id("tpAuthVolumeMounts").Op(":=").Index().Interface().Values()
