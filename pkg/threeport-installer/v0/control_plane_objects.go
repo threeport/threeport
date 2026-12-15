@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"strings"
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -172,9 +171,9 @@ func DeleteReplacedControlPlane(
 
 	// a control plane that kept its name and moved to another namespace shares
 	// its roles and its label with the one it replaced, so only the bindings
-	// named with the replaced namespace are the replaced control plane's
+	// for accounts in the replaced namespace are the replaced control plane's
 	if controlPlaneName == replacingName {
-		if err := deleteNamespaceBindings(kubeClient, controlPlaneName, namespace, newNamespace); err != nil {
+		if err := deleteNamespaceBindings(kubeClient, controlPlaneName, namespace); err != nil {
 			return err
 		}
 	} else if err := DeleteControlPlaneClusterObjects(kubeClient, mapper, controlPlaneName); err != nil {
@@ -190,20 +189,19 @@ func DeleteReplacedControlPlane(
 }
 
 // deleteNamespaceBindings deletes the ClusterRoleBinding objects labeled with
-// controlPlaneName that are named with namespace, and not with keepNamespace,
-// whose name may begin with namespace's.
-func deleteNamespaceBindings(kubeClient dynamic.Interface, controlPlaneName, namespace, keepNamespace string) error {
+// controlPlaneName whose ServiceAccount subjects are all in namespace.  A
+// binding's name says nothing reliable about its namespace, as one namespace
+// name may begin with another's, so the subjects decide.  The shared support
+// services operator's binding is never deleted, as DeleteControlPlaneClusterObjects
+// leaves it.
+func deleteNamespaceBindings(kubeClient dynamic.Interface, controlPlaneName, namespace string) error {
 	selector := metav1.ListOptions{LabelSelector: LabelControlPlane + "=" + controlPlaneName}
 	listed, err := kubeClient.Resource(clusterRoleBindingGVR).List(context.Background(), selector)
 	if err != nil {
 		return fmt.Errorf("failed to list the cluster role bindings of control plane %s: %w", controlPlaneName, err)
 	}
 	for _, binding := range listed.Items {
-		name := binding.GetName()
-		if !strings.HasPrefix(name, namespace+"-") {
-			continue
-		}
-		if keepNamespace != "" && strings.HasPrefix(name, keepNamespace+"-") && len(keepNamespace) > len(namespace) {
+		if binding.GetName() == SupportServicesOperatorManagerBindingName || !bindsOnlyNamespace(binding, namespace) {
 			continue
 		}
 		if err := kubeClient.Resource(clusterRoleBindingGVR).Delete(context.Background(), binding.GetName(), metav1.DeleteOptions{}); err != nil && !k8serrors.IsNotFound(err) {
@@ -212,6 +210,25 @@ func deleteNamespaceBindings(kubeClient dynamic.Interface, controlPlaneName, nam
 	}
 
 	return nil
+}
+
+// bindsOnlyNamespace reports whether binding has a ServiceAccount subject and
+// every ServiceAccount subject it has is in namespace.
+func bindsOnlyNamespace(binding unstructured.Unstructured, namespace string) bool {
+	subjects, _, _ := unstructured.NestedSlice(binding.Object, "subjects")
+	found := false
+	for _, subject := range subjects {
+		fields, ok := subject.(map[string]interface{})
+		if !ok || fields["kind"] != "ServiceAccount" {
+			continue
+		}
+		if fields["namespace"] != namespace {
+			return false
+		}
+		found = true
+	}
+
+	return found
 }
 
 // annotateReplacedControlPlane sets ReplacedControlPlaneAnnotation on
