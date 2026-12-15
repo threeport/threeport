@@ -27,6 +27,8 @@ import (
 // a database 000001 built with the field already, it changes nothing, and its
 // down migration removes it.
 func TestDeletionProtectionMigratesAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "deletion_protection_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)
@@ -144,6 +146,8 @@ func createEksRuntime(t *testing.T, database *gorm.DB, name string, protection *
 // DeletionProtection set: the API answers 409, naming the definition and how
 // to turn the protection off, and schedules nothing.
 func TestTheApiRefusesToDeleteAProtectedCluster(t *testing.T) {
+	t.Parallel()
+
 	db := runtimeDatabase(t, "deletion_protected")
 	runtime := createEksRuntime(t, db, "deletion-protected", util.Ptr(true))
 	handler := handlers.Handler{DB: db, Logger: zap.NewNop()}
@@ -180,6 +184,8 @@ func TestTheApiRefusesToDeleteAProtectedCluster(t *testing.T) {
 // without them, or they wouldn't be found and the protected cluster's delete
 // would go through.
 func TestADeleteNarrowedByIdsIsStillRefused(t *testing.T) {
+	t.Parallel()
+
 	db := runtimeDatabase(t, "deletion_protected_ids")
 	runtime := createEksRuntime(t, db, "deletion-protected-ids", util.Ptr(true))
 	handler := handlers.Handler{DB: db, Logger: zap.NewNop()}
@@ -204,6 +210,8 @@ func TestADeleteNarrowedByIdsIsStillRefused(t *testing.T) {
 // DeletionProtection false or unset, and a kind runtime, which has no
 // provider definition.
 func TestAnUnprotectedClusterCanBeDeleted(t *testing.T) {
+	t.Parallel()
+
 	db := runtimeDatabase(t, "deletion_unprotected")
 	for name, protection := range map[string]*bool{
 		"deletion-unprotected": util.Ptr(false),

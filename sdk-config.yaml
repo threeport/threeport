@@ -309,6 +309,10 @@ ApiObjectGroups:
       Reconcilable: true
       Tptctl:
         Enabled: true
+    - Name: KubernetesWorkloadDiff
+      Versions:
+        - v0
+      Reconcilable: true
 - Name: attached_object
   Objects:
     - Name: AttachedObjectReference
