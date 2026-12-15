@@ -100,5 +100,9 @@ that step.
   while it is set. This keeps new module objects from appearing between the
   uninstall's check and the module being stopped, including when an uninstall
   is interrupted and run again.
+* Control plane lifecycle code skips a module whose `UninstallStarted` is set,
+  so it doesn't restart a module that is being removed. This covers image
+  reconcile and repair, reinstall, restore, blue-green upgrades, delegated
+  install jobs and the install command.
 * Uninstalling from a child control plane through its parent is not covered.
   It is an open question in the architecture.

@@ -461,6 +461,18 @@ step 2 finds no objects, none can be created until the module is gone,
 because the block is stored on the `ModuleApi` record and holds even if the
 uninstall is interrupted.
 
+`UninstallStarted` also keeps the control plane from bringing the module
+back while it is removed. Control plane lifecycle code acts on every module
+that has a `ModuleApi` record. On each `ControlPlaneInstance` reconcile,
+`ReconcileInstalledModuleImages` resumes stopped module deployments and turns
+a missing API deployment into an install job. Reinstall, restore and
+blue-green upgrades redeploy installed modules. All of these skip a module
+whose `UninstallStarted` is set. A delegated install job for that module is
+not started, and an install command refuses it until the uninstall finishes.
+The field stays set until step 7 deletes the `ModuleApi` record, so the
+control plane leaves the module alone through every later step, and after an
+interrupted uninstall, until a rerun finishes it.
+
 An uninstall records its progress, so that one interrupted after step 4 can
 still finish. Steps 2 and 3 need the module API, which step 4 stops. In
 step 1, the uninstall creates a ConfigMap named `threeport-<module>-uninstall`
@@ -557,4 +569,5 @@ tells the module developer to move any module flags into hooks and delete it.
 | Plugin image name | `pkg/threeport-installer/v0/module_image.go` (threeport) |
 | Install job runs and repairs | `internal/control-plane/v0_control_plane_instance.go`, `pkg/threeport-installer/v0/module_lifecycle.go` (threeport) |
 | Module registration records and routing, where uninstall blocks new objects | `pkg/api/v0/module.go`, `pkg/api/v0/module_router.go` (threeport) |
+| Control plane lifecycle code that skips modules being uninstalled | `pkg/threeport-installer/v0/module_lifecycle.go`, `modules.go`, `module_redeploy.go`, `module_install.go` (threeport) |
 | Generated installer and install command | `pkg/installer/v0/installer_gen.go`, `cmd/<module>/cmd/install.go` (module) |
