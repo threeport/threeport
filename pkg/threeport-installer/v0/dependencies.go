@@ -27,7 +27,7 @@ const (
 	DatabaseServiceAccountName = "crdb"
 
 	// natsBoxImage is the nats CLI image shared by the nats-box pod and the stream drop job.
-	natsBoxImage = "docker.io/natsio/nats-box:0.16.0-nonroot"
+	natsBoxImage = "docker.io/natsio/nats-box:0.20.2-nonroot"
 )
 
 // CreateThreeportControlPlaneNamespace creates the threeport control plane
@@ -439,7 +439,7 @@ store_dir: /data
 								"name": "nats",
 								// writes only its store and its pid file, both volumes
 								"securityContext": restrictedContainerSecurityContext(),
-								"image":           "docker.io/library/nats:2.10.25-alpine",
+								"image":           "docker.io/library/nats:2.15.3-alpine",
 								"imagePullPolicy": "IfNotPresent",
 								"resources":       natsServerResources(),
 								"ports": []interface{}{
@@ -585,7 +585,7 @@ store_dir: /data
 							map[string]interface{}{
 								"name":            "reloader",
 								"securityContext": restrictedContainerSecurityContext(),
-								"image":           "docker.io/natsio/nats-server-config-reloader:0.16.1",
+								"image":           "docker.io/natsio/nats-server-config-reloader:0.25.0",
 								"imagePullPolicy": "IfNotPresent",
 								"resources":       natsReloaderResources(),
 								"command": []interface{}{
@@ -621,7 +621,7 @@ store_dir: /data
 							map[string]interface{}{
 								"name":            "metrics",
 								"securityContext": restrictedContainerSecurityContext(),
-								"image":           "docker.io/natsio/prometheus-nats-exporter:0.16.0",
+								"image":           "docker.io/natsio/prometheus-nats-exporter:0.20.3",
 								"imagePullPolicy": "IfNotPresent",
 								"resources":       natsExporterResources(),
 								"args": []interface{}{
