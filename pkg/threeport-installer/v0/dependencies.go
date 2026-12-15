@@ -56,6 +56,12 @@ func (cpi *ControlPlaneInstaller) CreateThreeportControlPlaneNamespace(
 		return err
 	}
 
+	// name the control plane the namespace belongs to, except the namespace
+	// the support services operator shares
+	if cpi.Opts.Namespace != RuntimeNamespace {
+		cpi.labelForControlPlane(namespace)
+	}
+
 	// leave an existing namespace so a reapply does not rewrite the tier label
 	setPersistent(namespace)
 	if err := cpi.CreateOrUpdateKubeResource(namespace, kubeClient, mapper); err != nil {

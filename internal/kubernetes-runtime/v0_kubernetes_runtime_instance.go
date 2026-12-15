@@ -10,11 +10,6 @@ import (
 	"strings"
 	"time"
 
-	k8serrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/client-go/dynamic"
-
 	"github.com/go-logr/logr"
 
 	"github.com/threeport/threeport/internal/agent"
@@ -292,9 +287,10 @@ func v0KubernetesRuntimeInstanceUpdated(
 		return controller.Retry(err)
 	}
 
-	// the operator is one per cluster, in the runtime namespace
+	// the operator is one per cluster, in the runtime namespace, and the agent
+	// runs in a namespace named for its control plane
 	namespace := threeport.RuntimeNamespace
-	cpi.Opts.Namespace = namespace
+	cpi.Opts.Namespace = threeport.ComputeSpaceAgentNamespace(cpi.Opts.ControlPlaneName, cpi.Opts.SkipAgent)
 
 	// hand a binding this control plane replaced to its own name
 	replaced := os.Getenv(threeport.ControllerConfigReplacedControlPlaneKey)
@@ -326,20 +322,11 @@ func v0KubernetesRuntimeInstanceUpdated(
 		)
 	}
 
-	// delete the runtime namespace when this control plane's operator image is behind
-	stale, err := cpi.RuntimeOperatorsStale(dynamicKubeClient, mapper)
-	if err != nil {
-		return controller.Retry(fmt.Errorf("failed to compare the agent and support services operator images: %w", err))
-	}
-	if ownsOperator && stale {
-		if err := deleteRuntimeNamespace(dynamicKubeClient, mapper); err != nil {
-			return controller.Retry(fmt.Errorf("failed to delete the runtime namespace: %w", err))
-		}
-	}
-
-	var operatorInstalled bool
+	// an operator that is missing or whose image is behind is installed over in
+	// place: the runtime namespace it runs in stays
+	var operatorCurrent bool
 	if ownsOperator {
-		operatorInstalled, err = threeport.SupportServicesOperatorInstalled(dynamicKubeClient, mapper, namespace)
+		operatorCurrent, err = threeport.SupportServicesOperatorInstalled(dynamicKubeClient, mapper, namespace)
 		if err != nil {
 			return controller.Retry(fmt.Errorf("failed to check support services operator: %w", err))
 		}
@@ -379,8 +366,26 @@ func v0KubernetesRuntimeInstanceUpdated(
 		}
 	}
 
+	// an agent that ran in the runtime namespace before it had a namespace of
+	// its own is removed once the one in its own namespace is available, and
+	// the runtime is checked again until it is
+	agentMoved := true
+	if !cpi.Opts.SkipAgent {
+		agentMoved, err = cpi.RemoveRuntimeNamespaceAgent(dynamicKubeClient, mapper)
+		if err != nil {
+			return controller.Retry(fmt.Errorf("failed to remove the agent from the runtime namespace: %w", err))
+		}
+		if !agentMoved {
+			log.Info(
+				"keeping the agent in the runtime namespace until the agent in its own namespace is available",
+				"kubernetesRuntimeInstance", *kubernetesRuntimeInstance.Name,
+				"namespace", cpi.Opts.Namespace,
+			)
+		}
+	}
+
 	// support services operator
-	if ownsOperator && operatorInstalled {
+	if ownsOperator && operatorCurrent {
 		log.V(1).Info("support services operator already installed, skipping install")
 	} else if ownsOperator {
 		if err := threeport.InstallThreeportSupportServicesOperator(
@@ -518,6 +523,10 @@ func v0KubernetesRuntimeInstanceUpdated(
 		); err != nil {
 			return controller.Retry(fmt.Errorf("failed to install workload controller RBAC on managed cluster: %w", err))
 		}
+	}
+
+	if !agentMoved {
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	return controller.Complete()
@@ -715,47 +724,6 @@ func holdProtectedDelete(
 	}
 
 	return protectedDeleteRequeueSeconds
-}
-
-// deleteRuntimeNamespace deletes the runtime namespace.
-// It waits until the API reports that namespace missing, so the reinstall writes into a new one.
-func deleteRuntimeNamespace(
-	kubeClient dynamic.Interface,
-	mapper *meta.RESTMapper,
-) error {
-	namespace := &unstructured.Unstructured{}
-	namespace.SetAPIVersion("v1")
-	namespace.SetKind("Namespace")
-	namespace.SetName(threeport.RuntimeNamespace)
-
-	// delete the namespace, counting a missing one as already gone
-	if err := kube.DeleteResource(namespace, kubeClient, *mapper); err != nil {
-		return err
-	}
-
-	// poll until the API reports the namespace missing
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		_, err := kube.GetResource(
-			"",
-			"v1",
-			"Namespace",
-			"",
-			threeport.RuntimeNamespace,
-			kubeClient,
-			*mapper,
-		)
-		if k8serrors.IsNotFound(err) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("failed to check whether %s is gone: %w", threeport.RuntimeNamespace, err)
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("namespace %s is still deleting", threeport.RuntimeNamespace)
-		}
-		time.Sleep(time.Second)
-	}
 }
 
 // runtimeHostsControlPlane reports whether a runtime instance is the cluster the
