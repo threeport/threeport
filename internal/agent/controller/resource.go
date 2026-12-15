@@ -8,7 +8,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer/json"
@@ -63,12 +62,7 @@ func (r *ThreeportWorkloadReconciler) watchResource(
 	// create and run a new informer for events related to this watched resource
 	stopChan := make(chan struct{})
 	clientset, err := kubernetes.NewForConfig(r.RESTConfig)
-	listWatcher := cache.NewListWatchFromClient(
-		clientset.CoreV1().RESTClient(),
-		"events",
-		metav1.NamespaceAll,
-		fields.Everything(),
-	)
+	listWatcher := eventListWatch(clientset.CoreV1().RESTClient(), resourceUID)
 	informer := cache.NewSharedInformer(listWatcher, &corev1.Event{}, 6e+11) // re-sync every 10 min
 	go informer.Run(stopChan)
 

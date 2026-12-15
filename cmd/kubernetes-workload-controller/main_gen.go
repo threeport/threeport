@@ -38,6 +38,11 @@ func main() {
 		1,
 		"Number of concurrent reconcilers to run for kubernetes workload instances",
 	)
+	var kubernetesWorkloadDiffConcurrentReconciles = flag.Int(
+		"kubernetes-workload-diff-concurrent-reconciles",
+		1,
+		"Number of concurrent reconcilers to run for kubernetes workload diffs",
+	)
 
 	var apiServer = flag.String("api-server", "threeport-api-server.threeport-control-plane.svc.cluster.local", "Threepoort REST API server endpoint")
 	var msgBrokerHost = flag.String("msg-broker-host", "", "Threeport message broker hostname")
@@ -147,6 +152,12 @@ func main() {
 		Name:                 "KubernetesWorkloadInstanceReconciler",
 		NotifSubject:         notif.KubernetesWorkloadInstanceSubject,
 		ReconcileFunc:        kubernetesworkload.KubernetesWorkloadInstanceReconciler,
+	})
+	reconcilerConfigs = append(reconcilerConfigs, controller.ReconcilerConfig{
+		ConcurrentReconciles: *kubernetesWorkloadDiffConcurrentReconciles,
+		Name:                 "KubernetesWorkloadDiffReconciler",
+		NotifSubject:         notif.KubernetesWorkloadDiffSubject,
+		ReconcileFunc:        kubernetesworkload.KubernetesWorkloadDiffReconciler,
 	})
 
 	// readyFlags tracks whether each reconciler's JetStream subscription is alive
