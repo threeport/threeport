@@ -17,6 +17,8 @@ import (
 // 000001 builds it with.  On a database 000001 built with the field already,
 // it changes nothing, and its down migration removes it.
 func TestReservedNetworkCidrsMigrateAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "reserved_network_cidrs_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)

@@ -200,6 +200,7 @@ func (a *AwsEksKubernetesRuntimeDefinition) beforeUpdate(tx *gorm.DB) error {
 	return validateKubernetesApiAccessUpdate(
 		tx,
 		KubernetesRuntimeInfraProviderEKS,
+		false,
 		func(value any) (*bool, *datatypes.JSON, bool) {
 			object, ok := value.(*AwsEksKubernetesRuntimeDefinition)
 			if !ok {

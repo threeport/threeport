@@ -15,6 +15,7 @@ import (
 	"gorm.io/datatypes"
 
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
+	controller "github.com/threeport/threeport/pkg/controller/v0"
 	event "github.com/threeport/threeport/pkg/event/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -291,12 +292,12 @@ func HandleInfraCreate(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 	// fetch latest state from API
 	snap, err := p.GetReconciliation()
 	if err != nil {
-		return 0, fmt.Errorf("failed to get reconciliation state: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get reconciliation state: %w", err))
 	}
 
 	// check if already reconciled
 	if snap.CreationConfirmed != nil {
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// check if previously acknowledged and not failed
@@ -304,33 +305,33 @@ func HandleInfraCreate(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 		// check if creation is complete
 		complete, err := p.IsCreateComplete()
 		if err != nil {
-			return 0, fmt.Errorf("failed to check create completion: %w", err)
+			return controller.Retry(fmt.Errorf("failed to check create completion: %w", err))
 		}
 
 		if complete {
 			// build infra for post-creation work (e.g., GetConnection)
 			infra, err := p.BuildInfra()
 			if err != nil {
-				return 0, fmt.Errorf("failed to build infra for create confirmation: %w", err)
+				return controller.Retry(fmt.Errorf("failed to build infra for create confirmation: %w", err))
 			}
 
 			// perform provider-specific post-creation work
 			if err := p.OnCreateConfirmed(infra); err != nil {
-				return 0, fmt.Errorf("failed to run post-creation work: %w", err)
+				return controller.Retry(fmt.Errorf("failed to run post-creation work: %w", err))
 			}
 
 			// confirm creation
 			if err := p.ConfirmCreation(); err != nil {
-				return 0, fmt.Errorf("failed to confirm creation: %w", err)
+				return controller.Retry(fmt.Errorf("failed to confirm creation: %w", err))
 			}
 
 			log.Info("creation confirmed")
-			return 0, nil
+			return controller.Complete()
 		}
 
 		// not complete yet — check if acknowledgement is stale
 		if !checkStaleAck(*snap.CreationAcknowledged) {
-			return 120, nil
+			return controller.Requeue(120)
 		}
 	}
 
@@ -341,23 +342,23 @@ func HandleInfraCreate(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 
 	// acknowledge creation
 	if err := p.AckCreation(); err != nil {
-		return 0, fmt.Errorf("failed to acknowledge creation: %w", err)
+		return controller.Retry(fmt.Errorf("failed to acknowledge creation: %w", err))
 	}
 
 	// build infra
 	infra, err := p.BuildInfra()
 	if err != nil {
-		return 0, fmt.Errorf("failed to build infra for create: %w", err)
+		return controller.Retry(fmt.Errorf("failed to build infra for create: %w", err))
 	}
 
 	// check if deletion was scheduled while we were preparing to create
 	snap, err = p.GetReconciliation()
 	if err != nil {
-		return 0, fmt.Errorf("failed to check deletion status before create: %w", err)
+		return controller.Retry(fmt.Errorf("failed to check deletion status before create: %w", err))
 	}
 	if snap.DeletionScheduled != nil {
 		log.Info("deletion scheduled, aborting create to let delete handler proceed")
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// wire callbacks and launch goroutine
@@ -414,12 +415,12 @@ const createUnconfirmedRequeueSeconds = 120
 func HandleInfraUpdate(p InfraLifecycleProvider, log *logr.Logger) (int64, error) {
 	snap, err := p.GetReconciliation()
 	if err != nil {
-		return 0, fmt.Errorf("failed to get reconciliation state: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get reconciliation state: %w", err))
 	}
 
 	// a delete has nothing to wait for
 	if snap.DeletionScheduled != nil {
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// a confirmed create is done, apart from an upgrade
@@ -427,11 +428,11 @@ func HandleInfraUpdate(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 		if upgradeable, ok := p.(UpgradeLifecycleProvider); ok {
 			return handleUpgrade(upgradeable, snap, log)
 		}
-		return 0, nil
+		return controller.Complete()
 	}
 
 	log.V(1).Info("creation not confirmed, holding update until it is")
-	return createUnconfirmedRequeueSeconds, nil
+	return controller.Requeue(createUnconfirmedRequeueSeconds)
 }
 
 // HandleInfraDelete implements the delete state machine for any infrastructure
@@ -441,17 +442,17 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 	// fetch latest state from API
 	snap, err := p.GetReconciliation()
 	if err != nil {
-		return 0, fmt.Errorf("failed to get reconciliation state: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get reconciliation state: %w", err))
 	}
 
 	// validate that deletion is scheduled
 	if snap.DeletionScheduled == nil {
-		return 0, errors.New("deletion notification received but not scheduled")
+		return controller.Retry(errors.New("deletion notification received but not scheduled"))
 	}
 
 	// check if already confirmed
 	if snap.DeletionConfirmed != nil {
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// cross-replica safety: if a create operation is still in progress on
@@ -460,18 +461,18 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 		!checkStaleAck(*snap.CreationAcknowledged) &&
 		snap.CreationConfirmed == nil {
 		log.Info("create operation still in progress, requeueing delete")
-		return 60, nil
+		return controller.Requeue(60)
 	}
 
 	// the same for an upgrade, which runs on the same stack
 	if upgradeable, ok := p.(UpgradeLifecycleProvider); ok {
 		upgrade, err := upgradeable.GetUpgrade()
 		if err != nil {
-			return 0, fmt.Errorf("failed to get upgrade state: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get upgrade state: %w", err))
 		}
 		if upgrade.Upgrading && upgrade.Acknowledged != nil && !checkStaleAck(*upgrade.Acknowledged) {
 			log.Info("upgrade still in progress, requeueing delete")
-			return 60, nil
+			return controller.Requeue(60)
 		}
 	}
 
@@ -482,16 +483,11 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 		}
 	}
 
-	// hold a delete the controller will not go ahead with on its own. It is a
-	// requeue with a Warning event and not an error, because a reconciler gives
-	// up on an operation that keeps failing for an hour, and a held delete is
-	// waiting for an operator who may take longer: the override has to work
-	// whenever it is set, and an update to an object that is being deleted does
-	// not reach the controller to restart one that gave up.
+	// requeue and record the warning here so the wrapper does not add its own
 	hold := func(cause error) (int64, error) {
 		log.Info("delete held", "reason", cause.Error())
 		warn(event.ReasonDeleteFailed, cause.Error())
-		return deleteHoldRequeueSeconds, nil
+		return controller.Requeue(deleteHoldRequeueSeconds)
 	}
 
 	// check if previously acknowledged
@@ -499,7 +495,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 		// re-fetch to check if inventory has been cleared
 		latestSnap, err := p.GetReconciliation()
 		if err != nil {
-			return 0, fmt.Errorf("failed to check deletion status: %w", err)
+			return controller.Retry(fmt.Errorf("failed to check deletion status: %w", err))
 		}
 
 		if inventoryCleared(latestSnap.ResourceInventory) {
@@ -511,7 +507,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 			// build infra for post-deletion cleanup
 			infra, err := p.BuildInfra()
 			if err != nil {
-				return 0, fmt.Errorf("failed to build infra for delete confirmation: %w", err)
+				return controller.Retry(fmt.Errorf("failed to build infra for delete confirmation: %w", err))
 			}
 
 			// confirm against the cloud where the provider can: a destroy that
@@ -525,7 +521,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 			// perform provider-specific post-deletion cleanup
 			if err := p.OnDeleteConfirmed(infra); err != nil {
 				log.Error(err, "failed to run post-deletion cleanup, will retry")
-				return 60, nil
+				return controller.Requeue(60)
 			}
 
 			// leave a lasting trace when the delete skipped the safeguards: the
@@ -536,11 +532,11 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 
 			// confirm deletion
 			if err := p.ConfirmDeletion(); err != nil {
-				return 0, fmt.Errorf("failed to confirm deletion: %w", err)
+				return controller.Retry(fmt.Errorf("failed to confirm deletion: %w", err))
 			}
 
 			log.Info("deletion confirmed", "infrastructureAbandoned", latestSnap.AbandonInfrastructure)
-			return 0, nil
+			return controller.Complete()
 		}
 
 		// resources not yet destroyed — check if ack is stale
@@ -548,7 +544,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 			log.Info("deletion acknowledgement is stale, re-launching delete goroutine")
 			// fall through to re-launch
 		} else {
-			return 60, nil
+			return controller.Requeue(60)
 		}
 	}
 
@@ -560,7 +556,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 			if errors.As(err, &protected) {
 				return hold(err)
 			}
-			return 0, fmt.Errorf("failed to check the cluster's deletion protection: %w", err)
+			return controller.Retry(fmt.Errorf("failed to check the cluster's deletion protection: %w", err))
 		}
 	}
 
@@ -583,7 +579,7 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 	if snap.cloudVerificationNeeded() {
 		infra, err = p.BuildInfra()
 		if err != nil {
-			return 0, fmt.Errorf("failed to build infra for delete: %w", err)
+			return controller.Retry(fmt.Errorf("failed to build infra for delete: %w", err))
 		}
 		if err := verifyNoCloudResources(infra, log); err != nil {
 			return hold(err)
@@ -592,21 +588,21 @@ func HandleInfraDelete(p InfraLifecycleProvider, log *logr.Logger) (int64, error
 
 	// acknowledge deletion
 	if err := p.AckDeletion(); err != nil {
-		return 0, fmt.Errorf("failed to acknowledge deletion: %w", err)
+		return controller.Retry(fmt.Errorf("failed to acknowledge deletion: %w", err))
 	}
 
 	// build infra
 	if infra == nil {
 		infra, err = p.BuildInfra()
 		if err != nil {
-			return 0, fmt.Errorf("failed to build infra for delete: %w", err)
+			return controller.Retry(fmt.Errorf("failed to build infra for delete: %w", err))
 		}
 	}
 
 	// re-fetch for latest resource inventory
 	snap, err = p.GetReconciliation()
 	if err != nil {
-		return 0, fmt.Errorf("failed to get resource inventory for delete: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get resource inventory for delete: %w", err))
 	}
 
 	// check again against the inventory fetched after the ack so a change
@@ -707,7 +703,7 @@ func launchInfraCreate(config infraConfig) (int64, error) {
 		// acquired slot
 	default:
 		config.Log.Info("infrastructure worker pool full, requeuing")
-		return 30, nil
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	// launch creation in background goroutine
@@ -722,7 +718,7 @@ func launchInfraCreate(config infraConfig) (int64, error) {
 		executeInfraCreate(config)
 	}()
 
-	return 120, nil
+	return controller.Requeue(120)
 }
 
 // launchInfraDelete acquires the concurrency semaphore, then launches
@@ -736,7 +732,7 @@ func launchInfraDelete(config infraConfig) (int64, error) {
 		// acquired slot
 	default:
 		config.Log.Info("infrastructure worker pool full, requeuing")
-		return 30, nil
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	// launch deletion in background goroutine
@@ -752,7 +748,7 @@ func launchInfraDelete(config infraConfig) (int64, error) {
 	}()
 
 	// requeue after 300 seconds while the delete runs
-	return 300, nil
+	return controller.Requeue(300)
 }
 
 // executeInfraCreate runs the full infrastructure create lifecycle in a

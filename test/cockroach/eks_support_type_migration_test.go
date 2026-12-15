@@ -11,7 +11,7 @@ import (
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
 )
 
-// TestEksSupportTypeMigratesAnExistingDatabase covers 000017 on a database
+// TestEksSupportTypeMigratesAnExistingDatabase covers 000019 on a database
 // built before EKS definitions recorded a support type, as a deployed
 // control plane's is: it adds the column, with no value for the definitions
 // already there, which read as the default.  On a database 000001 built
@@ -39,18 +39,18 @@ func TestEksSupportTypeMigratesAnExistingDatabase(t *testing.T) {
 	require.NoError(t, migrations.Up000001(ctx, nil))
 	require.True(t, hasColumn())
 	installed := columnType()
-	require.NoError(t, migrations.Up000017(ctx, sqlDb), "000017 finds it there")
+	require.NoError(t, migrations.Up000019(ctx, sqlDb), "000019 finds it there")
 
 	// a database built before the field, with a definition in it
 	runtime := createEksRuntime(t, db, "existing", nil)
-	require.NoError(t, migrations.Down000017(ctx, sqlDb))
+	require.NoError(t, migrations.Down000019(ctx, sqlDb))
 	assert.False(t, hasColumn())
-	require.NoError(t, migrations.Down000017(ctx, sqlDb), "a down migration with nothing left to remove")
+	require.NoError(t, migrations.Down000019(ctx, sqlDb), "a down migration with nothing left to remove")
 
-	require.NoError(t, migrations.Up000017(ctx, sqlDb))
+	require.NoError(t, migrations.Up000019(ctx, sqlDb))
 	assert.True(t, hasColumn())
 	assert.Equal(t, installed, columnType(), "the type 000001 builds it with")
-	require.NoError(t, migrations.Up000017(ctx, sqlDb), "run again")
+	require.NoError(t, migrations.Up000019(ctx, sqlDb), "run again")
 
 	var existing api_v0.AwsEksKubernetesRuntimeDefinition
 	require.NoError(t, db.First(&existing, *runtime.eksDefinition.ID).Error)

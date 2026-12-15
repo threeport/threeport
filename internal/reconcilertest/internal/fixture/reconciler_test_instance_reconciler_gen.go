@@ -239,6 +239,18 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 								operationErr = fmt.Errorf("failed to ensure database component: %w", err)
 							}
 						}
+						if operationErr == nil {
+							if err := supportservices.EnsureStorageComponent(
+								r,
+								runtime,
+								componentObject,
+								&componentObject.StorageComponentInstanceID,
+								client_v0.UpdateReconcilerTestInstance,
+								&log,
+							); err != nil {
+								operationErr = fmt.Errorf("failed to ensure storage component: %w", err)
+							}
+						}
 					}
 					if operationErr == nil {
 						requeueDelay, err := v0ReconcilerTestInstanceCreated(
@@ -266,29 +278,6 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(reconcilerTestInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile created reconciler test instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&tpapi_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonCreateFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							reconcilerTestInstance.GetId(),
-							reconcilerTestInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(reconcilerTestInstance, string(notif.Operation))
-						r.ReleaseLock(reconcilerTestInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
 						requeueDelay,
@@ -297,8 +286,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(reconcilerTestInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("create requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
@@ -390,6 +378,18 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 								operationErr = fmt.Errorf("failed to ensure database component: %w", err)
 							}
 						}
+						if operationErr == nil {
+							if err := supportservices.EnsureStorageComponent(
+								r,
+								runtime,
+								componentObject,
+								&componentObject.StorageComponentInstanceID,
+								client_v0.UpdateReconcilerTestInstance,
+								&log,
+							); err != nil {
+								operationErr = fmt.Errorf("failed to ensure storage component: %w", err)
+							}
+						}
 					}
 					if operationErr == nil {
 						requeueDelay, err := v0ReconcilerTestInstanceUpdated(
@@ -417,29 +417,6 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(reconcilerTestInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile updated reconciler test instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&tpapi_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonUpdateFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							reconcilerTestInstance.GetId(),
-							reconcilerTestInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(reconcilerTestInstance, string(notif.Operation))
-						r.ReleaseLock(reconcilerTestInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
 						requeueDelay,
@@ -448,8 +425,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(reconcilerTestInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("update requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
@@ -536,6 +512,15 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 									operationErr = fmt.Errorf("failed to release database component: %w", err)
 								}
 							}
+							if operationErr == nil {
+								if err := supportservices.ReleaseStorageComponent(
+									r,
+									runtime,
+									componentObject,
+								); err != nil {
+									operationErr = fmt.Errorf("failed to release storage component: %w", err)
+								}
+							}
 						}
 					}
 				default:
@@ -569,29 +554,6 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 						operationErr,
 						&log,
 					)
-					// stop requeueing once the operation has been failing for longer than the retry bound
-					if r.RecordFailure(reconcilerTestInstance, string(notif.Operation)) {
-						giveUpMsg := event.GiveUpNote(
-							"failed to reconcile deleted reconciler test instance object",
-							controller.DefaultMaxReconcileDuration,
-							operationErr,
-						)
-						log.Error(operationErr, giveUpMsg)
-						if recordErr := r.EventsRecorder.RecordEvent(
-							&tpapi_v0.Event{
-								Note:   util.Ptr(giveUpMsg),
-								Reason: util.Ptr(event.ReasonDeleteFailed),
-								Type:   util.Ptr(event.TypeWarning),
-							},
-							reconcilerTestInstance.GetId(),
-							reconcilerTestInstance.GetFullyQualifiedType(),
-						); recordErr != nil {
-							log.Error(recordErr, "failed to record give-up event")
-						}
-						r.ClearFailure(reconcilerTestInstance, string(notif.Operation))
-						r.ReleaseLock(reconcilerTestInstance, lockReleased, msg, true)
-						continue
-					}
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
 						requeueDelay,
@@ -600,8 +562,7 @@ func ReconcilerTestInstanceReconciler(r *controller.Reconciler) {
 					)
 					continue
 				}
-				r.ClearFailure(reconcilerTestInstance, string(notif.Operation))
-				if customRequeueDelay != 0 {
+				if customRequeueDelay != controller.Done {
 					log.Info("delete requeued for future reconciliation")
 					r.UnlockAndRequeue(
 						reconcilerTestInstance,
