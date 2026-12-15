@@ -87,6 +87,36 @@ func TestAGkeRuntimeGetsItsNodeSecurity(t *testing.T) {
 	}, i.AppliedSettings())
 }
 
+// TestAGkeRuntimeRecordsItsKubernetesApiAccess covers the access the program
+// applies: PrivateApi and AllowedCidrs are what the instance records as run.
+// Turning PrivateApi on or off changes the endpoint, the authorized networks
+// and the DNS endpoint in place, and none of the private cluster config's
+// other inputs, such as the control plane's range, which would replace the
+// cluster.
+func TestAGkeRuntimeRecordsItsKubernetesApiAccess(t *testing.T) {
+	public := &KubernetesRuntimeInfraGKE{PulumiWorkspace: PulumiWorkspace{RuntimeInstanceName: "threeport-test"}}
+	private := &KubernetesRuntimeInfraGKE{
+		PulumiWorkspace: PulumiWorkspace{RuntimeInstanceName: "threeport-test"},
+		PrivateApi:      true,
+		AllowedCidrs:    []string{"10.8.0.0/16"},
+	}
+
+	assert.False(t, public.AppliedSettings().PrivateApi)
+	assert.Empty(t, public.AppliedSettings().AllowedCidrs)
+	assert.True(t, private.AppliedSettings().PrivateApi)
+	assert.Equal(t, []string{"10.8.0.0/16"}, private.AppliedSettings().AllowedCidrs)
+
+	publicCluster, _, _ := gkeProgramClusterAndNodePool(t, public)
+	privateCluster, _, _ := gkeProgramClusterAndNodePool(t, private)
+	publicConfig := publicCluster["privateClusterConfig"].(map[string]any)
+	privateConfig := privateCluster["privateClusterConfig"].(map[string]any)
+	assert.Equal(t, false, publicConfig["enablePrivateEndpoint"])
+	assert.Equal(t, true, privateConfig["enablePrivateEndpoint"])
+	assert.Equal(t, publicConfig["masterIpv4CidrBlock"], privateConfig["masterIpv4CidrBlock"])
+	assert.Equal(t, publicConfig["enablePrivateNodes"], privateConfig["enablePrivateNodes"])
+	assert.Equal(t, publicCluster["location"], privateCluster["location"])
+}
+
 // TestSettingsTurnedOffAreSetOff covers a definition that sets Secure Boot
 // and intranode visibility off: both are set off, as GKE has them, so a
 // cluster already there has nothing to change, and its node pool keeps the

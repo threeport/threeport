@@ -30,6 +30,7 @@ func AddRoutes(e *echo.Echo, h *handlers.Handler) {
 	KubernetesRuntimeDefinitionRoutes(e, h)
 	KubernetesRuntimeInstanceRoutes(e, h)
 	KubernetesWorkloadDefinitionRoutes(e, h)
+	KubernetesWorkloadDiffRoutes(e, h)
 	KubernetesWorkloadInstanceRoutes(e, h)
 	KubernetesWorkloadResourceDefinitionRoutes(e, h)
 	KubernetesWorkloadResourceInstanceRoutes(e, h)

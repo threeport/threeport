@@ -7,10 +7,12 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/datatypes"
 
 	"github.com/threeport/threeport/internal/provider"
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
+	kube "github.com/threeport/threeport/pkg/kube/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -145,11 +147,15 @@ func TestBuildGkeInfra_KeepsWhatTheClusterRunsForSettingsLeftOut(t *testing.T) {
 // TestTheGkeInstanceRecordsTheSettingsItRuns covers the settings the GKE
 // adapter reads and records: those of its definition the cluster doesn't
 // run, as the instance records them, and those a step applied, each written
-// to the instance, the keys as "" when there are none.
+// to the instance, the keys as "" when there are none, and the Kubernetes API
+// access as the cluster runs it, an empty list as one.  A step also points
+// the kubernetes runtime instance at the address the cluster is reached at
+// now, without touching its connection token.
 func TestTheGkeInstanceRecordsTheSettingsItRuns(t *testing.T) {
 	instance := api_v0.GcpGkeKubernetesRuntimeInstance{
 		Common:                              api_v0.Common{ID: util.Ptr(uint(7))},
 		GcpGkeKubernetesRuntimeDefinitionID: util.Ptr(uint(3)),
+		KubernetesRuntimeInstanceID:         util.Ptr(uint(7)),
 		BootDiskType:                        util.Ptr("pd-balanced"),
 		SecureBoot:                          util.Ptr(false),
 	}
@@ -157,19 +163,26 @@ func TestTheGkeInstanceRecordsTheSettingsItRuns(t *testing.T) {
 		Common:       api_v0.Common{ID: util.Ptr(uint(3))},
 		BootDiskType: util.Ptr("pd-ssd"),
 		SecureBoot:   util.Ptr(true),
+		PrivateApi:   util.Ptr(true),
+		AllowedCidrs: util.Ptr(datatypes.JSON(`["10.8.0.0/16"]`)),
 	}
 	lifecycle, updates := gkeUpgradeAPI(t, instance, definition)
+	lifecycle.kubeConnection = func(*provider.KubernetesRuntimeInfraGKE) (*kube.KubeConnectionInfo, error) {
+		return &kube.KubeConnectionInfo{APIEndpoint: "https://gke-abc.example.com", CACertificate: "", Token: "token"}, nil
+	}
 
 	pending, err := lifecycle.PendingSettings()
 	require.NoError(t, err)
-	assert.Equal(t, []string{"BootDiskType", "SecureBoot"}, pending)
+	assert.Equal(t, []string{"BootDiskType", "SecureBoot", "PrivateApi", "AllowedCidrs"}, pending)
 
 	require.NoError(t, lifecycle.OnSettingsApplied(&provider.KubernetesRuntimeInfraGKE{
 		BootDiskType: util.Ptr("pd-ssd"),
 		SecureBoot:   util.Ptr(true),
+		PrivateApi:   true,
+		AllowedCidrs: []string{"10.8.0.0/16"},
 	}))
 	sent := updates()
-	require.Len(t, sent, 1)
+	require.Len(t, sent, 2)
 	assert.Equal(t, map[string]any{
 		"SecretsEncryptionKey": "",
 		"BootDiskType":         "pd-ssd",
@@ -177,7 +190,19 @@ func TestTheGkeInstanceRecordsTheSettingsItRuns(t *testing.T) {
 		"BootDiskKmsKey":       "",
 		"SecureBoot":           true,
 		"IntranodeVisibility":  false,
-	}, sent[0])
+		"PrivateApi":           true,
+		"AllowedCidrs":         []any{"10.8.0.0/16"},
+	}, sent[1], "the settings are recorded after the connection, so a refresh that fails leaves them pending")
+	assert.Equal(t, "https://gke-abc.example.com", sent[0]["APIEndpoint"])
+	assert.Equal(t, "", sent[0]["CACertificate"], "a CA the system's roots stand in for is recorded as empty, not unset")
+	assert.NotContains(t, sent[0], "ConnectionToken")
+
+	// blocks cleared on a cluster made public are written as an empty list
+	require.NoError(t, lifecycle.recordAppliedSettings(&provider.KubernetesRuntimeInfraGKE{}))
+	sent = updates()
+	require.Len(t, sent, 3)
+	assert.Equal(t, false, sent[2]["PrivateApi"])
+	assert.Equal(t, []any{}, sent[2]["AllowedCidrs"])
 
 	assert.Error(t, lifecycle.OnSettingsApplied(nil), "an infra that isn't GKE's")
 }

@@ -117,6 +117,11 @@ func (KubernetesWorkloadDefinition) TableName() string {
 	return "v0_kubernetes_workload_definitions"
 }
 
+// TableName sets the name of the table for the KubernetesWorkloadDiff objects in the database.
+func (KubernetesWorkloadDiff) TableName() string {
+	return "v0_kubernetes_workload_diffs"
+}
+
 // TableName sets the name of the table for the KubernetesWorkloadInstance objects in the database.
 func (KubernetesWorkloadInstance) TableName() string {
 	return "v0_kubernetes_workload_instances"

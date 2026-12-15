@@ -4,6 +4,8 @@ import (
 	"context"
 
 	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/client-go/tools/cache"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -68,5 +70,19 @@ func (r *ThreeportWorkloadReconciler) addEventEventHandlers(
 		"event handlers for resource involved events added",
 		"resourceID", resourceUID,
 		"kubernetesWorkloadResourceInstanceID", k8sWorkloadResourceInstanceID,
+	)
+}
+
+// eventListWatch lists and watches only the events about the object with the
+// given UID.  Every watched resource, pod and replicaset gets its own events
+// informer, so an informer over all events in the cluster would keep a full
+// copy of them per object and the agent's memory would grow with pods times
+// events.
+func eventListWatch(restClient cache.Getter, uid string) *cache.ListWatch {
+	return cache.NewListWatchFromClient(
+		restClient,
+		"events",
+		metav1.NamespaceAll,
+		fields.OneTermEqualSelector("involvedObject.uid", uid),
 	)
 }

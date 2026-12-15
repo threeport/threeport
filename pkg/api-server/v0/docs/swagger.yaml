@@ -231,9 +231,7 @@ definitions:
         type: string
       ResourceInventory:
         description: An inventory of all AWS resources for the EKS cluster.
-        items:
-          type: integer
-        type: array
+        type: object
       Status:
         description: |-
           The status of the instance.
@@ -259,11 +257,10 @@ definitions:
       UpgradeRequestedVersion:
         description: |-
           The definition's KubernetesVersion the cluster was last asked to be
-          upgraded to.  The API server sets it to the version the cluster is
-          created on when the instance is created, and when an update of the
-          EKS definition asks the cluster to upgrade, once the cluster's
-          controller has been notified, so a request it couldn't finish is made
-          again by the definition's next update.
+          upgraded to.  The API server sets it when an update of the EKS
+          definition asks the cluster to upgrade, once the cluster's controller
+          has been notified, so a request it couldn't finish is made again by the
+          definition's next update.
         type: string
       UpgradeStatus:
         description: |-
@@ -330,19 +327,19 @@ definitions:
         description: The additional env reference to be added to the environment variables
           of the component.
         items:
-          type: integer
+          type: object
         type: array
       AdditionalVolumeMounts:
         description: The additional volume mounts to be added to the deployment spec
           of the component.
         items:
-          type: integer
+          type: object
         type: array
       AdditionalVolumes:
         description: The additional volumes to be added to the deployment spec of
           the component.
         items:
-          type: integer
+          type: object
         type: array
       BinaryName:
         description: The binary name of the component.
@@ -1015,7 +1012,9 @@ definitions:
         description: |-
           The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of
           IPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's
-          AllowedCidrs.
+          AllowedCidrs when the definition is created.  An update of it is applied
+          to the clusters in place.  GKE admits up to 50 blocks, or 100 with
+          PrivateApi.
         items:
           type: string
         type: array
@@ -1124,7 +1123,13 @@ definitions:
       PrivateApi:
         description: |-
           If true, the Kubernetes API is not reachable from the public internet.
-          Set from the KubernetesRuntimeDefinition's PrivateApi.
+          Set from the KubernetesRuntimeDefinition's PrivateApi when the
+          definition is created.  An update of it is applied to the clusters in
+          place: the public IP endpoint of each is turned off or on, and its
+          Kubernetes API is briefly unavailable to clients that use the old
+          address.  Threeport reaches a private cluster through its DNS endpoint,
+          so the control plane's controllers are granted container.clusters.connect
+          first.
         type: boolean
       ProfileID:
         description: |-
@@ -1192,6 +1197,13 @@ definitions:
           still destroyed. It is rejected on create, and once set it stays set until
           changed, so tptctl sets it back to false if the delete fails.
         type: boolean
+      AllowedCidrs:
+        description: |-
+          The CIDR blocks allowed to reach the cluster's Kubernetes API, as the
+          controller last applied the definition's AllowedCidrs.
+        items:
+          type: string
+        type: array
       BootDiskKmsKey:
         description: |-
           The Cloud KMS key of the nodes' boot disks the controller last
@@ -1259,6 +1271,11 @@ definitions:
       Name:
         description: An arbitrary name the instance
         type: string
+      PrivateApi:
+        description: |-
+          Whether the cluster's Kubernetes API has no public IP endpoint, as the
+          controller last applied the definition's PrivateApi.
+        type: boolean
       Reconciled:
         description: Indicates if object is considered to be reconciled by the object's
           controller.
@@ -1277,9 +1294,7 @@ definitions:
         type: boolean
       ResourceInventory:
         description: An inventory of all GCP resources for the GKE cluster.
-        items:
-          type: integer
-        type: array
+        type: object
       SecretsEncryptionKey:
         description: |-
           The Cloud KMS key the cluster's Secrets are encrypted with, "" for
@@ -1318,11 +1333,10 @@ definitions:
       UpgradeRequestedVersion:
         description: |-
           The definition's KubernetesVersion the cluster was last asked to be
-          upgraded to.  The API server sets it to the version the cluster is
-          created on when the instance is created, and when an update of the
-          GKE definition asks the cluster to upgrade, once the cluster's
-          controller has been notified, so a request it couldn't finish is made
-          again by the definition's next update.
+          upgraded to.  The API server sets it when an update of the GKE
+          definition asks the cluster to upgrade, once the cluster's controller
+          has been notified, so a request it couldn't finish is made again by the
+          definition's next update.
         type: string
       UpgradeStatus:
         description: |-
@@ -1376,9 +1390,7 @@ definitions:
           Complete kubernetes resources that will be appended to the provided
           helm chart.
         items:
-          items:
-            type: integer
-          type: array
+          type: object
         type: array
       Chart:
         description: The name of the helm chart to use from the helm repo, e.g. wordpress
@@ -1468,9 +1480,7 @@ definitions:
           Complete kubernetes resources that will be appended to the provided
           helm chart.
         items:
-          items:
-            type: integer
-          type: array
+          type: object
         type: array
       CreationAcknowledged:
         description: |-
@@ -1545,8 +1555,9 @@ definitions:
           endpoint.  With PrivateApi true, it lists the private networks, such as
           a VPN or a peered network, that may reach the private endpoint.  Empty
           means no restriction beyond PrivateApi.  EKS admits up to 40 blocks,
-          GKE up to 50 (100 with PrivateApi) and OKE up to 120.  Cannot be
-          changed after creation.
+          GKE up to 50 (100 with PrivateApi) and OKE up to 120.  It records the
+          value asked for at creation and can't be changed afterwards: the GKE
+          definition's AllowedCidrs is changed to change a running GKE cluster's.
         items:
           type: string
         type: array
@@ -1654,7 +1665,9 @@ definitions:
           If true, the Kubernetes API is not reachable from the public internet.
           It is reachable only from the cluster's own network, from networks
           connected to it and, on GKE, through the IAM-authorized DNS endpoint.
-          Supported on GKE only.  Cannot be changed after creation.
+          Supported on GKE only.  It records the value asked for at creation and
+          can't be changed afterwards: the GKE definition's PrivateApi is changed
+          to make the clusters' Kubernetes API private or public in place.
         type: boolean
       ProfileID:
         description: |-
@@ -1808,6 +1821,9 @@ definitions:
           The status of the instance.
           TODO: use a custom type
         type: string
+      StorageComponentInstanceID:
+        description: The workload that provides object storage for this runtime.
+        type: integer
       ThreeportAgentImage:
         description: |-
           An alternate threeport image to use when deploying threeport agent to
@@ -1896,6 +1912,62 @@ definitions:
     - Name
     - YAMLDocument
     type: object
+  v0.KubernetesWorkloadDiff:
+    properties:
+      CreationAcknowledged:
+        description: |-
+          Used by controllers to acknowledge deletion and indicate that deletion
+          reconciliation has begun so that subsequent reconciliation attempts can
+          act accordingly.
+        type: string
+      CreationConfirmed:
+        description: Used by controllers to confirm deletion of an object.
+        type: string
+      CreationFailed:
+        description: Gets set to true if creation process fails.
+        type: boolean
+      DeletionAcknowledged:
+        description: |-
+          Used by controllers to acknowledge deletion and indicate that deletion
+          reconciliation has begun so that subsequent reconciliation attempts can
+          act accordingly.
+        type: string
+      DeletionConfirmed:
+        description: Used by controllers to confirm deletion of an object.
+        type: string
+      DeletionScheduled:
+        description: |-
+          Used to inform reconcilers that an object is being deleted so they may
+          complete delete reconciliation before actually deleting the object from the database.
+        type: string
+      Diff:
+        description: The comparison of the proposed objects to the live objects.
+        type: string
+      InterruptReconciliation:
+        description: |-
+          InterruptReconciliation is used by the controller to indicated that future
+          reconcilation should be interrupted.  Useful in cases where there is a
+          situation where future reconciliation could be descructive such as
+          spinning up more infrastructure when there is a unresolved problem.
+        type: boolean
+      KubernetesWorkloadInstanceID:
+        description: The kubernetes workload instance whose runtime and definition
+          are read.
+        type: integer
+      Name:
+        description: An arbitrary name for the workload diff.
+        type: string
+      Reconciled:
+        description: Indicates if object is considered to be reconciled by the object's
+          controller.
+        type: boolean
+      YAMLDocument:
+        description: The proposed workload manifests.
+        type: string
+    required:
+    - KubernetesWorkloadInstanceID
+    - Name
+    type: object
   v0.KubernetesWorkloadInstance:
     properties:
       CreationAcknowledged:
@@ -1975,9 +2047,7 @@ definitions:
     properties:
       JSONDefinition:
         description: The individual manifest in JSON format.
-        items:
-          type: integer
-        type: array
+        type: object
       KubernetesWorkloadDefinitionID:
         description: The kubernetes workload definition this resource belongs to.
         type: integer
@@ -1993,9 +2063,7 @@ definitions:
           KubernetesWorkloadResourceDefinition.JSONDefinition in that it has
           namespace management and other configuration — such as resource
           allocation management — added.
-        items:
-          type: integer
-        type: array
+        type: object
       KubernetesWorkloadInstanceID:
         description: The kubernetes workload instance this resource belongs to.
         type: integer
@@ -2013,9 +2081,7 @@ definitions:
         description: |-
           The JSON definition of a Kubernetes resource as stored in etcd in the
           kubernetes runtime.
-        items:
-          type: integer
-        type: array
+        type: object
       ScheduledForDeletion:
         description: Whether another controller has scheduled this resource for deletion
         type: string
@@ -3259,9 +3325,7 @@ definitions:
         type: string
       ResourceInventory:
         description: An inventory of all OCI resources for the OKE cluster.
-        items:
-          type: integer
-        type: array
+        type: object
       Status:
         description: |-
           The status of the instance.
@@ -3399,9 +3463,7 @@ definitions:
         type: boolean
       Data:
         description: The secret value to be stored in the provider.
-        items:
-          type: integer
-        type: array
+        type: object
       DeletionAcknowledged:
         description: |-
           Used by controllers to acknowledge deletion and indicate that deletion
@@ -3698,7 +3760,7 @@ info:
   description: Core API server for the Threeport application orchestration control
     plane.
   title: Threeport RESTful API
-  version: v0.7.0-rc.6
+  version: v0.8.0-rc.1
 paths:
   /attached-object-references/versions:
     get:
@@ -3972,6 +4034,19 @@ paths:
             $ref: '#/definitions/v0.ApiObjectVersions'
       summary: GetKubernetesWorkloadDefinitionVersions gets the supported versions
         for the kubernetes workload definition API.
+  /kubernetes-workload-diffs/versions:
+    get:
+      description: Get the supported API versions for kubernetes workload diffs.
+      operationId: kubernetesWorkloadDiff-get-versions
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.ApiObjectVersions'
+      summary: GetKubernetesWorkloadDiffVersions gets the supported versions for the
+        kubernetes workload diff API.
   /kubernetes-workload-instances/versions:
     get:
       description: Get the supported API versions for kubernetes workload instances.
@@ -9069,6 +9144,226 @@ paths:
             $ref: '#/definitions/v0.Response'
       summary: updates an existing kubernetes workload definition by replacing the
         entire object.
+  /v0/kubernetes-workload-diffs:
+    get:
+      consumes:
+      - application/json
+      description: Get all kubernetes workload diffs from the Threeport database.
+      operationId: get-v0-kubernetesWorkloadDiffs
+      parameters:
+      - description: filter by exact kubernetes workload diff name (case sensitive)
+        in: query
+        name: name
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: gets all kubernetes workload diffs.
+    post:
+      consumes:
+      - application/json
+      description: Add a new kubernetes workload diff to the Threeport database.
+      operationId: add-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: KubernetesWorkloadDiff object
+        in: body
+        name: kubernetesWorkloadDiff
+        required: true
+        schema:
+          $ref: '#/definitions/v0.KubernetesWorkloadDiff'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: adds a new kubernetes workload diff.
+  /v0/kubernetes-workload-diffs/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete a kubernetes workload diff by ID from the database.
+      operationId: delete-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: deletes a kubernetes workload diff.
+    get:
+      consumes:
+      - application/json
+      description: Get a particular kubernetes workload diff from the database.
+      operationId: get-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: gets a kubernetes workload diff.
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Update a kubernetes workload diff in the database.  Provide one or more fields to update.
+        Note: This API endpint is for updating kubernetes workload diff objects only.
+        Request bodies that include related objects will be accepted, however
+        the related objects will not be changed.  Call the patch or put method for
+        each particular existing object to change them.
+      operationId: update-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: KubernetesWorkloadDiff object
+        in: body
+        name: kubernetesWorkloadDiff
+        required: true
+        schema:
+          $ref: '#/definitions/v0.KubernetesWorkloadDiff'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: updates specific fields for an existing kubernetes workload diff.
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Replace a kubernetes workload diff in the database.  All required fields must be provided.
+        If any optional fields are not provided, they will be null post-update.
+        Note: This API endpint is for updating kubernetes workload diff objects only.
+        Request bodies that include related objects will be accepted, however
+        the related objects will not be changed.  Call the patch or put method for
+        each particular existing object to change them.
+      operationId: replace-v0-kubernetesWorkloadDiff
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: KubernetesWorkloadDiff object
+        in: body
+        name: kubernetesWorkloadDiff
+        required: true
+        schema:
+          $ref: '#/definitions/v0.KubernetesWorkloadDiff'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/v0.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/v0.Response'
+      summary: updates an existing kubernetes workload diff by replacing the entire
+        object.
   /v0/kubernetes-workload-instances:
     get:
       consumes:
