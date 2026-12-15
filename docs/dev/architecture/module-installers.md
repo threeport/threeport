@@ -412,7 +412,7 @@ missing. Any plugin image that meets this contract can be run that way:
 | Environment | `THREEPORT_MODULE_INSTALL_JOB` is set. The plugin installs on the control plane it is connected to and never delegates. |
 | Threeport config | Mounted at `/root/.threeport/config.yaml`, with the target control plane as the current control plane. |
 | Install config | When stored, mounted from the `threeport-<module>-install-config` Secret. |
-| Identity | The job runs as the `module-install` service account, not as a person. |
+| Identity | The job runs as the `control-plane-controller` service account in the target control plane's namespace, not as a person. |
 | Result | Exit code 0 when the module is installed and its API answers. The controller runs up to 3 attempts, each with a 900-second deadline. |
 
 The generated `cmd/<module>/cmd/install_contract_gen_test.go` runs the install
