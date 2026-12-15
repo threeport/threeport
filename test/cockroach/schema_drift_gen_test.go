@@ -40,6 +40,7 @@ func persistedModels() []interface{} {
 		&v0.ControlPlaneDefinition{},
 		&v0.ControlPlaneInstance{},
 		&v0.KubernetesWorkloadDefinition{},
+		&v0.KubernetesWorkloadDiff{},
 		&v0.KubernetesWorkloadInstance{},
 		&v0.KubernetesWorkloadResourceDefinition{},
 		&v0.KubernetesWorkloadResourceInstance{},

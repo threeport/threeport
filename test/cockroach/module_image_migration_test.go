@@ -15,6 +15,8 @@ import (
 // built before a module recorded its image, and on one 000001 built with the
 // columns already there.
 func TestModuleImageColumnsMigrateAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "module_image_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)

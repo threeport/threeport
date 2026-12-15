@@ -117,6 +117,7 @@ func (k *KubernetesRuntimeDefinition) beforeUpdate(tx *gorm.DB) error {
 	if err := validateKubernetesApiAccessUpdate(
 		tx,
 		*k.InfraProvider,
+		false,
 		func(value any) (*bool, *datatypes.JSON, bool) {
 			object, ok := value.(*KubernetesRuntimeDefinition)
 			if !ok {
@@ -166,6 +167,7 @@ func (k *KubernetesRuntimeInstance) beforeCreate(tx *gorm.DB) error {
 		k.CertificatesComponentInstanceID,
 		k.SecretsComponentInstanceID,
 		k.DatabaseComponentInstanceID,
+		k.StorageComponentInstanceID,
 	} {
 		if slot != nil {
 			return util.NewBadRequestError(
@@ -235,6 +237,7 @@ func (k *KubernetesRuntimeInstance) beforeUpdate(tx *gorm.DB) error {
 			"CertificatesComponentInstanceID",
 			"SecretsComponentInstanceID",
 			"DatabaseComponentInstanceID",
+			"StorageComponentInstanceID",
 		},
 		KubernetesRuntimeInstance{}.TableName(),
 		KubernetesWorkloadInstance{}.TableName(),

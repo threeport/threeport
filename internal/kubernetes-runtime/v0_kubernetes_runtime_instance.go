@@ -10,6 +10,11 @@ import (
 	"strings"
 	"time"
 
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
+
 	"github.com/go-logr/logr"
 
 	"github.com/threeport/threeport/internal/agent"
@@ -35,7 +40,7 @@ func v0KubernetesRuntimeInstanceCreated(
 	// registered in the system with Reconciled=true, there's no need to do
 	// anything - return immediately without error
 	if *kubernetesRuntimeInstance.Reconciled == true {
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// get runtime definition
@@ -45,14 +50,14 @@ func v0KubernetesRuntimeInstanceCreated(
 		*kubernetesRuntimeInstance.KubernetesRuntimeDefinitionID,
 	)
 	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to get kubernetes runtime definition by ID")
+		return controller.Retry(fmt.Errorf("failed to get kubernetes runtime definition by ID: %w", err))
 	}
 
 	// create the provider-specific instance
 	switch *kubernetesRuntimeDefinition.InfraProvider {
 	case v0.KubernetesRuntimeInfraProviderKind:
 		// kind clusters not managed by k8s runtime controller
-		return 0, nil
+		return controller.Complete()
 	case v0.KubernetesRuntimeInfraProviderEKS:
 		// get AWS EKS runtime definition
 		awsEksKubernetesRuntimeDefinition, err := client.GetAwsEksKubernetesRuntimeDefinitionByK8sRuntimeDef(
@@ -61,13 +66,13 @@ func v0KubernetesRuntimeInstanceCreated(
 			*kubernetesRuntimeDefinition.ID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get aws eks runtime definition by kubernetes runtime definition ID")
+			return controller.Retry(fmt.Errorf("failed to get aws eks runtime definition by kubernetes runtime definition ID: %w", err))
 		}
 
 		// add AWS EKS runtime instance
 		region, err := mapping.GetProviderRegionForLocation(util.AwsProvider, *kubernetesRuntimeInstance.Location)
 		if err != nil {
-			return 0, fmt.Errorf("failed to map threeport location to AWS region: %w", err)
+			return controller.Retry(fmt.Errorf("failed to map threeport location to AWS region: %w", err))
 		}
 		awsEksKubernetesRuntimeInstance := v0.AwsEksKubernetesRuntimeInstance{
 			Instance: v0.Instance{
@@ -83,7 +88,7 @@ func v0KubernetesRuntimeInstanceCreated(
 			&awsEksKubernetesRuntimeInstance,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to create EKS kubernetes runtime instance")
+			return controller.Retry(fmt.Errorf("failed to create EKS kubernetes runtime instance: %w", err))
 		}
 	case v0.KubernetesRuntimeInfraProviderGKE:
 		// get GCP GKE runtime definition
@@ -93,7 +98,7 @@ func v0KubernetesRuntimeInstanceCreated(
 			*kubernetesRuntimeDefinition.ID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get GCP GKE runtime definition by kubernetes runtime definition ID")
+			return controller.Retry(fmt.Errorf("failed to get GCP GKE runtime definition by kubernetes runtime definition ID: %w", err))
 		}
 
 		// look up GCP provider
@@ -106,7 +111,7 @@ func v0KubernetesRuntimeInstanceCreated(
 				*kubernetesRuntimeDefinition.InfraProviderAccountName,
 			)
 			if err != nil {
-				return controller.RetryOnNetworkErr(err, "failed to get GCP provider by provider name")
+				return controller.Retry(fmt.Errorf("failed to get GCP provider by provider name: %w", err))
 			}
 			gcpProvider = *provider
 		} else {
@@ -116,7 +121,7 @@ func v0KubernetesRuntimeInstanceCreated(
 				r.APIServer,
 			)
 			if err != nil {
-				return controller.RetryOnNetworkErr(err, "failed to get GCP provider by default")
+				return controller.Retry(fmt.Errorf("failed to get GCP provider by default: %w", err))
 			}
 			gcpProvider = *provider
 		}
@@ -124,7 +129,7 @@ func v0KubernetesRuntimeInstanceCreated(
 		// add GCP GKE runtime instance
 		region, err := mapping.GetProviderRegionForLocation(util.GcpProvider, *kubernetesRuntimeInstance.Location)
 		if err != nil {
-			return 0, fmt.Errorf("failed to map threeport location to GCP region: %w", err)
+			return controller.Retry(fmt.Errorf("failed to map threeport location to GCP region: %w", err))
 		}
 		gcpGkeKubernetesRuntimeInstance := v0.GcpGkeKubernetesRuntimeInstance{
 			Instance: v0.Instance{
@@ -143,11 +148,11 @@ func v0KubernetesRuntimeInstanceCreated(
 			&gcpGkeKubernetesRuntimeInstance,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to create GKE kubernetes runtime instance")
+			return controller.Retry(fmt.Errorf("failed to create GKE kubernetes runtime instance: %w", err))
 		}
 	}
 
-	return 0, nil
+	return controller.Complete()
 }
 
 // runtimeAPIHost returns the host of a runtime API endpoint.
@@ -176,16 +181,16 @@ func v0KubernetesRuntimeInstanceUpdated(
 	// wait while the endpoint is unset, and fail a stored endpoint with no host
 	host, err := runtimeAPIHost(kubernetesRuntimeInstance.APIEndpoint)
 	if err != nil {
-		return 0, err
+		return controller.Retry(err)
 	}
 	if host == "" {
-		return controller.Requeue30s, nil
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	// check to see if kubernetes runtime is being deleted - if so no updates
 	// required
 	if kubernetesRuntimeInstance.DeletionScheduled != nil {
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// get runtime definition
@@ -195,7 +200,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 		*kubernetesRuntimeInstance.KubernetesRuntimeDefinitionID,
 	)
 	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to retrieve kubernetes runtime definition by ID")
+		return controller.Retry(fmt.Errorf("failed to retrieve kubernetes runtime definition by ID: %w", err))
 	}
 
 	// A GKE-hosted control plane's own cluster has everything this function
@@ -205,7 +210,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 	// Forbidden on every pass, forever.
 	if isGkeControlPlaneHost(kubernetesRuntimeInstance, kubernetesRuntimeDefinition) {
 		log.V(1).Info("kubernetes runtime hosts this GKE control plane, skipping compute space component install")
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// use the in-cluster endpoint when this runtime hosts the control plane
@@ -220,7 +225,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 		r.EncryptionKey,
 	)
 	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to get a Kubernetes client and mapper")
+		return controller.Retry(fmt.Errorf("failed to get a Kubernetes client and mapper: %w", err))
 	}
 
 	cpi := threeport.NewInstaller()
@@ -236,6 +241,10 @@ func v0KubernetesRuntimeInstanceUpdated(
 	// control plane and uses the API's in-cluster service; this install leaves
 	// it as it is.
 	isControlPlaneHost := runtimeHostsControlPlane(kubernetesRuntimeInstance)
+	// leave the host cluster's agent with the control plane
+	if isControlPlaneHost {
+		cpi.Opts.SkipAgent = true
+	}
 	var agentAccess *computeSpaceAgentAccess
 	if !isControlPlaneHost {
 		agentAccess, err = loadComputeSpaceAgentAccess(
@@ -243,7 +252,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 			threeport.SigningCaMountPath,
 		)
 		if err != nil {
-			return 0, fmt.Errorf("failed to get what the agent needs to report to the control plane: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get what the agent needs to report to the control plane: %w", err))
 		}
 		if agentAccess == nil {
 			// nothing the agent could connect to, so none is installed
@@ -266,13 +275,13 @@ func v0KubernetesRuntimeInstanceUpdated(
 	if util.DerefString(kubernetesRuntimeInstance.ThreeportAgentImage) == "" {
 		selfInstance, err := client.GetSelfControlPlaneInstance(r.APIClient, r.APIServer)
 		if err != nil {
-			return 0, fmt.Errorf("failed to get the control plane installing this runtime: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get the control plane installing this runtime: %w", err))
 		}
 
 		// fetch the instance by ID because the list endpoint omits its components
 		controlPlane, err = client.GetControlPlaneInstanceByID(r.APIClient, r.APIServer, *selfInstance.ID)
 		if err != nil {
-			return 0, fmt.Errorf("failed to get self control plane instance by ID: %w", err)
+			return controller.Retry(fmt.Errorf("failed to get self control plane instance by ID: %w", err))
 		}
 	}
 	if err = setComputeSpaceAgentImage(
@@ -280,23 +289,68 @@ func v0KubernetesRuntimeInstanceUpdated(
 		kubernetesRuntimeInstance.ThreeportAgentImage,
 		controlPlane,
 	); err != nil {
-		return 0, err
+		return controller.Retry(err)
 	}
 
-	// This function runs on every update notification for this object, and the
-	// installs below are create-or-update: re-running one is not destructive,
-	// but it is a burst of writes against a live cluster's API server, and the
-	// CRD settle below costs a reconciler worker ten seconds. So each step is
-	// skipped when the cluster already has what it would install. The checks
-	// are per step rather than one early return on Reconciled, which keeps this
-	// function usable as a repair path: a cluster missing only the support
-	// services operator still gets the operator.
+	// the operator is one per cluster, in the runtime namespace
+	namespace := threeport.RuntimeNamespace
+	cpi.Opts.Namespace = namespace
+
+	// hand a binding this control plane replaced to its own name
+	replaced := os.Getenv(threeport.ControllerConfigReplacedControlPlaneKey)
+	if replaced != "" {
+		if err := threeport.RecordSupportServicesOperatorReplacement(
+			dynamicKubeClient,
+			mapper,
+			replaced,
+			cpi.Opts.ControlPlaneName,
+		); err != nil {
+			return controller.Retry(fmt.Errorf("failed to record the support services operator owner: %w", err))
+		}
+	}
+
+	// read the control plane that may update the operator
+	owner, found, err := threeport.SupportServicesOperatorOwner(dynamicKubeClient, mapper)
+	if err != nil {
+		return controller.Retry(fmt.Errorf("failed to read the support services operator owner: %w", err))
+	}
+	ownsOperator, err := threeport.MayUpdateSupportServicesOperator(cpi.Opts.ControlPlaneName, owner, found)
+	if err != nil {
+		return controller.Retry(err)
+	}
+	if !ownsOperator {
+		log.Info(
+			"support services operator belongs to another control plane",
+			"kubernetesRuntimeInstance", *kubernetesRuntimeInstance.Name,
+			"controlPlane", owner,
+		)
+	}
+
+	// delete the runtime namespace when this control plane's operator image is behind
+	stale, err := cpi.RuntimeOperatorsStale(dynamicKubeClient, mapper)
+	if err != nil {
+		return controller.Retry(fmt.Errorf("failed to compare the agent and support services operator images: %w", err))
+	}
+	if ownsOperator && stale {
+		if err := deleteRuntimeNamespace(dynamicKubeClient, mapper); err != nil {
+			return controller.Retry(fmt.Errorf("failed to delete the runtime namespace: %w", err))
+		}
+	}
+
+	var operatorInstalled bool
+	if ownsOperator {
+		operatorInstalled, err = threeport.SupportServicesOperatorInstalled(dynamicKubeClient, mapper, namespace)
+		if err != nil {
+			return controller.Retry(fmt.Errorf("failed to check support services operator: %w", err))
+		}
+	}
 
 	// threeport control plane components
 	computeSpaceCurrent, err := cpi.ComputeSpaceControlPlaneComponentsCurrent(dynamicKubeClient, mapper)
 	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to check compute space control plane components")
+		return controller.Retry(fmt.Errorf("failed to check compute space control plane components: %w", err))
 	}
+
 	if computeSpaceCurrent {
 		log.V(1).Info("compute space control plane components already current, skipping install")
 	} else {
@@ -306,7 +360,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 			*kubernetesRuntimeInstance.Name,
 			agentAuthConfig(agentAccess),
 		); err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to insall compute space control plane components")
+			return controller.Retry(fmt.Errorf("failed to insall compute space control plane components: %w", err))
 		}
 
 		// wait for kube API to persist the change and refresh the client and mapper
@@ -321,68 +375,63 @@ func v0KubernetesRuntimeInstanceUpdated(
 			r.EncryptionKey,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to refresh dynamic kube API client")
+			return controller.Retry(fmt.Errorf("failed to refresh dynamic kube API client: %w", err))
 		}
 	}
 
 	// support services operator
-	namespace, err := controlPlaneNamespace()
-	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to read control plane namespace")
-	}
-	operatorInstalled, err := threeport.SupportServicesOperatorInstalled(dynamicKubeClient, mapper, namespace)
-	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to check support services operator")
-	}
-	if operatorInstalled {
+	if ownsOperator && operatorInstalled {
 		log.V(1).Info("support services operator already installed, skipping install")
-	} else if err := threeport.InstallThreeportSupportServicesOperator(
-		dynamicKubeClient,
-		mapper,
-		threeport.SupportServicesCloud(v0.KubernetesRuntimeInfraProvider(*kubernetesRuntimeDefinition.InfraProvider)),
-		namespace,
-	); err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to install support services operator")
+	} else if ownsOperator {
+		if err := threeport.InstallThreeportSupportServicesOperator(
+			dynamicKubeClient,
+			mapper,
+			threeport.SupportServicesCloud(v0.KubernetesRuntimeInfraProvider(*kubernetesRuntimeDefinition.InfraProvider)),
+			namespace,
+			cpi.Opts.ControlPlaneName,
+		); err != nil {
+			return controller.Retry(fmt.Errorf("failed to install support services operator: %w", err))
+		}
 	}
 
 	if *kubernetesRuntimeDefinition.InfraProvider == v0.KubernetesRuntimeInfraProviderEKS {
-		// get aws provider
-		awsProvider, err := client.GetAwsProviderByName(
-			r.APIClient,
-			r.APIServer,
-			*kubernetesRuntimeDefinition.InfraProviderAccountName,
-		)
-		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get AWS provider by name")
-		}
-
-		// system components e.g. cluster-autoscaler, whose version matches
-		// the cluster's, so an upgraded cluster's is brought up to it
-		kubernetesVersion, err := clusterMinorVersion(r, *kubernetesRuntimeInstance.ID, controlPlaneHost)
-		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get the cluster's Kubernetes version")
-		}
-		region, err := mapping.GetProviderRegionForLocation(util.AwsProvider, *kubernetesRuntimeInstance.Location)
-		if err != nil {
-			return 0, fmt.Errorf("failed to map threeport location to AWS region: %w", err)
-		}
-		systemServicesCurrent, err := threeport.EksThreeportSystemServicesCurrent(dynamicKubeClient, mapper, kubernetesVersion)
-		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to check EKS system services")
-		}
-		if systemServicesCurrent {
-			log.V(1).Info("EKS system services already current, skipping install")
-		} else {
-			if err := threeport.InstallEksThreeportSystemServices(
-				dynamicKubeClient,
-				mapper,
-				*kubernetesRuntimeInstance.Name,
-				*awsProvider.AccountID,
-				region,
-				kubernetesVersion,
-				namespace,
-			); err != nil {
-				return controller.RetryOnNetworkErr(err, "failed to install system services")
+		// update the autoscaler when this control plane owns the operator
+		if ownsOperator {
+			awsProvider, err := client.GetAwsProviderByName(
+				r.APIClient,
+				r.APIServer,
+				*kubernetesRuntimeDefinition.InfraProviderAccountName,
+			)
+			if err != nil {
+				return controller.Retry(fmt.Errorf("failed to get AWS provider by name: %w", err))
+			}
+			kubernetesVersion, err := clusterMinorVersion(r, *kubernetesRuntimeInstance.ID, controlPlaneHost)
+			if err != nil {
+				return controller.Retry(fmt.Errorf("failed to get the cluster's Kubernetes version: %w", err))
+			}
+			region, err := mapping.GetProviderRegionForLocation(util.AwsProvider, *kubernetesRuntimeInstance.Location)
+			if err != nil {
+				return controller.Retry(fmt.Errorf("failed to map threeport location to AWS region: %w", err))
+			}
+			systemServicesCurrent, err := threeport.EksThreeportSystemServicesCurrent(dynamicKubeClient, mapper, kubernetesVersion)
+			if err != nil {
+				return controller.Retry(fmt.Errorf("failed to check EKS system services: %w", err))
+			}
+			if systemServicesCurrent {
+				log.V(1).Info("EKS system services already current, skipping install")
+			} else {
+				if err := threeport.InstallEksThreeportSystemServices(
+					dynamicKubeClient,
+					mapper,
+					*kubernetesRuntimeInstance.Name,
+					*awsProvider.AccountID,
+					region,
+					kubernetesVersion,
+					namespace,
+					cpi.Opts.ControlPlaneName,
+				); err != nil {
+					return controller.Retry(fmt.Errorf("failed to install system services: %w", err))
+				}
 			}
 		}
 
@@ -391,7 +440,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 		// services, so a cluster that already has those gets a default too.
 		created, err := threeport.EnsureEksDefaultStorageClass(dynamicKubeClient)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to set a default storage class")
+			return controller.Retry(fmt.Errorf("failed to set a default storage class: %w", err))
 		}
 		if created {
 			log.Info("set a default storage class", "storageClass", threeport.EksDefaultStorageClassName)
@@ -410,7 +459,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 		*kubernetesRuntimeDefinition.InfraProvider == v0.KubernetesRuntimeInfraProviderGKE {
 		controlPlaneGcpProject, err := controlPlaneGkeProject(r)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to determine control plane GCP project for workload controller RBAC")
+			return controller.Retry(fmt.Errorf("failed to determine control plane GCP project for workload controller RBAC: %w", err))
 		}
 		// Ask the connection path who it arrives as rather than deciding here.
 		// A control plane with ambient Google credentials reaches this cluster as
@@ -424,16 +473,16 @@ func v0KubernetesRuntimeInstanceUpdated(
 			r.EncryptionKey,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to determine the identity for workload controller RBAC")
+			return controller.Retry(fmt.Errorf("failed to determine the identity for workload controller RBAC: %w", err))
 		}
 
 		// A Workload Identity principal only exists when the control plane is
 		// itself GKE-hosted. Without either, there is nothing this cluster could
 		// authorize, and installing nothing would read as success.
 		if serviceAccountEmail == "" && controlPlaneGcpProject == "" {
-			return 0, errors.New(
+			return controller.Retry(errors.New(
 				"control plane authenticates with ambient Google credentials but is not GKE-hosted, so it presents no identity this cluster can be told to authorize",
-			)
+			))
 		}
 
 		// The Workload Identity principal names the namespace these controllers
@@ -445,7 +494,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 		// determine it cannot depend on which identity happens to be in play.
 		hostNamespace, err := controlPlaneNamespace()
 		if err != nil {
-			return 0, fmt.Errorf("failed to determine control plane namespace for workload controller RBAC: %w", err)
+			return controller.Retry(fmt.Errorf("failed to determine control plane namespace for workload controller RBAC: %w", err))
 		}
 
 		rbacCurrent, err := cpi.ComputeSpaceWorkloadControllerRBACCurrent(
@@ -456,7 +505,7 @@ func v0KubernetesRuntimeInstanceUpdated(
 			hostNamespace,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to check workload controller RBAC on managed cluster")
+			return controller.Retry(fmt.Errorf("failed to check workload controller RBAC on managed cluster: %w", err))
 		}
 		if rbacCurrent {
 			log.V(1).Info("workload controller RBAC already current on managed cluster, skipping install")
@@ -467,11 +516,11 @@ func v0KubernetesRuntimeInstanceUpdated(
 			serviceAccountEmail,
 			hostNamespace,
 		); err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to install workload controller RBAC on managed cluster")
+			return controller.Retry(fmt.Errorf("failed to install workload controller RBAC on managed cluster: %w", err))
 		}
 	}
 
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0KubernetesRuntimeInstanceDeleted performs reconciliation when a v0 KubernetesRuntimeInstance
@@ -483,13 +532,13 @@ func v0KubernetesRuntimeInstanceDeleted(
 ) (int64, error) {
 	// check that deletion is scheduled - if not there's a problem
 	if kubernetesRuntimeInstance.DeletionScheduled == nil {
-		return 0, errors.New("deletion notification receieved but not scheduled")
+		return controller.Retry(errors.New("deletion notification receieved but not scheduled"))
 	}
 
 	// check to see if deletion confirmed - it should not be, but if so we should do no
 	// more
 	if kubernetesRuntimeInstance.DeletionConfirmed != nil {
-		return 0, nil
+		return controller.Complete()
 	}
 
 	// get runtime definition
@@ -499,7 +548,7 @@ func v0KubernetesRuntimeInstanceDeleted(
 		*kubernetesRuntimeInstance.KubernetesRuntimeDefinitionID,
 	)
 	if err != nil {
-		return controller.RetryOnNetworkErr(err, "failed to retrieve kubernetes runtime definition by ID")
+		return controller.Retry(fmt.Errorf("failed to retrieve kubernetes runtime definition by ID: %w", err))
 	}
 
 	// TODO: delete support services svc to elliminate ELB
@@ -520,9 +569,9 @@ func v0KubernetesRuntimeInstanceDeleted(
 					"aws eks runtime instance already deleted, confirming kubernetes runtime instance deletion",
 					"kubernetesRuntimeInstanceID", *kubernetesRuntimeInstance.ID,
 				)
-				return 0, nil
+				return controller.Complete()
 			}
-			return controller.RetryOnNetworkErr(err, "failed to get aws eks runtime instance by kubernetes runtime instance ID")
+			return controller.Retry(fmt.Errorf("failed to get aws eks runtime instance by kubernetes runtime instance ID: %w", err))
 		}
 
 		// a protected cluster waits until its definition is no longer
@@ -533,10 +582,10 @@ func v0KubernetesRuntimeInstanceDeleted(
 			*awsEksKubernetesRuntimeInstance.AwsEksKubernetesRuntimeDefinitionID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get aws eks runtime definition for its deletion protection")
+			return controller.Retry(fmt.Errorf("failed to get aws eks runtime definition for its deletion protection: %w", err))
 		}
 		if err := v0.ProviderDefinitionDeletionProtection(awsEksDefinition); err != nil {
-			return holdProtectedDelete(r, kubernetesRuntimeInstance, err, log), nil
+			return controller.Requeue(holdProtectedDelete(r, kubernetesRuntimeInstance, err, log))
 		}
 
 		// delete AWS EKS runtime instance
@@ -546,7 +595,7 @@ func v0KubernetesRuntimeInstanceDeleted(
 			*awsEksKubernetesRuntimeInstance.ID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to delete aws eks runtime instance by ID")
+			return controller.Retry(fmt.Errorf("failed to delete aws eks runtime instance by ID: %w", err))
 		}
 	case v0.KubernetesRuntimeInfraProviderGKE:
 		// get GCP GKE runtime instance
@@ -562,9 +611,9 @@ func v0KubernetesRuntimeInstanceDeleted(
 					"gcp gke runtime instance already deleted, confirming kubernetes runtime instance deletion",
 					"kubernetesRuntimeInstanceID", *kubernetesRuntimeInstance.ID,
 				)
-				return 0, nil
+				return controller.Complete()
 			}
-			return controller.RetryOnNetworkErr(err, "failed to get GCP GKE runtime instance by kubernetes runtime instance ID")
+			return controller.Retry(fmt.Errorf("failed to get GCP GKE runtime instance by kubernetes runtime instance ID: %w", err))
 		}
 
 		// a protected cluster waits until its definition is no longer
@@ -575,10 +624,10 @@ func v0KubernetesRuntimeInstanceDeleted(
 			*gcpGkeKubernetesRuntimeInstance.GcpGkeKubernetesRuntimeDefinitionID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get GCP GKE runtime definition for its deletion protection")
+			return controller.Retry(fmt.Errorf("failed to get GCP GKE runtime definition for its deletion protection: %w", err))
 		}
 		if err := v0.ProviderDefinitionDeletionProtection(gcpGkeDefinition); err != nil {
-			return holdProtectedDelete(r, kubernetesRuntimeInstance, err, log), nil
+			return controller.Requeue(holdProtectedDelete(r, kubernetesRuntimeInstance, err, log))
 		}
 
 		// delete GCP GKE runtime instance
@@ -588,7 +637,7 @@ func v0KubernetesRuntimeInstanceDeleted(
 			*gcpGkeKubernetesRuntimeInstance.ID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to delete GCP GKE runtime instance by ID")
+			return controller.Retry(fmt.Errorf("failed to delete GCP GKE runtime instance by ID: %w", err))
 		}
 	case v0.KubernetesRuntimeInfraProviderOKE:
 		// get OCI OKE runtime instance
@@ -604,9 +653,9 @@ func v0KubernetesRuntimeInstanceDeleted(
 					"oci oke runtime instance already deleted, confirming kubernetes runtime instance deletion",
 					"kubernetesRuntimeInstanceID", *kubernetesRuntimeInstance.ID,
 				)
-				return 0, nil
+				return controller.Complete()
 			}
-			return controller.RetryOnNetworkErr(err, "failed to get OCI OKE runtime instance by kubernetes runtime instance ID")
+			return controller.Retry(fmt.Errorf("failed to get OCI OKE runtime instance by kubernetes runtime instance ID: %w", err))
 		}
 
 		// a protected cluster waits until its definition is no longer
@@ -617,10 +666,10 @@ func v0KubernetesRuntimeInstanceDeleted(
 			*ociOkeKubernetesRuntimeInstance.OciOkeKubernetesRuntimeDefinitionID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to get OCI OKE runtime definition for its deletion protection")
+			return controller.Retry(fmt.Errorf("failed to get OCI OKE runtime definition for its deletion protection: %w", err))
 		}
 		if err := v0.ProviderDefinitionDeletionProtection(ociOkeDefinition); err != nil {
-			return holdProtectedDelete(r, kubernetesRuntimeInstance, err, log), nil
+			return controller.Requeue(holdProtectedDelete(r, kubernetesRuntimeInstance, err, log))
 		}
 
 		// delete OCI OKE runtime instance
@@ -630,11 +679,11 @@ func v0KubernetesRuntimeInstanceDeleted(
 			*ociOkeKubernetesRuntimeInstance.ID,
 		)
 		if err != nil {
-			return controller.RetryOnNetworkErr(err, "failed to delete OCI OKE runtime instance by ID")
+			return controller.Retry(fmt.Errorf("failed to delete OCI OKE runtime instance by ID: %w", err))
 		}
 	}
 
-	return 0, nil
+	return controller.Complete()
 }
 
 // protectedDeleteRequeueSeconds is how often a delete held by deletion
@@ -666,6 +715,47 @@ func holdProtectedDelete(
 	}
 
 	return protectedDeleteRequeueSeconds
+}
+
+// deleteRuntimeNamespace deletes the runtime namespace.
+// It waits until the API reports that namespace missing, so the reinstall writes into a new one.
+func deleteRuntimeNamespace(
+	kubeClient dynamic.Interface,
+	mapper *meta.RESTMapper,
+) error {
+	namespace := &unstructured.Unstructured{}
+	namespace.SetAPIVersion("v1")
+	namespace.SetKind("Namespace")
+	namespace.SetName(threeport.RuntimeNamespace)
+
+	// delete the namespace, counting a missing one as already gone
+	if err := kube.DeleteResource(namespace, kubeClient, *mapper); err != nil {
+		return err
+	}
+
+	// poll until the API reports the namespace missing
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		_, err := kube.GetResource(
+			"",
+			"v1",
+			"Namespace",
+			"",
+			threeport.RuntimeNamespace,
+			kubeClient,
+			*mapper,
+		)
+		if k8serrors.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("failed to check whether %s is gone: %w", threeport.RuntimeNamespace, err)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("namespace %s is still deleting", threeport.RuntimeNamespace)
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // runtimeHostsControlPlane reports whether a runtime instance is the cluster the

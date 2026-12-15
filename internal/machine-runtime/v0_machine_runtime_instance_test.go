@@ -174,7 +174,7 @@ func TestMachineRuntimeInstanceCreated_HostKeyCaptured(t *testing.T) {
 }
 
 // TestMachineRuntimeInstanceCreated_NetworkError covers an unreachable SSH
-// endpoint and returns a 30s requeue with a connect-failed event.
+// endpoint and a connect-failed event.
 func TestMachineRuntimeInstanceCreated_NetworkError(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	// point the instance at 127.0.0.1:1 so the dial is refused
@@ -191,11 +191,10 @@ func TestMachineRuntimeInstanceCreated_NetworkError(t *testing.T) {
 	}
 
 	// reconcile create
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
-	// check the connect failure is retried after 30s
+	// check the connect failure retries
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay, "network-class errors should be retried after 30s")
 
 	// check the error carries a connect-failed event
 	var errWithEvent *tp_errors.ErrWithEvent
@@ -231,11 +230,10 @@ func TestMachineRuntimeInstanceCreated_HostKeyMismatch(t *testing.T) {
 	}
 
 	// reconcile create
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
-	// check the mismatch is retried after 30s so a corrected key can succeed
+	// check the mismatch retries so a corrected key can succeed
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay, "ssh-client errors always retry")
 
 	// check the error carries a connect-failed event
 	var errWithEvent *tp_errors.ErrWithEvent
@@ -245,14 +243,6 @@ func TestMachineRuntimeInstanceCreated_HostKeyMismatch(t *testing.T) {
 
 	// check the handler records no event
 	assert.Empty(t, recorder.GetReasons(), "failure path should not call RecordEvent directly; the wrapper substitutes the event")
-}
-
-// overrideRetryDelay sets sshRetryDelaySeconds for one test.
-func overrideRetryDelay(t *testing.T, seconds int64) {
-	t.Helper()
-	prev := sshRetryDelaySeconds
-	sshRetryDelaySeconds = seconds
-	t.Cleanup(func() { sshRetryDelaySeconds = prev })
 }
 
 // overrideUnpopulatedRequeueDelay sets unpopulatedRequeueDelaySeconds for one test.
@@ -318,9 +308,9 @@ func TestMachineRuntimeInstanceCreated_IdempotentOnDoubleCall(t *testing.T) {
 		EventsRecorder: firstRecorder,
 	}
 
-	delay, err := v0MachineRuntimeInstanceCreated(r, first, &log)
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), delay)
+	delay1, err1 := v0MachineRuntimeInstanceCreated(r, first, &log)
+	require.NoError(t, err1)
+	assert.Equal(t, int64(0), delay1)
 	assert.Empty(t, firstRecorder.GetReasons(), "host key capture is a log line, not a recorded event")
 	require.Equal(t, int64(1), atomic.LoadInt64(patchCount), "first reconcile persists the captured host key with one PATCH")
 
@@ -333,10 +323,10 @@ func TestMachineRuntimeInstanceCreated_IdempotentOnDoubleCall(t *testing.T) {
 	secondRecorder := machinetest.NewFakeRecorder()
 	r.EventsRecorder = secondRecorder
 
-	delay, err = v0MachineRuntimeInstanceCreated(r, second, &log)
+	delay2, err2 := v0MachineRuntimeInstanceCreated(r, second, &log)
 	// assert no second host-key patch
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), delay)
+	require.NoError(t, err2)
+	assert.Equal(t, int64(0), delay2)
 	assert.Empty(t, secondRecorder.GetReasons(), "reachability is a log line, not a recorded event")
 	assert.Equal(t, int64(1), atomic.LoadInt64(patchCount), "second reconcile must not patch once the host key and creation stamp are stored")
 }
@@ -344,7 +334,6 @@ func TestMachineRuntimeInstanceCreated_IdempotentOnDoubleCall(t *testing.T) {
 // TestMachineRuntimeInstanceCreated_SSHPingFails_Retries covers a connect
 // that succeeds and a ping that exits non-zero.
 func TestMachineRuntimeInstanceCreated_SSHPingFails_Retries(t *testing.T) {
-	overrideRetryDelay(t, 7)
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
 	addr, stop := machinetest.StartSSHServer(t, signer, "u", "p", machinetest.SSHOpts{ExitCode: 1})
@@ -365,22 +354,20 @@ func TestMachineRuntimeInstanceCreated_SSHPingFails_Retries(t *testing.T) {
 		EventsRecorder: recorder,
 	}
 
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
-	// assert retry delay, SSHPingFailed, and no patch
-	require.Error(t, err)
-	assert.Equal(t, int64(7), delay, "ping failures requeue with the configurable delay")
+	_, err1 := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	// assert SSHPingFailed and no patch
+	require.Error(t, err1)
 	var errWithEvent *tp_errors.ErrWithEvent
-	require.ErrorAs(t, err, &errWithEvent)
+	require.ErrorAs(t, err1, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *errWithEvent.Event.Reason)
 	assert.Empty(t, recorder.GetReasons(), "the wrapper records the event from the returned error")
 	assert.Equal(t, int64(0), atomic.LoadInt64(patchCount), "no update may be persisted on ping failure")
 
 	// an update of an unreachable machine must not report success
-	delay, err = v0MachineRuntimeInstanceUpdated(r, mri, &log)
-	require.Error(t, err)
-	assert.Equal(t, int64(7), delay)
-	require.ErrorAs(t, err, &errWithEvent)
+	_, err2 := v0MachineRuntimeInstanceUpdated(r, mri, &log)
+	require.Error(t, err2)
+	require.ErrorAs(t, err2, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *errWithEvent.Event.Reason)
 }
@@ -388,7 +375,6 @@ func TestMachineRuntimeInstanceCreated_SSHPingFails_Retries(t *testing.T) {
 // TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey covers a
 // first connect with no stored host key whose ping then fails.
 func TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey(t *testing.T) {
-	overrideRetryDelay(t, 7)
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
 	addr, stop := machinetest.StartSSHServer(t, signer, "u", "p", machinetest.SSHOpts{ExitCode: 1})
@@ -424,11 +410,10 @@ func TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey(t *test
 		EventsRecorder: recorder,
 	}
 
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 
 	// assert the ping failure still retries
 	require.Error(t, err)
-	assert.Equal(t, int64(7), delay)
 	var errWithEvent *tp_errors.ErrWithEvent
 	require.ErrorAs(t, err, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
@@ -444,8 +429,8 @@ func TestMachineRuntimeInstanceCreated_PingFails_PersistsCapturedHostKey(t *test
 	assert.NotContains(t, string(patches[0]), "Reconciled")
 }
 
-// TestMachineRuntimeInstanceCreated_HostKeyPatchFails_Retries covers a host-key PATCH that RetryOnNetworkErr treats as a network error.
-func TestMachineRuntimeInstanceCreated_HostKeyPatchFails_Retries(t *testing.T) {
+// TestMachineRuntimeInstanceCreated_HostKeyPatchFails covers a host-key PATCH that returns an error.
+func TestMachineRuntimeInstanceCreated_HostKeyPatchFails(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
 	addr, stop := machinetest.StartSSHServer(t, signer, "u", "p", machinetest.SSHOpts{ExitCode: 0})
@@ -466,15 +451,14 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchFails_Retries(t *testing.T) {
 		EventsRecorder: recorder,
 	}
 
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
-	// assert requeue with no events
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	// check the patch failure retries
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay, "transport failures on the host-key PATCH requeue after 30s")
 	assert.Empty(t, recorder.GetReasons(), "no events may be recorded when the capture PATCH fails")
 }
 
-// TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500_TerminalError covers a host-key PATCH that RetryOnNetworkErr treats as terminal.
-func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500_TerminalError(t *testing.T) {
+// TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500 covers an HTTP 500 from the host-key PATCH.
+func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500(t *testing.T) {
 	key := machinetest.NewEncryptionKey(t)
 	signer := machinetest.NewSigner(t)
 	addr, stop := machinetest.StartSSHServer(t, signer, "u", "p", machinetest.SSHOpts{ExitCode: 0})
@@ -496,10 +480,9 @@ func TestMachineRuntimeInstanceCreated_HostKeyPatchHTTP500_TerminalError(t *test
 		EventsRecorder: recorder,
 	}
 
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
-	// assert error with zero delay
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	// check the HTTP 500 retries
 	require.Error(t, err)
-	assert.Equal(t, int64(0), delay, "an http 500 is not a network error, so no requeue delay")
 	assert.Empty(t, recorder.GetReasons())
 }
 
@@ -537,7 +520,6 @@ func TestMachineRuntimeInstanceCreated_EventRecordingFailure_Continues(t *testin
 // TestMachineRuntimeInstanceCreated_ContextCancellation_AbortsSSH covers a
 // Created reconcile whose context is already canceled.
 func TestMachineRuntimeInstanceCreated_ContextCancellation_AbortsSSH(t *testing.T) {
-	overrideRetryDelay(t, 5)
 	overrideReconcileContext(t, func() (context.Context, context.CancelFunc) {
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -568,17 +550,16 @@ func TestMachineRuntimeInstanceCreated_ContextCancellation_AbortsSSH(t *testing.
 	}
 
 	start := time.Now()
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	elapsed := time.Since(start)
 
-	// assert canceled error, retry delay, and a prompt return
+	// assert canceled error and a prompt return
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), context.Canceled.Error())
 	var errWithEvent *tp_errors.ErrWithEvent
 	require.ErrorAs(t, err, &errWithEvent)
 	require.NotNil(t, errWithEvent.Event.Reason)
 	assert.Equal(t, "SSHConnectFailed", *errWithEvent.Event.Reason)
-	assert.Equal(t, int64(5), delay)
 	assert.Less(t, elapsed, 5*time.Second, "an already-canceled context must abort the reconcile promptly")
 	assert.Empty(t, recorder.GetReasons())
 
@@ -590,7 +571,6 @@ func TestMachineRuntimeInstanceCreated_ContextCancellation_AbortsSSH(t *testing.
 // TestMachineRuntimeInstanceCreated_SSHOperationTimeout_ReturnsErrorWithDelay
 // covers a ping session held past sshOperationTimeout.
 func TestMachineRuntimeInstanceCreated_SSHOperationTimeout_ReturnsErrorWithDelay(t *testing.T) {
-	overrideRetryDelay(t, 9)
 	overrideSSHTimeout(t, 100*time.Millisecond)
 
 	key := machinetest.NewEncryptionKey(t)
@@ -613,17 +593,16 @@ func TestMachineRuntimeInstanceCreated_SSHOperationTimeout_ReturnsErrorWithDelay
 	}
 
 	start := time.Now()
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	elapsed := time.Since(start)
 
-	// assert deadline exceeded with retry delay before the hold ends
+	// assert deadline exceeded and a retry before the hold ends
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), context.DeadlineExceeded.Error())
 	var pingEvent *tp_errors.ErrWithEvent
 	require.ErrorAs(t, err, &pingEvent)
 	require.NotNil(t, pingEvent.Event.Reason)
 	assert.Equal(t, "SSHPingFailed", *pingEvent.Event.Reason)
-	assert.Equal(t, int64(9), delay)
 	assert.Less(t, elapsed, 5*time.Second, "timeout must fire well before the held session would release")
 	assert.Empty(t, recorder.GetReasons())
 }
@@ -631,7 +610,6 @@ func TestMachineRuntimeInstanceCreated_SSHOperationTimeout_ReturnsErrorWithDelay
 // TestMachineRuntimeInstanceCreated_SSHConnectTimeout_ReturnsErrorWithDelay
 // covers a handshake held past sshOperationTimeout.
 func TestMachineRuntimeInstanceCreated_SSHConnectTimeout_ReturnsErrorWithDelay(t *testing.T) {
-	overrideRetryDelay(t, 11)
 	overrideSSHTimeout(t, 100*time.Millisecond)
 
 	key := machinetest.NewEncryptionKey(t)
@@ -652,17 +630,16 @@ func TestMachineRuntimeInstanceCreated_SSHConnectTimeout_ReturnsErrorWithDelay(t
 	}
 
 	start := time.Now()
-	delay, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
+	_, err := v0MachineRuntimeInstanceCreated(r, mri, &log)
 	elapsed := time.Since(start)
 
-	// assert deadline exceeded with retry delay before the hold ends
+	// assert deadline exceeded and a retry before the hold ends
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), context.DeadlineExceeded.Error())
 	var connectEvent *tp_errors.ErrWithEvent
 	require.ErrorAs(t, err, &connectEvent)
 	require.NotNil(t, connectEvent.Event.Reason)
 	assert.Equal(t, "SSHConnectFailed", *connectEvent.Event.Reason)
-	assert.Equal(t, int64(11), delay)
 	assert.Less(t, elapsed, 5*time.Second, "timeout must fire well before the held handshake would release")
 	assert.Empty(t, recorder.GetReasons())
 }
@@ -704,7 +681,9 @@ func TestMachineRuntimeInstanceCreated_ConcurrentReconciles_NoRace(t *testing.T)
 				EncryptionKey:  key,
 				EventsRecorder: recorders[i],
 			}
-			delays[i], errs[i] = v0MachineRuntimeInstanceCreated(r, mris[i], &log)
+			delay, err := v0MachineRuntimeInstanceCreated(r, mris[i], &log)
+			delays[i] = delay
+			errs[i] = err
 		}(i)
 	}
 	wg.Wait()
@@ -757,7 +736,8 @@ func TestMachineRuntimeInstanceCreated_ManyConcurrent_NoConnLeak(t *testing.T) {
 				EncryptionKey:  key,
 				EventsRecorder: recorders[i],
 			}
-			_, errs[i] = v0MachineRuntimeInstanceCreated(r, mris[i], &log)
+			_, err := v0MachineRuntimeInstanceCreated(r, mris[i], &log)
+			errs[i] = err
 		}(i)
 	}
 	wg.Wait()

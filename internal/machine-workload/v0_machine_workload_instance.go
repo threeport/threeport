@@ -60,7 +60,7 @@ func v0MachineWorkloadInstanceCreated(
 		*machineWorkloadInstance.MachineWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get machine workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get machine workload definition: %w", err))
 	}
 
 	// get related machine runtime instance
@@ -70,12 +70,12 @@ func v0MachineWorkloadInstanceCreated(
 		*machineWorkloadInstance.MachineRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get machine runtime instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get machine runtime instance: %w", err))
 	}
 
 	// wait for the runtime to be reconciled before running workloads against it
 	if mri.Reconciled == nil || !*mri.Reconciled {
-		return controller.Requeue30s, nil
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	// run the create script and record results
@@ -88,15 +88,15 @@ func v0MachineWorkloadInstanceCreated(
 		Reconciliation: v0.Reconciliation{Reconciled: util.Ptr(scriptErr == nil)},
 	}
 	if _, err := client.UpdateMachineWorkloadInstance(r.APIClient, r.APIServer, &patch); err != nil {
-		return controller.Done, fmt.Errorf("failed to update machine workload instance with run result: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update machine workload instance with run result: %w", err))
 	}
 
-	// requeue on failure so the script is retried
+	// retry a failed script
 	if scriptErr != nil {
-		return controller.Requeue30s, scriptErr
+		return controller.Retry(scriptErr)
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // v0MachineWorkloadInstanceUpdated performs reconciliation when a v0
@@ -115,12 +115,12 @@ func v0MachineWorkloadInstanceUpdated(
 		*machineWorkloadInstance.MachineWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get machine workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get machine workload definition: %w", err))
 	}
 
 	// skip when no update script is defined
 	if mwd.UpdateScript == nil {
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// get related machine runtime instance
@@ -130,12 +130,12 @@ func v0MachineWorkloadInstanceUpdated(
 		*machineWorkloadInstance.MachineRuntimeInstanceID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get machine runtime instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get machine runtime instance: %w", err))
 	}
 
 	// wait for the runtime to be reconciled before running workloads against it
 	if mri.Reconciled == nil || !*mri.Reconciled {
-		return controller.Requeue30s, nil
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	// The update script is operator-authored: Threeport cannot know whether
@@ -149,13 +149,13 @@ func v0MachineWorkloadInstanceUpdated(
 	// changed Env never reaches the machine.
 	digest, err := updateScriptDigest(r, mwd, machineWorkloadInstance)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to digest the update script inputs: %w", err)
+		return controller.Retry(fmt.Errorf("failed to digest the update script inputs: %w", err))
 	}
 	if machineWorkloadInstance.UpdateScriptDigest != nil &&
 		*machineWorkloadInstance.UpdateScriptDigest == digest {
 		log.V(1).Info("update script already ran with these inputs, not running it again")
 
-		return controller.Done, nil
+		return controller.Complete()
 	}
 
 	// run the update script and record results
@@ -174,15 +174,15 @@ func v0MachineWorkloadInstanceUpdated(
 		patch.UpdateScriptDigest = util.Ptr(digest)
 	}
 	if _, err := client.UpdateMachineWorkloadInstance(r.APIClient, r.APIServer, &patch); err != nil {
-		return controller.Done, fmt.Errorf("failed to update machine workload instance with run result: %w", err)
+		return controller.Retry(fmt.Errorf("failed to update machine workload instance with run result: %w", err))
 	}
 
-	// requeue on failure so the script is retried
+	// retry a failed script
 	if scriptErr != nil {
-		return controller.Requeue30s, scriptErr
+		return controller.Retry(scriptErr)
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // unreachableDeleteGracePeriod bounds how long the delete path keeps retrying
@@ -209,13 +209,13 @@ func v0MachineWorkloadInstanceDeleted(
 		*machineWorkloadInstance.MachineWorkloadDefinitionID,
 	)
 	if err != nil {
-		return controller.Done, fmt.Errorf("failed to get machine workload definition: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get machine workload definition: %w", err))
 	}
 
 	// the delete script is a required column, but guard against a nil pointer so
 	// a malformed definition returns an error rather than panicking on deref
 	if mwd.DeleteScript == nil {
-		return controller.Done, fmt.Errorf("machine workload definition %d has no delete script", *mwd.ID)
+		return controller.Retry(fmt.Errorf("machine workload definition %d has no delete script", *mwd.ID))
 	}
 
 	// get related machine runtime instance; when the host has already been
@@ -239,9 +239,9 @@ func v0MachineWorkloadInstanceDeleted(
 			); eventErr != nil {
 				log.Error(eventErr, "failed to record event for missing host machine runtime instance")
 			}
-			return controller.Done, nil
+			return controller.Complete()
 		}
-		return controller.Done, fmt.Errorf("failed to get machine runtime instance: %w", err)
+		return controller.Retry(fmt.Errorf("failed to get machine runtime instance: %w", err))
 	}
 
 	// probe reachability before running the delete script so an unreachable
@@ -263,19 +263,19 @@ func v0MachineWorkloadInstanceDeleted(
 			); eventErr != nil {
 				log.Error(eventErr, "failed to record event for skipped delete script")
 			}
-			return controller.Done, nil
+			return controller.Complete()
 		}
 		// requeue and propagate an ErrWithEvent so the wrapper substitutes
 		// SSHConnectFailed for the generic FailedDelete event
 		note := fmt.Sprintf("failed to connect to machine runtime instance to run delete script: %s", err)
-		return controller.Requeue30s, &tp_errors.ErrWithEvent{
+		return controller.Retry(&tp_errors.ErrWithEvent{
 			Message: note,
 			Event: v0.Event{
 				Type:   util.Ptr(event.TypeWarning),
 				Reason: util.Ptr("SSHConnectFailed"),
 				Note:   util.Ptr(note),
 			},
-		}
+		})
 	}
 	probeClient.Close()
 
@@ -311,16 +311,16 @@ func v0MachineWorkloadInstanceDeleted(
 			); eventErr != nil {
 				log.Error(eventErr, "failed to record event for skipped delete script")
 			}
-			return controller.Done, nil
+			return controller.Complete()
 		}
 
 		// within the grace period, requeue in 30s so the script is retried,
 		// propagating the ErrWithEvent so the wrapper substitutes the specific
 		// reason for the generic FailedDelete event
-		return controller.Requeue30s, scriptErr
+		return controller.Retry(scriptErr)
 	}
 
-	return controller.Done, nil
+	return controller.Complete()
 }
 
 // deletionScheduledExceeds reports whether the time since deletion was
