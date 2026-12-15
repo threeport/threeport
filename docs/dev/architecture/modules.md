@@ -8,7 +8,9 @@ already exists.
 This document describes how modules work and how they are built. It is kept up
 to date with the code. For why modules have their own API server instead of
 extending the core Threeport API, see
-[ADR 0001: Control Plane Modules](adrs/0001-control-plane-modules.md).
+[ADR 0001: Control Plane Modules](adrs/0001-control-plane-modules.md). For how
+modules are installed and uninstalled, including the target architecture for
+module installers, see [Threeport Module Installers](module-installers.md).
 
 ## Contents
 
@@ -18,6 +20,10 @@ extending the core Threeport API, see
 * [Module Registration and Routing](#module-registration-and-routing)
 * [Namespacing](#namespacing)
 * [Installation](#installation)
+  * [Installing from a Workstation](#installing-from-a-workstation)
+  * [Installing Through the Control Plane](#installing-through-the-control-plane)
+  * [Extending an Install](#extending-an-install)
+  * [Uninstalling](#uninstalling)
   * [Control Plane Lifecycle](#control-plane-lifecycle)
 * [Developing a Module with the SDK](#developing-a-module-with-the-sdk)
   * [1. Write the SDK Config](#1-write-the-sdk-config)
@@ -191,6 +197,21 @@ namespace (`threeport-django`) and the plugin name (`tptctl django`).
 
 ## Installation
 
+Every module is installed the same way: by its plugin's install command,
+which runs the installer that the SDK generates for it. A person can run the
+install from a workstation, and the control plane can run it from the
+module's plugin image. Modules extend the install through hooks, never by
+editing or excluding generated files.
+
+[Threeport Module Installers](module-installers.md) describes this in full,
+including the parts that aren't built yet. Its
+[Migration](module-installers.md#migration) section lists them. The
+decisions are recorded in ADRs
+[0007](adrs/0007-generate-install-command-as-boilerplate.md) to
+[0012](adrs/0012-check-modules-for-sdk-drift.md).
+
+### Installing from a Workstation
+
 A user installs a module in two steps:
 
 1. Install the plugin binary in `~/.threeport/plugins/` (or in
@@ -199,15 +220,72 @@ A user installs a module in two steps:
    same name, unless the name clashes with a core command.
 2. Run `tptctl <module> install`. The module's generated installer
    (`pkg/installer/v0/installer_gen.go`) does the following:
-   * Creates the module namespace.
-   * Copies the database certs, encryption key and API and controller
-     configs from the core Threeport namespace into the module namespace.
-     The copied API config is what points the module API at the core
-     Threeport database.
+   * Creates the module namespace, labeled with the control plane that owns
+     it, and refuses a namespace that another control plane owns.
+   * Admits the module API to the control plane database with a network
+     policy.
+   * Copies the database certs, encryption key, API and controller configs
+     and the broker CA from the core Threeport namespace into the module
+     namespace. The copied API config is what points the module API at the
+     core Threeport database.
    * Issues the module's client and server certificates.
    * Deploys the Module API, with the database migrator as an init
-     container, and the module controller.
+     container, and the module controller, with replicas by tier,
+     anti-affinity and disruption budgets.
    * Waits until the module's routes answer through the core API.
+
+The standard install flags, such as the image namespace and tag and the module
+namespace, are listed in
+[Module Installers: Standard Flags](module-installers.md#standard-flags).
+Module-specific inputs come from an install config file
+([ADR 0009](adrs/0009-module-installs-run-unattended.md)), so an install
+never needs a person present. Install configs are not built yet. Until they
+are, modules take their inputs as flags.
+
+### Installing Through the Control Plane
+
+The control plane controller also runs module installs itself, as a
+Kubernetes Job from the module's plugin image,
+`<image namespace>/threeport-<module>-plugin:<tag>`:
+
+* For a delegated install, when `tptctl <module> install` is run against a
+  parent and names one of its children.
+* When a child is copied in a blue-green upgrade.
+* When the controller finds a module whose API deployment is missing.
+
+The job runs the same install command, so a module's plugin image must meet
+the [plugin contract](module-installers.md#install-job-and-the-plugin-contract).
+The generated `build:pluginImage` mage target builds the image.
+
+### Extending an Install
+
+A module that needs more than the standard components, such as a gateway or
+seeded objects, adds install hooks: a type that implements
+`ModuleInstallHooks`, named in the module's SDK config. The generated
+installer calls the hooks at fixed points before, during and after the
+install and uninstall. See
+[Module Installers: Install Hooks](module-installers.md#install-hooks) and
+[ADR 0008](adrs/0008-extend-module-installers-with-hooks.md).
+
+A module never lists `installer_gen.go` under `ExcludeFiles`. An excluded
+installer stops receiving fixes from the SDK.
+
+Install hooks are not built yet. Until they are, a module that needs extra
+install steps has to fork its installer, as the Qleet module does, and moves
+to hooks when they land.
+
+### Uninstalling
+
+The generated uninstall is not built yet, so today modules have no standard
+way to be removed.
+
+`tptctl <module> uninstall`, generated for every module, blocks new module
+objects and then refuses while any of the module's objects exist. Otherwise it
+stops the module, drops its tables
+from the control plane database, deletes its namespace and database network
+policy, and deletes its registration records. See
+[Module Installers: Uninstall](module-installers.md#uninstall) and
+[ADR 0010](adrs/0010-generate-module-uninstall.md).
 
 ### Control Plane Lifecycle
 
@@ -241,7 +319,7 @@ module's config:
 ```yaml
 ModuleName: Django
 ApiNamespace: threeport.io
-ImageNamespace: docker.io/juanqleet
+ImageNamespace: ghcr.io/threeport
 ApiObjectGroups:
 - Name: django
   Objects:
@@ -285,16 +363,24 @@ object structs. Generated files are one of two kinds:
   written once and never overwritten. This is where the module's own logic
   goes.
 
+Code that every module needs, and that the SDK may need to fix later, belongs
+in boilerplate or in threeport library code, not in scaffolding. Scaffolding
+holds only module logic. A module extends boilerplate through the SDK's
+extension points, such as `ControllerStartupHook`, custom middleware and
+install hooks, and does not exclude it with `ExcludeFiles`. See
+[ADR 0007](adrs/0007-generate-install-command-as-boilerplate.md) and
+[ADR 0008](adrs/0008-extend-module-installers-with-hooks.md).
+
 | Path in the module repo | Contents | Kind |
 |---|---|---|
 | `cmd/rest-api/` | Module API server, including module registration and NATS stream setup | Boilerplate |
 | `cmd/database-migrator/` | Schema migrator; migrations live in `migrations/` | Boilerplate, plus migrations |
 | `cmd/<group>-controller/` | Controller entry point that wires each reconciler to its NATS subject | Boilerplate |
-| `cmd/<module>/` | `tptctl` plugin: `install`, `create`, `get`, `delete` and so on | Mixed |
+| `cmd/<module>/` | `tptctl` plugin: `install`, `uninstall`, `create`, `get`, `delete` and so on | Mixed: the install, uninstall and root command setup are boilerplate, module commands are scaffolding. Today the install and root commands are still scaffolding. See [Module Installers: Migration](module-installers.md#migration). |
 | `pkg/api-server/v0/` | Handlers, routes, versions, `RegisterModule` | Boilerplate, plus `routes/routes.go` for custom routes |
 | `pkg/client/v0/` | Go client for the module's objects | Boilerplate |
 | `pkg/config/v0/` | Config-file abstractions used by the plugin | Scaffolding |
-| `pkg/installer/v0/` | Installer used by `tptctl <module> install` | Boilerplate |
+| `pkg/installer/v0/` | Installer used by `tptctl <module> install` and `uninstall` | Boilerplate, extended with install hooks |
 | `internal/<group>/` | Reconciler loops (`*_reconciler_gen.go`) and the reconcile functions (`v0_<object>.go`) | Boilerplate, plus scaffolding |
 | `magefiles/` | Build, image, plugin install and dev targets | Boilerplate |
 
@@ -333,11 +419,17 @@ point at the core API endpoint.
 
 The generated magefile provides the build and dev workflow. For example:
 
-* `mage build:allImagesDev` builds the API, database migrator and controller
-  images and pushes them to a local registry.
+* `mage build:allImagesDev` builds the API, database migrator, controller and
+  plugin images and pushes them to a local registry.
 * `mage install:plugin` installs the `tptctl` plugin.
 * `tptctl <module> install` deploys the module into the control plane that
   the current Threeport config points to.
+* `mage install:threeportSdk` installs the SDK version that matches the
+  module's pinned Threeport version, and `threeport-sdk gen --check` fails
+  when the module's generated code is out of date. The CI workflow that the
+  SDK generates runs both on every pull request
+  ([ADR 0012](adrs/0012-check-modules-for-sdk-drift.md)). None of these are
+  built yet.
 
 The README in each reference module walks through this end to end.
 
@@ -349,6 +441,8 @@ The README in each reference module walks through this end to end.
 | Reverse proxy to module APIs | `pkg/api/v0/module_router.go` (threeport) |
 | `tptctl` plugin discovery | `cmd/tptctl/cmd/root.go` (threeport) |
 | Module handling in reinstall, restore and upgrade | `pkg/threeport-installer/v0/modules.go`, `module_redeploy.go`, `module_lifecycle.go` (threeport) |
+| Module installer and install command generators | `pkg/sdk/v0/gen/pkg/installer/`, `pkg/sdk/v0/gen/cmd/cli/` (threeport) |
+| Install job and delegated installs | `pkg/threeport-installer/v0/module_install.go`, `pkg/cli/v0/control_plane_ops.go` (threeport) |
 | SDK config schema and validation | `pkg/sdk/v0/config.go` (threeport) |
 | `threeport-sdk create` | `cmd/sdk/cmd/create.go`, `pkg/sdk/v0/create/` (threeport) |
 | `threeport-sdk gen` | `cmd/sdk/cmd/gen.go`, `pkg/sdk/v0/gen/` (threeport) |
