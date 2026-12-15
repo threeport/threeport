@@ -2875,12 +2875,12 @@ func (cpi *ControlPlaneInstaller) computeSpaceWorkloadControllerBinding(
 	serviceAccountEmail string,
 	controlPlaneNamespace string,
 ) *unstructured.Unstructured {
-	return &unstructured.Unstructured{
+	binding := &unstructured.Unstructured{
 		Object: map[string]interface{}{
 			"apiVersion": "rbac.authorization.k8s.io/v1",
 			"kind":       "ClusterRoleBinding",
 			"metadata": map[string]interface{}{
-				"name": fmt.Sprintf("%s-cluster-admin", controllerName),
+				"name": cpi.computeSpaceWorkloadControllerBindingName(controllerName),
 			},
 			"roleRef": map[string]interface{}{
 				"apiGroup": "rbac.authorization.k8s.io",
@@ -2896,6 +2896,17 @@ func (cpi *ControlPlaneInstaller) computeSpaceWorkloadControllerBinding(
 			},
 		},
 	}
+	cpi.labelForControlPlane(binding)
+
+	return binding
+}
+
+// computeSpaceWorkloadControllerBindingName returns the name of a workload
+// controller's cluster-admin binding on a managed cluster, named for the
+// control plane, so the controllers of the control plane a blue-green stands
+// up get bindings of their own.
+func (cpi *ControlPlaneInstaller) computeSpaceWorkloadControllerBindingName(controllerName string) string {
+	return cpi.controlPlaneClusterRoleName(controllerName + "-cluster-admin")
 }
 
 // ThreeportWorkloadCRDName is the custom resource definition of ThreeportWorkload.
