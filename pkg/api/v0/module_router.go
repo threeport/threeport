@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -250,10 +251,62 @@ func moduleProxyHandler(
 		proxy := httputil.NewSingleHostReverseProxy(proxyUrl)
 		// use the shared module proxy transport
 		proxy.Transport = transport
+		// report a module API that cannot be dialed as not installed
+		proxy.ErrorHandler = moduleProxyErrorHandler(c)
 		// serve the proxied request
 		proxy.ServeHTTP(c.Response().Writer, c.Request())
 
 		return nil
+	}
+}
+
+// ErrMsgModuleApiNotInstalled is the error a module route returns when
+// nothing is listening at the module API's endpoint.
+const ErrMsgModuleApiNotInstalled = "module API is not installed"
+
+// moduleProxyResponse is the part of a threeport API response a client reads
+// for an error. The response type lives in pkg/api-server/lib/v0, which
+// imports this package, so its shape is repeated here rather than imported.
+type moduleProxyResponse struct {
+	Status moduleProxyStatus
+}
+
+// moduleProxyStatus has the JSON shape of a threeport API response status.
+type moduleProxyStatus struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Error   string `json:"error"`
+}
+
+// moduleProxyErrorHandler returns the reverse proxy error handler for a
+// request to a module API.
+//
+// A dial failure means nothing is listening at the module API's endpoint, so
+// the response is a threeport API response saying the module API is not
+// installed rather than the empty 502 the default handler writes, which a
+// client can only report as a body it failed to parse. Any other error - the
+// client going away, or the module API failing mid-response - is not evidence
+// the module API is missing, so it gets the default handler's empty 502.
+func moduleProxyErrorHandler(c echo.Context) func(http.ResponseWriter, *http.Request, error) {
+	return func(w http.ResponseWriter, r *http.Request, err error) {
+		var opErr *net.OpError
+		if errors.As(err, &opErr) && opErr.Op == "dial" {
+			c.Logger().Warnf("module API for %s is not reachable: %v", r.URL.Path, err)
+			if jsonErr := c.JSON(http.StatusBadGateway, moduleProxyResponse{
+				Status: moduleProxyStatus{
+					Code:    http.StatusBadGateway,
+					Message: http.StatusText(http.StatusBadGateway),
+					Error:   ErrMsgModuleApiNotInstalled,
+				},
+			}); jsonErr != nil {
+				c.Logger().Errorf("failed to write module API not installed response: %v", jsonErr)
+			}
+
+			return
+		}
+
+		c.Logger().Errorf("module proxy error for %s: %v", r.URL.Path, err)
+		w.WriteHeader(http.StatusBadGateway)
 	}
 }
 
