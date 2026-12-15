@@ -140,8 +140,10 @@ API (defined in `pkg/api/v0/module.go`):
 
 The module API calls `RegisterModule` (generated into
 `pkg/api-server/v0/module_gen.go` in the module repo) on every startup. It
-creates these objects or reuses the existing ones, so restarting a module or
-reinstalling it updates the existing records instead of failing.
+creates missing records and reuses existing ones. For an existing `ModuleApi`,
+it refreshes supplied image namespace and tag values, but keeps the registered
+`Endpoint`. Changing the module API's service address requires a separate update
+to that record.
 
 The core API keeps its `ModuleRouter` (`pkg/api/v0/module_router.go`) in line
 with the `ModuleApiRoute` records:
