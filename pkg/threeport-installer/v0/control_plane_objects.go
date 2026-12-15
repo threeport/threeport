@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strings"
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -138,14 +139,19 @@ func DeleteReplacedControlPlane(
 		controlPlaneName = replaced.GetLabels()[LabelControlPlane]
 	}
 
-	// a cleanup that ran before has the name on the new namespace
-	if controlPlaneName == "" && newNamespace != "" {
+	// read the control plane the new namespace belongs to, and the name a
+	// cleanup that ran before recorded there
+	replacingName := ""
+	if newNamespace != "" {
 		replacing, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), newNamespace, metav1.GetOptions{})
 		if err != nil && !k8serrors.IsNotFound(err) {
 			return fmt.Errorf("failed to get namespace %s: %w", newNamespace, err)
 		}
 		if err == nil {
-			controlPlaneName = replacing.GetAnnotations()[ReplacedControlPlaneAnnotation]
+			replacingName = replacing.GetLabels()[LabelControlPlane]
+			if controlPlaneName == "" {
+				controlPlaneName = replacing.GetAnnotations()[ReplacedControlPlaneAnnotation]
+			}
 		}
 	}
 
@@ -164,15 +170,48 @@ func DeleteReplacedControlPlane(
 		return nil
 	}
 
-	// delete what the control plane owns outside the namespace, then the record
-	if err := DeleteControlPlaneClusterObjects(kubeClient, mapper, controlPlaneName); err != nil {
+	// a control plane that kept its name and moved to another namespace shares
+	// its roles and its label with the one it replaced, so only the bindings
+	// named with the replaced namespace are the replaced control plane's
+	if controlPlaneName == replacingName {
+		if err := deleteNamespaceBindings(kubeClient, controlPlaneName, namespace, newNamespace); err != nil {
+			return err
+		}
+	} else if err := DeleteControlPlaneClusterObjects(kubeClient, mapper, controlPlaneName); err != nil {
 		return err
 	}
+
+	// drop the record once the cleanup is done
 	if newNamespace == "" {
 		return nil
 	}
 
 	return annotateReplacedControlPlane(kubeClient, newNamespace, nil)
+}
+
+// deleteNamespaceBindings deletes the ClusterRoleBinding objects labeled with
+// controlPlaneName that are named with namespace, and not with keepNamespace,
+// whose name may begin with namespace's.
+func deleteNamespaceBindings(kubeClient dynamic.Interface, controlPlaneName, namespace, keepNamespace string) error {
+	selector := metav1.ListOptions{LabelSelector: LabelControlPlane + "=" + controlPlaneName}
+	listed, err := kubeClient.Resource(clusterRoleBindingGVR).List(context.Background(), selector)
+	if err != nil {
+		return fmt.Errorf("failed to list the cluster role bindings of control plane %s: %w", controlPlaneName, err)
+	}
+	for _, binding := range listed.Items {
+		name := binding.GetName()
+		if !strings.HasPrefix(name, namespace+"-") {
+			continue
+		}
+		if keepNamespace != "" && strings.HasPrefix(name, keepNamespace+"-") && len(keepNamespace) > len(namespace) {
+			continue
+		}
+		if err := kubeClient.Resource(clusterRoleBindingGVR).Delete(context.Background(), binding.GetName(), metav1.DeleteOptions{}); err != nil && !k8serrors.IsNotFound(err) {
+			return fmt.Errorf("failed to delete cluster role binding %s: %w", binding.GetName(), err)
+		}
+	}
+
+	return nil
 }
 
 // annotateReplacedControlPlane sets ReplacedControlPlaneAnnotation on
