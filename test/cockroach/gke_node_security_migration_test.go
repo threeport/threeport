@@ -18,6 +18,8 @@ import (
 // gives them.  On a database 000001 built with the fields already, it changes
 // nothing, and its down migration removes them.
 func TestGkeNodeSecurityMigratesAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "gke_node_security_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)
@@ -78,6 +80,8 @@ func TestGkeNodeSecurityMigratesAnExistingDatabase(t *testing.T) {
 // left as it is, on a database 000001 built with the fields already it
 // changes nothing, and its down migration removes them.
 func TestGkeKubernetesApiAccessMigratesAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "gke_kubernetes_api_access_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)

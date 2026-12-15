@@ -18,6 +18,13 @@ import (
 )
 
 // These tests run generated handlers against a real CockroachDB in docker.
+//
+// Building the API's schema takes most of the suite's time: CockroachDB runs
+// each CREATE INDEX as a schema change job, which mostly waits.  A test that
+// builds a database of its own calls t.Parallel, so those waits overlap, unless
+// it changes state the package shares, such as goose's version table name or
+// the API's registered validation tags.  Parallel tests run only after every
+// other test has finished, so they never see that state change.
 
 // databaseName is the database the API server writes to.
 const databaseName = "threeport_api"

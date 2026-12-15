@@ -33,7 +33,10 @@ import (
 // Cockroach runs test/cockroach against a docker CockroachDB.  The suite
 // takes longer with each migration, since every migration's test builds a
 // database of its own and TestEveryMigrationRollsBack walks them all, so it
-// outgrew go test's default timeout of ten minutes.
+// outgrew go test's default timeout of ten minutes.  The tests that build a
+// database run in parallel, and they spend most of their time waiting on
+// CockroachDB's schema change jobs rather than using CPU, so they run more at
+// once than go test's default of one per CPU.
 func (Test) Cockroach() error {
 	cmd := "go"
 	args := []string{
@@ -41,6 +44,7 @@ func (Test) Cockroach() error {
 		"-v",
 		"-count=1",
 		"-timeout=30m",
+		"-parallel=16",
 		"./test/cockroach",
 	}
 	if err := util.RunCommandStreamOutput(cmd, args...); err != nil {

@@ -2,6 +2,7 @@ package v0
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -124,7 +125,7 @@ func TestEachControlPlaneOwnsItsClusterRoles(t *testing.T) {
 	require.NoError(t, err)
 
 	// assert removing blue leaves green and the operator binding
-	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "blue"))
+	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "blue", "green"))
 	assert.Equal(t, []string{"green"}, clusterObjectNames(t, kubeClient, namespaceGVR))
 	for _, role := range clusterObjectNames(t, kubeClient, clusterRoleGVR) {
 		assert.Contains(t, role, "green-")
@@ -138,7 +139,7 @@ func TestEachControlPlaneOwnsItsClusterRoles(t *testing.T) {
 	assert.Contains(t, clusterObjectNames(t, kubeClient, clusterRoleBindingGVR), SupportServicesOperatorManagerBindingName)
 
 	// assert a retry after the namespace is gone is success
-	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "blue"))
+	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "blue", "green"))
 
 	// assert deleting green removes its roles and bindings
 	green := controlPlaneTestInstaller("green")
@@ -158,7 +159,7 @@ func TestANamespaceThatPredatesTheLabelIsDeletedAlone(t *testing.T) {
 	}}
 	kubeClient := clusterObjectsClient(labeledNamespace("threeport-control-plane", ""), shared)
 	mapper := testComponentMapper()
-	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "threeport-control-plane"))
+	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "threeport-control-plane", ""))
 	assert.Empty(t, clusterObjectNames(t, kubeClient, namespaceGVR))
 	assert.Equal(t, []string{agentManagerClusterRoleName}, clusterObjectNames(t, kubeClient, clusterRoleGVR))
 
@@ -225,4 +226,41 @@ func TestABindingThatMovesToItsControlPlanesRoleIsCreatedAgain(t *testing.T) {
 	// assert a second install updates the binding in place
 	require.NoError(t, cpi.ensureControlPlaneControllerAccount(kubeClient, &mapper, namespace))
 	assert.Equal(t, 1, deletes())
+}
+
+// TestACleanupThatFailsAfterTheNamespaceIsGoneFinishesOnRetry covers a
+// cleanup whose role delete fails once the replaced namespace is gone: the new
+// control plane's namespace keeps the replaced control plane's name, so the
+// retry deletes what is left and then drops that record.
+func TestACleanupThatFailsAfterTheNamespaceIsGoneFinishesOnRetry(t *testing.T) {
+	role := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "rbac.authorization.k8s.io/v1",
+		"kind":       "ClusterRole",
+		"metadata":   map[string]interface{}{"name": "blue-" + agentManagerClusterRoleName},
+	}}
+	labelForControlPlane(role, "blue")
+	kubeClient := clusterObjectsClient(labeledNamespace("blue", "blue"), labeledNamespace("green", "green"), role)
+	mapper := testComponentMapper()
+
+	// fail the first role delete
+	failed := false
+	kubeClient.PrependReactor("delete", "clusterroles", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if failed {
+			return false, nil, nil
+		}
+		failed = true
+		return true, nil, fmt.Errorf("the API server is unavailable")
+	})
+	require.Error(t, DeleteReplacedControlPlane(kubeClient, &mapper, "blue", "green"))
+	assert.Equal(t, []string{"green"}, clusterObjectNames(t, kubeClient, namespaceGVR))
+	green, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), "green", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "blue", green.GetAnnotations()[ReplacedControlPlaneAnnotation])
+
+	// assert the retry finishes the cleanup and drops the record
+	require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, "blue", "green"))
+	assert.Empty(t, clusterObjectNames(t, kubeClient, clusterRoleGVR))
+	green, err = kubeClient.Resource(namespaceGVR).Get(context.Background(), "green", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Empty(t, green.GetAnnotations()[ReplacedControlPlaneAnnotation])
 }
