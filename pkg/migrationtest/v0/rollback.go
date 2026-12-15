@@ -30,9 +30,15 @@ func AssertMigrationsRollBackOn(t *testing.T, newDatabase func(name string) *gor
 
 // AssertMigrationChainRollsBackOn checks the rollback convention for a chain
 // of migrations, oldest first.  The whole chain goes up, down to nothing and
-// up again on one database.  Then each down migration runs on a database built
+// up again on one database.  And each down migration runs on a database built
 // through the migrations before it, as it does after its migration failed
 // before changing anything.
+//
+// Each of those databases is built in a parallel subtest, since building
+// them one at a time takes too long on CockroachDB.  newDatabase is called
+// from t's goroutine before the subtests start.  The subtests read goose's
+// dialect and version table name, which this sets, so t must not run in
+// parallel with anything that changes them.
 func AssertMigrationChainRollsBackOn(
 	t *testing.T,
 	migrations goose.Migrations,
@@ -56,18 +62,21 @@ func AssertMigrationChainRollsBackOn(
 
 	// up, down to nothing, and up again
 	migrated := newDatabase("rollback_round_trip")
-	migratedDb := sqlDb(t, migrated)
-	migratedCtx := context.WithValue(context.Background(), "gormdb", migrated)
-	applyEach(t, migratedCtx, migratedDb, migrations)
-	for i := len(migrations) - 1; i >= 0; i-- {
-		if err := migrations[i].DownContext(migratedCtx, migratedDb); err != nil {
-			t.Fatalf("roll migration %d back: %v", migrations[i].Version, err)
+	t.Run("round trip", func(t *testing.T) {
+		t.Parallel()
+		migratedDb := sqlDb(t, migrated)
+		migratedCtx := context.WithValue(context.Background(), "gormdb", migrated)
+		applyEach(t, migratedCtx, migratedDb, migrations)
+		for i := len(migrations) - 1; i >= 0; i-- {
+			if err := migrations[i].DownContext(migratedCtx, migratedDb); err != nil {
+				t.Fatalf("roll migration %d back: %v", migrations[i].Version, err)
+			}
 		}
-	}
-	if version, err := goose.GetDBVersionContext(migratedCtx, migratedDb); err != nil || version != 0 {
-		t.Fatalf("version after rolling every migration back = %d (%v), want 0", version, err)
-	}
-	applyEach(t, migratedCtx, migratedDb, migrations)
+		if version, err := goose.GetDBVersionContext(migratedCtx, migratedDb); err != nil || version != 0 {
+			t.Fatalf("version after rolling every migration back = %d (%v), want 0", version, err)
+		}
+		applyEach(t, migratedCtx, migratedDb, migrations)
+	})
 
 	// each down migration on the database its migration would have started
 	// from, which the migration never changed
@@ -76,12 +85,15 @@ func AssertMigrationChainRollsBackOn(
 			continue
 		}
 		partial := newDatabase(fmt.Sprintf("rollback_partial_%d", migration.Version))
-		partialDb := sqlDb(t, partial)
-		partialCtx := context.WithValue(context.Background(), "gormdb", partial)
-		applyEach(t, partialCtx, partialDb, migrations[:i])
-		if err := migration.DownFnNoTxContext(partialCtx, partialDb); err != nil {
-			t.Errorf("migration %d's down migration fails on a database its migration did not change: %v", migration.Version, err)
-		}
+		t.Run(fmt.Sprintf("down %d before it ran", migration.Version), func(t *testing.T) {
+			t.Parallel()
+			partialDb := sqlDb(t, partial)
+			partialCtx := context.WithValue(context.Background(), "gormdb", partial)
+			applyEach(t, partialCtx, partialDb, migrations[:i])
+			if err := migration.DownFnNoTxContext(partialCtx, partialDb); err != nil {
+				t.Errorf("migration %d's down migration fails on a database its migration did not change: %v", migration.Version, err)
+			}
+		})
 	}
 }
 

@@ -203,9 +203,10 @@ func dependencyPodSecurityContext() map[string]interface{} {
 	return securityContext
 }
 
-// natsBoxUID and natsBoxGID are the numeric uid/gid behind the nats-box
-// image's USER nats:nats (confirmed with `docker run --entrypoint id`). The
-// kubelet needs the number, not the name, to verify runAsNonRoot.
+// natsBoxUID and natsBoxGID are the uid/gid of the nats-box image's non-root
+// user. natsio/nats-box:0.20.2-nonroot declares USER 1000:1000; earlier
+// releases declared the same user by name, as USER nats:nats. The kubelet
+// needs the number, not the name, to verify runAsNonRoot.
 const (
 	natsBoxUID = int64(1000)
 	natsBoxGID = int64(1000)
@@ -215,13 +216,15 @@ const (
 // that runs the nats-box image: the utility pod, and the job a reinstall
 // runs to drop the message broker's streams.
 //
-// natsio/nats-box:0.16.0-nonroot declares USER nats:nats, so its pods are
-// held to that user. It still has to be given numerically: the kubelet does
-// not resolve a named USER against the image's /etc/passwd on its own, so
-// runAsNonRoot alone fails every container with CreateContainerConfigError,
-// "image has non-numeric user (nats), cannot verify user is non-root" -
-// confirmed against a running kind cluster, not assumed from the image's
-// declared USER.
+// Its pods are held to the image's non-root user, given numerically.
+// natsio/nats-box:0.16.0-nonroot declared that user by name, as USER
+// nats:nats, and the kubelet does not resolve a named USER against the
+// image's /etc/passwd on its own, so runAsNonRoot alone failed every
+// container with CreateContainerConfigError, "image has non-numeric user
+// (nats), cannot verify user is non-root" - confirmed against a running kind
+// cluster. 0.20.2-nonroot declares the user numerically, as 1000:1000, so the
+// kubelet could verify it on its own, but the pod keeps naming it so that it
+// does not depend on how the image writes its USER.
 func natsBoxPodSecurityContext() map[string]interface{} {
 	return map[string]interface{}{
 		"runAsNonRoot": true,

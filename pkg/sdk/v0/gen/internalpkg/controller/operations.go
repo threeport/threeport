@@ -14,6 +14,8 @@ import (
 	"github.com/threeport/threeport/pkg/sdk/v0/util"
 )
 
+const controllerPackage = "github.com/threeport/threeport/pkg/controller/v0"
+
 // GenReconcilerOperations generates the reconciler create, update and delete
 // operation function scaffolding.
 func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
@@ -35,7 +37,7 @@ func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error
 				deletedFuncName := fmt.Sprintf("%s%sDeleted", version, obj.Name)
 
 				reconcilerParam := Line().Id("r").Op("*").Qual(
-					"github.com/threeport/threeport/pkg/controller/v0",
+					controllerPackage,
 					"Reconciler",
 				)
 				objectParam := Line().Id(strcase.ToLowerCamel(obj.Name)).Op("*").Qual(
@@ -43,7 +45,6 @@ func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error
 					obj.Name,
 				)
 				logParam := Line().Id("log").Op("*").Qual("github.com/go-logr/logr", "Logger")
-				returnTypes := List(Int64(), Error())
 
 				f.Comment(fmt.Sprintf(
 					"%s performs reconciliation when a %s %s",
@@ -52,14 +53,13 @@ func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error
 					obj.Name,
 				))
 				f.Comment("has been created.")
-				f.Func().Id(createdFuncName).Params(
+				f.Add(reconcileOperation(
+					createdFuncName,
 					reconcilerParam,
 					objectParam,
 					logParam,
 					Line(),
-				).Params(returnTypes).Block(
-					Return(Lit(0), Nil()),
-				)
+				))
 
 				f.Comment(fmt.Sprintf(
 					"%s performs reconciliation when a %s %s",
@@ -75,14 +75,13 @@ func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error
 				f.Comment("that is marked reconciled but is not. It must therefore be safe to")
 				f.Comment("invoke redundantly: check what actually needs doing and do nothing when")
 				f.Comment("the answer is nothing, rather than acting on the notification itself.")
-				f.Func().Id(updatedFuncName).Params(
+				f.Add(reconcileOperation(
+					updatedFuncName,
 					reconcilerParam,
 					objectParam,
 					logParam,
 					Line(),
-				).Params(returnTypes).Block(
-					Return(Lit(0), Nil()),
-				)
+				))
 
 				f.Comment(fmt.Sprintf(
 					"%s performs reconciliation when a %s %s",
@@ -91,14 +90,13 @@ func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error
 					obj.Name,
 				))
 				f.Comment("has been deleted.")
-				f.Func().Id(deletedFuncName).Params(
+				f.Add(reconcileOperation(
+					deletedFuncName,
 					reconcilerParam,
 					objectParam,
 					logParam,
 					Line(),
-				).Params(returnTypes).Block(
-					Return(Lit(0), Nil()),
-				)
+				))
 
 				// write code to file if not excluded by SDK config
 				genFilepath := filepath.Join(
@@ -124,4 +122,17 @@ func GenReconcilerOperations(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error
 	}
 
 	return nil
+}
+
+// reconcileOperation returns one handler scaffold.
+func reconcileOperation(name string, params ...Code) Code {
+	// finish the pass
+	return Func().Id(name).Params(params...).Params(
+		List(Int64(), Error()),
+	).Block(
+		Return().Qual(
+			controllerPackage,
+			"Complete",
+		).Call(),
+	)
 }

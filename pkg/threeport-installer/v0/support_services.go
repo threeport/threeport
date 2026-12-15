@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	SupportServicesOperatorImage = "ghcr.io/nukleros/support-services-operator:v0.11.0"
+	SupportServicesOperatorImage = "ghcr.io/nukleros/support-services-operator:v0.13.1"
 
 	// links the service account declared in the IngressComponent resource to
 	// the IRSA role internal/provider creates for it on EKS.
@@ -64,6 +64,11 @@ const (
 
 	// SupportServicesCloudAWS is the cloud value for an eks cluster.
 	SupportServicesCloudAWS = "aws"
+
+	// the SupportServices platform values; the custom resource rejects google with kind
+	supportServicesPlatformKind = "kind"
+	supportServicesPlatformGKE  = "gke"
+	supportServicesPlatformEKS  = "eks"
 )
 
 // KeepSourceNamespace reports the namespace the shared support-services operator runs in.
@@ -81,10 +86,12 @@ func KeepSourceNamespace(namespace string) bool {
 func ThreeportCRDNames() []string {
 	// return the definitions the embedded install manifest registers
 	return []string{
+		"autoscalingcomponents.platform.addons.nukleros.io",
 		"certificatescomponents.platform.addons.nukleros.io",
 		"databasecomponents.application.addons.nukleros.io",
 		"ingresscomponents.platform.addons.nukleros.io",
 		"secretscomponents.platform.addons.nukleros.io",
+		"servicemeshcomponents.platform.addons.nukleros.io",
 		"storagecomponents.platform.addons.nukleros.io",
 		"supportservices.setup.addons.nukleros.io",
 	}
@@ -276,6 +283,16 @@ func InstallThreeportSupportServicesOperator(
 		return err
 	}
 
+	// update the definitions first, so an operator upgrade gets the schema it reconciles
+	for _, object := range objects {
+		if object.GetKind() != "CustomResourceDefinition" {
+			continue
+		}
+		if _, err := kube.CreateOrUpdateResource(object, kubeClient, *mapper); err != nil {
+			return fmt.Errorf("failed to update support services CRD %s: %w", object.GetName(), err)
+		}
+	}
+
 	// create the operator namespace from the manifest
 	for _, object := range objects {
 		if object.GetKind() == "CustomResourceDefinition" {
@@ -317,6 +334,59 @@ func InstallThreeportSupportServicesOperator(
 		return fmt.Errorf("failed to create SupportServices object: %w", err)
 	}
 
+	// CreateResource leaves an existing object as it is, so set the platform on one from an older operator
+	return setSupportServicesPlatform(cloud, kubeClient, mapper)
+}
+
+// supportServicesPlatform maps a cloud value onto the platform the operator runs on.
+func supportServicesPlatform(cloud string) string {
+	// the platform picks the istio-cni and storage settings for that kubernetes distribution
+	switch cloud {
+	case SupportServicesCloudGoogle:
+		return supportServicesPlatformGKE
+	case SupportServicesCloudAWS:
+		return supportServicesPlatformEKS
+	default:
+		return supportServicesPlatformKind
+	}
+}
+
+// setSupportServicesPlatform sets the platform on a SupportServices object that has none.
+// An object created before the operator had the field gets the kind default, which a gke cluster may not use.
+func setSupportServicesPlatform(cloud string, kubeClient dynamic.Interface, mapper *meta.RESTMapper) error {
+	// read the object the cluster already has
+	existing, err := kube.GetResource(
+		"setup.addons.nukleros.io",
+		"v1alpha1",
+		"SupportServices",
+		"",
+		SupportServicesName,
+		kubeClient,
+		*mapper,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to get SupportServices object: %w", err)
+	}
+
+	// keep a platform someone chose; the api server reads a missing one as the kind default
+	platform, _, err := unstructured.NestedString(existing.Object, "spec", "platform")
+	if err != nil {
+		return fmt.Errorf("failed to read SupportServices platform: %w", err)
+	}
+	if platform != "" && platform != supportServicesPlatformKind {
+		return nil
+	}
+	want := supportServicesPlatform(cloud)
+	if platform == want {
+		return nil
+	}
+	if err := unstructured.SetNestedField(existing.Object, want, "spec", "platform"); err != nil {
+		return fmt.Errorf("failed to set SupportServices platform: %w", err)
+	}
+	if _, err := kube.CreateOrUpdateResource(existing, kubeClient, *mapper); err != nil {
+		return fmt.Errorf("failed to update SupportServices platform: %w", err)
+	}
+
 	return nil
 }
 
@@ -334,6 +404,7 @@ func supportServicesObject(cloud string) *unstructured.Unstructured {
 				"tier":                     "development",
 				"defaultIngressController": "nginx",
 				"cloud":                    cloud,
+				"platform":                 supportServicesPlatform(cloud),
 			},
 		},
 	}

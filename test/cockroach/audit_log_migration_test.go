@@ -18,6 +18,8 @@ import (
 // with the field already, it changes nothing, and its down migration removes
 // it.
 func TestAuditLogMigratesAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "audit_log_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)

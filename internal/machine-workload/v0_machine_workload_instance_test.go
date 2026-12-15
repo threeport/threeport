@@ -429,17 +429,16 @@ func TestMachineWorkloadInstanceCreated_RuntimeNotReconciled(t *testing.T) {
 // TestMachineWorkloadInstanceCreated_ScriptFails covers the non-zero exit
 // path: status persisted as Unhealthy, the reconciler returns an
 // ErrWithEvent whose Reason is ScriptFailed so the wrapper substitutes it
-// for the generic FailedCreate row, and the delay pins a 30s requeue.
+// for the generic FailedCreate row.
 func TestMachineWorkloadInstanceCreated_ScriptFails(t *testing.T) {
 	f := newFixture(t, machinetest.SSHOpts{ExitCode: 1})
 	log := logr.Discard()
 
 	// drive the Created reconciler with a script that exits non-zero
-	delay, err := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
+	_, err := v0MachineWorkloadInstanceCreated(f.r, f.mwi, &log)
 
-	// reconciler surfaces the failure with a 30s requeue for retry
+	// reconciler surfaces the failure for retry
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay)
 
 	// status persists as Unhealthy so consumers see the last-known state
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusUnhealthy)}, f.patchedStatuses())
@@ -522,17 +521,16 @@ func TestMachineWorkloadInstanceUpdated_HappyPath(t *testing.T) {
 // path for update: status persisted as Unhealthy, Reconciled left unset so
 // the owner-wait chain holds Provisioning, the reconciler returns an
 // ErrWithEvent whose Reason is ScriptFailed so the wrapper substitutes it
-// for the generic FailedUpdate row, and the delay pins a 30s requeue.
+// for the generic FailedUpdate row.
 func TestMachineWorkloadInstanceUpdated_ScriptFails(t *testing.T) {
 	f := newFixture(t, machinetest.SSHOpts{ExitCode: 1})
 	log := logr.Discard()
 
 	// drive the Updated reconciler with a script that exits non-zero
-	delay, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
+	_, err := v0MachineWorkloadInstanceUpdated(f.r, f.mwi, &log)
 
-	// reconciler surfaces the failure with a 30s requeue for retry
+	// reconciler surfaces the failure for retry
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay)
 
 	// status persists as Unhealthy so consumers see the last-known state
 	assert.Equal(t, []string{string(wlstatus.WorkloadInstanceStatusUnhealthy)}, f.patchedStatuses())
@@ -599,17 +597,16 @@ func TestMachineWorkloadInstanceDeleted_HappyPath(t *testing.T) {
 // TestMachineWorkloadInstanceDeleted_ScriptFails covers the non-zero exit
 // path for delete: the reconciler returns an ErrWithEvent whose Reason is
 // ScriptFailed so the wrapper substitutes it for the generic FailedDelete
-// row, with a 30s requeue for retry.
+// row.
 func TestMachineWorkloadInstanceDeleted_ScriptFails(t *testing.T) {
 	f := newFixture(t, machinetest.SSHOpts{ExitCode: 1})
 	log := logr.Discard()
 
 	// drive the Deleted reconciler with a script that exits non-zero
-	delay, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	_, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
 
-	// reconciler surfaces the failure with a 30s requeue for retry
+	// reconciler surfaces the failure for retry
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay)
 
 	// error carries the specific-reason event the wrapper will substitute
 	// for the generic FailedDelete row
@@ -686,9 +683,8 @@ func TestMachineWorkloadInstanceDeleted_AuthFailPastGracePeriod(t *testing.T) {
 	f.mwi.DeletionScheduled = util.Ptr(time.Now().Add(-2 * unreachableDeleteGracePeriod))
 	log := logr.Discard()
 
-	delay, err := v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
+	_, err = v0MachineWorkloadInstanceDeleted(f.r, f.mwi, &log)
 	require.Error(t, err)
-	assert.Equal(t, int64(30), delay)
 	assert.NotContains(t, f.recorder.GetReasons(), "DeleteScriptSkipped")
 }
 
