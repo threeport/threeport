@@ -21,10 +21,10 @@ func TestHandleInfraUpdate_CreationUnconfirmed_Requeues(t *testing.T) {
 		ResourceInventory:    jsonPtr(`{"deployment":{}}`),
 	})
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 
 	require.NoError(t, err)
-	assert.Equal(t, int64(createUnconfirmedRequeueSeconds), requeue)
+	assert.Equal(t, int64(createUnconfirmedRequeueSeconds), delay)
 	// the update leaves the create to its own handler
 	assert.Equal(t, 0, fl.callCount("IsCreateComplete"))
 	assert.Equal(t, 0, fl.callCount("OnCreateConfirmed"))
@@ -39,10 +39,10 @@ func TestHandleInfraUpdate_FailedCreation_StillRequeues(t *testing.T) {
 		CreationFailed:       true,
 	})
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 
 	require.NoError(t, err)
-	assert.Equal(t, int64(createUnconfirmedRequeueSeconds), requeue)
+	assert.Equal(t, int64(createUnconfirmedRequeueSeconds), delay)
 }
 
 // TestHandleInfraUpdate_CreationConfirmed_NoRequeue covers an update of an
@@ -52,10 +52,10 @@ func TestHandleInfraUpdate_CreationConfirmed_NoRequeue(t *testing.T) {
 		CreationConfirmed: util.Ptr(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 	})
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 }
 
 // TestHandleInfraUpdate_DeletionScheduled_NoRequeue covers an update of an
@@ -66,10 +66,10 @@ func TestHandleInfraUpdate_DeletionScheduled_NoRequeue(t *testing.T) {
 		DeletionScheduled:    util.Ptr(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)),
 	})
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 }
 
 // TestHandleInfraUpdate_GetReconciliationError covers a failed read of the
@@ -79,8 +79,8 @@ func TestHandleInfraUpdate_GetReconciliationError(t *testing.T) {
 	fl := newFakeLifecycle(&ReconciliationSnapshot{})
 	fl.setErr("GetReconciliation", errAPI)
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 
 	require.ErrorIs(t, err, errAPI)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 }

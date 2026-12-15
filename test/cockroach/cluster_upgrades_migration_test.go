@@ -18,6 +18,8 @@ import (
 // database 000001 built with the fields already, it changes nothing, and its
 // down migration removes them.
 func TestClusterUpgradesMigratesAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "cluster_upgrades_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)

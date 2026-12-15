@@ -56,12 +56,20 @@ type GcpGkeKubernetesRuntimeDefinition struct {
 	DefaultNodeGroupMaximumSize *int `validate:"required" gorm:"not null"`
 
 	// If true, the Kubernetes API is not reachable from the public internet.
-	// Set from the KubernetesRuntimeDefinition's PrivateApi.
+	// Set from the KubernetesRuntimeDefinition's PrivateApi when the
+	// definition is created.  An update of it is applied to the clusters in
+	// place: the public IP endpoint of each is turned off or on, and its
+	// Kubernetes API is briefly unavailable to clients that use the old
+	// address.  Threeport reaches a private cluster through its DNS endpoint,
+	// so the control plane's controllers are granted container.clusters.connect
+	// first.
 	PrivateApi *bool `validate:"optional" gorm:"default:false"`
 
 	// The CIDR blocks allowed to reach the Kubernetes API, as a JSON array of
 	// IPv4 CIDR blocks.  Set from the KubernetesRuntimeDefinition's
-	// AllowedCidrs.
+	// AllowedCidrs when the definition is created.  An update of it is applied
+	// to the clusters in place.  GKE admits up to 50 blocks, or 100 with
+	// PrivateApi.
 	AllowedCidrs *datatypes.JSON `validate:"optional" swaggertype:"array,string"`
 
 	// The Kubernetes minor version of the clusters, such as "1.36": the
@@ -261,4 +269,12 @@ type GcpGkeKubernetesRuntimeInstance struct {
 	// Whether the cluster has intranode visibility, as the controller last
 	// applied it.
 	IntranodeVisibility *bool `validate:"optional"`
+
+	// Whether the cluster's Kubernetes API has no public IP endpoint, as the
+	// controller last applied the definition's PrivateApi.
+	PrivateApi *bool `validate:"optional"`
+
+	// The CIDR blocks allowed to reach the cluster's Kubernetes API, as the
+	// controller last applied the definition's AllowedCidrs.
+	AllowedCidrs *datatypes.JSON `validate:"optional" swaggertype:"array,string"`
 }
