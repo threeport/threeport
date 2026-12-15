@@ -84,7 +84,8 @@ Cons:
 We chose Option 3. Every module has a generated `tptctl <module> uninstall`.
 [Module Installers: Uninstall](../module-installers.md#uninstall) lists its
 steps. It drops the module's tables by running the module's database migrator
-with `down`, and `--keep-data` skips that step.
+with `down-to 0`, which rolls back every migration, and `--keep-data` skips
+that step.
 
 ## Consequences
 

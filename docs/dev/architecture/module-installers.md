@@ -435,9 +435,11 @@ and calls `UninstallModule` in the generated installer
    created outside the module namespace.
 3. Delete the module's disruption budgets and scale its API and controllers to
    zero, so the module API doesn't re-register while it is removed.
-4. Run the module's database migrator with `down` as a job to drop the
-   module's tables from the control plane database. `--keep-data` skips this
-   step.
+4. Run the module's database migrator with `down-to 0` as a job to drop the
+   module's tables from the control plane database. `down-to 0` rolls back
+   every migration, where `down` would roll back only the last one, and it
+   does nothing when there is nothing left to roll back. `--keep-data` skips
+   this step.
 5. Delete the module namespace, the module's database network policy in the
    control plane namespace and the stored install config.
 6. Delete the module's registration records: its `ModuleObject`,
