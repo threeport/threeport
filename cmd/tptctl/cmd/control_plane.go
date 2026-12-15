@@ -230,14 +230,12 @@ var DeleteControlPlaneCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if controlPlaneConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read control plane config
-		configContent, err := cli.ReadConfigContent(controlPlaneConfigPath, controlPlaneStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			controlPlaneConfigPath,
+			controlPlaneName,
+			"control plane",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -245,13 +243,27 @@ var DeleteControlPlaneCmd = &cobra.Command{
 		switch controlPlaneVersion {
 		case "v0":
 			var controlPlaneConfig config_v0.ControlPlaneConfig
-			if err := yaml.UnmarshalStrict(configContent, &controlPlaneConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if controlPlaneConfigPath != "" || controlPlaneStdin {
+				// load control plane config
+				configContent, err := cli.ReadConfigContent(controlPlaneConfigPath, controlPlaneStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &controlPlaneConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				controlPlaneConfig = config_v0.ControlPlaneConfig{
+					ControlPlane: config_v0.ControlPlaneValues{
+						Name: &controlPlaneName,
+					},
+				}
 			}
 
 			// delete control plane
-			_, err = controlPlaneConfig.Delete(apiClient, apiEndpoint)
+			_, err := controlPlaneConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete control plane", err)
 				os.Exit(1)
@@ -276,6 +288,10 @@ func init() {
 	DeleteControlPlaneCmd.Flags().StringVarP(
 		&controlPlaneConfigPath,
 		"config", "c", "", "Path to file with control plane config.",
+	)
+	DeleteControlPlaneCmd.Flags().StringVarP(
+		&controlPlaneName,
+		"name", "n", "", "Name of control plane.",
 	)
 	DeleteControlPlaneCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

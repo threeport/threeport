@@ -230,14 +230,12 @@ var DeleteKubernetesRuntimeCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if kubernetesRuntimeConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read kubernetes runtime config
-		configContent, err := cli.ReadConfigContent(kubernetesRuntimeConfigPath, kubernetesRuntimeStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			kubernetesRuntimeConfigPath,
+			kubernetesRuntimeName,
+			"kubernetes runtime",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -245,13 +243,27 @@ var DeleteKubernetesRuntimeCmd = &cobra.Command{
 		switch kubernetesRuntimeVersion {
 		case "v0":
 			var kubernetesRuntimeConfig config_v0.KubernetesRuntimeConfig
-			if err := yaml.UnmarshalStrict(configContent, &kubernetesRuntimeConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if kubernetesRuntimeConfigPath != "" || kubernetesRuntimeStdin {
+				// load kubernetes runtime config
+				configContent, err := cli.ReadConfigContent(kubernetesRuntimeConfigPath, kubernetesRuntimeStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &kubernetesRuntimeConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				kubernetesRuntimeConfig = config_v0.KubernetesRuntimeConfig{
+					KubernetesRuntime: config_v0.KubernetesRuntimeValues{
+						Name: &kubernetesRuntimeName,
+					},
+				}
 			}
 
 			// delete kubernetes runtime
-			_, err = kubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
+			_, err := kubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete kubernetes runtime", err)
 				os.Exit(1)
@@ -276,6 +288,10 @@ func init() {
 	DeleteKubernetesRuntimeCmd.Flags().StringVarP(
 		&kubernetesRuntimeConfigPath,
 		"config", "c", "", "Path to file with kubernetes runtime config.",
+	)
+	DeleteKubernetesRuntimeCmd.Flags().StringVarP(
+		&kubernetesRuntimeName,
+		"name", "n", "", "Name of kubernetes runtime.",
 	)
 	DeleteKubernetesRuntimeCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,
