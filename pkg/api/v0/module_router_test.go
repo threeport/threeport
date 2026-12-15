@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -499,4 +500,28 @@ func TestTheModuleProxyNamesTheCallerItForwards(t *testing.T) {
 	assert.Equal(t, "acme", request.Header.Get(lib.ForwardedCallerOrganizationHeader))
 	assert.Empty(t, request.Header.Get(lib.ForwardedCallerOrganizationalUnitHeader))
 	assert.Len(t, request.Header.Values(lib.ForwardedCallerOrganizationalUnitHeader), 1)
+}
+
+// TestAClientCannotDropTheForwardedCaller covers a client that names the
+// forwarded caller headers in Connection, which a reverse proxy removes as
+// hop-by-hop headers: the module still gets the caller the core API saw, so it
+// cannot take the request for the control plane's.
+func TestAClientCannotDropTheForwardedCaller(t *testing.T) {
+	var received http.Header
+	module := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received = r.Header.Clone()
+	}))
+	defer module.Close()
+
+	request := httptest.NewRequest(http.MethodPatch, "/widget.example.com/v0/widgets/1", nil)
+	request.Header.Set("Connection", strings.Join(lib.ForwardedCallerHeaders, ", "))
+	request = request.WithContext(lib.WithCaller(request.Context(), lib.CallerIdentity{CommonName: "alice"}))
+	c := echo.New().NewContext(request, httptest.NewRecorder())
+	handler := moduleProxyHandler("http", http.DefaultTransport, strings.TrimPrefix(module.URL, "http://"))
+	require.NoError(t, handler(c))
+
+	require.NotNil(t, received)
+	assert.Equal(t, "true", received.Get(lib.ForwardedCallerHeader))
+	assert.Equal(t, "alice", received.Get(lib.ForwardedCallerCommonNameHeader))
+	assert.Empty(t, received.Get(lib.ForwardedCallerOrganizationalUnitHeader))
 }

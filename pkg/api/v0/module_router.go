@@ -248,13 +248,21 @@ func moduleProxyHandler(
 		if err != nil {
 			return fmt.Errorf("failed to parse module's proxy target URL: %w", err)
 		}
-		// create a reverse proxy for the module API
-		proxy := httputil.NewSingleHostReverseProxy(proxyUrl)
-		// use the shared module proxy transport
-		proxy.Transport = transport
-		// name the caller the request is forwarded for, replacing any
-		// forwarded caller the client sent
-		forwardCaller(c.Request())
+		// create a reverse proxy for the module API with the shared module
+		// proxy transport.  Rewrite runs after the proxy removes the hop-by-hop
+		// headers, so a client that names the forwarded caller headers in
+		// Connection cannot drop them from the request the module gets
+		proxy := &httputil.ReverseProxy{
+			Rewrite: func(r *httputil.ProxyRequest) {
+				r.SetURL(proxyUrl)
+				r.Out.Host = r.In.Host
+				r.SetXForwarded()
+				// name the caller the request is forwarded for, replacing any
+				// forwarded caller the client sent
+				forwardCaller(r.Out)
+			},
+			Transport: transport,
+		}
 		// serve the proxied request
 		proxy.ServeHTTP(c.Response().Writer, c.Request())
 
