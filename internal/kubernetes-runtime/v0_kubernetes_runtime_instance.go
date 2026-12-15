@@ -101,9 +101,10 @@ func v0KubernetesRuntimeInstanceCreated(
 			return controller.Retry(fmt.Errorf("failed to get GCP GKE runtime definition by kubernetes runtime definition ID: %w", err))
 		}
 
-		// look up GCP provider
+		// look up GCP provider: an empty account name means the default, as
+		// the instance create check reads it
 		var gcpProvider v0.GcpProvider
-		if kubernetesRuntimeDefinition.InfraProviderAccountName != nil {
+		if util.DerefString(kubernetesRuntimeDefinition.InfraProviderAccountName) != "" {
 			// look up provider by provider name
 			provider, err := client.GetGcpProviderByName(
 				r.APIClient,

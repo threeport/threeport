@@ -180,6 +180,9 @@ func runtimeWithNetworkCidr(t *testing.T, db *gorm.DB, name string, networkCidr 
 		Location:                      util.Ptr("Local"),
 		KubernetesRuntimeDefinitionID: definition.ID,
 		NetworkCidr:                   networkCidr,
+		// created reconciled, as for a cluster that already exists, so the
+		// EKS runtime is not refused for having no provider account
+		Reconciliation: Reconciliation{Reconciled: util.Ptr(true)},
 	}
 
 	return instance, db.Create(instance).Error
