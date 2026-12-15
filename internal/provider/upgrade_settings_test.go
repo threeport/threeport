@@ -63,9 +63,9 @@ func TestSettingsAClusterDoesntRunAreApplied(t *testing.T) {
 	infra := newFakeUpgradeInfra("1.36")
 	fl := newFakeSettingsLifecycle(infra, "1.36", "SecureBoot", "BootDiskKmsKey")
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
-	assert.Equal(t, int64(upgradeRequeueSeconds), requeue)
+	delay1, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
+	assert.Equal(t, int64(upgradeRequeueSeconds), delay1)
 	assert.Equal(t, []string{"upgrading to the definition's SecureBoot, BootDiskKmsKey on Kubernetes 1.36"}, fl.acked)
 
 	outcome := fl.waitFinished(t)
@@ -77,9 +77,9 @@ func TestSettingsAClusterDoesntRunAreApplied(t *testing.T) {
 	assert.Equal(t, 1, fl.appliedCount())
 	assert.Equal(t, 1, infra.setStackStateCallCount(), "the recorded stack is restored first")
 
-	requeue, err = HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	delay2, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
+	assert.Equal(t, int64(0), delay2)
 	assert.Len(t, infra.upgrades(), 1, "nothing left to apply")
 }
 
@@ -89,9 +89,9 @@ func TestAClusterThatRunsItsSettingsIsLeftAsItIs(t *testing.T) {
 	infra := newFakeUpgradeInfra("1.36")
 	fl := newFakeSettingsLifecycle(infra, "1.36")
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 1, fl.callCount("PendingSettings"))
 	assert.Empty(t, infra.upgrades())
 	assert.Empty(t, fl.acked)
@@ -121,17 +121,17 @@ func TestRefusedSettingsWaitForTheDefinition(t *testing.T) {
 	infra.upgradeErr = &UpgradeRefusedError{Steps: []string{"delete gcp:container/nodePool:NodePool workers"}}
 	fl := newFakeSettingsLifecycle(infra, "1.36", "SecureBoot")
 
-	_, err := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
+	_, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
 	outcome := fl.waitFinished(t)
 	assert.True(t, outcome.Refused)
 	assert.True(t, outcome.Failed)
 	assert.Contains(t, outcome.Status, "refused to upgrade to the definition's SecureBoot on Kubernetes 1.36")
 	assert.Zero(t, fl.appliedCount())
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	delay2, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
+	assert.Equal(t, int64(0), delay2)
 	assert.Len(t, infra.upgrades(), 1, "a refusal waits")
 
 	// the definition's next update clears it
@@ -140,8 +140,8 @@ func TestRefusedSettingsWaitForTheDefinition(t *testing.T) {
 	require.NoError(t, err)
 	snapshot.Refused, snapshot.Failed, snapshot.Upgrading = false, false, false
 	fl.setUpgrade(*snapshot)
-	_, err = HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
+	_, err3 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err3)
 	require.Eventually(t, func() bool { return len(fl.finishedOutcomes()) == 2 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, 1, fl.appliedCount())
 }
@@ -158,16 +158,16 @@ func TestFailedSettingsAreTriedAgain(t *testing.T) {
 	infra.upgradeErr = errors.New("the node pool update failed")
 	fl := newFakeSettingsLifecycle(infra, "1.36", "BootDiskType")
 
-	_, err := HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
+	_, err1 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err1)
 	outcome := fl.waitFinished(t)
 	assert.True(t, outcome.Failed)
 	assert.Equal(t, "failed to upgrade to the definition's BootDiskType on Kubernetes 1.36: the node pool update failed", outcome.Status)
 
 	infra.upgradeErr = nil
 	clock.Advance(upgradeRetryDelay + time.Second)
-	_, err = HandleInfraUpdate(fl, newTestLogger())
-	require.NoError(t, err)
+	_, err2 := HandleInfraUpdate(fl, newTestLogger())
+	require.NoError(t, err2)
 	require.Eventually(t, func() bool { return len(fl.finishedOutcomes()) == 2 }, 5*time.Second, 5*time.Millisecond)
 	assert.False(t, fl.finishedOutcomes()[1].Failed)
 	assert.Equal(t, 1, fl.appliedCount())
@@ -180,8 +180,8 @@ func TestSettingsArentAppliedWithoutAStack(t *testing.T) {
 	fl := newFakeSettingsLifecycle(infra, "1.36", "SecureBoot")
 	fl.snaps[0].ResourceInventory = nil
 
-	requeue, err := HandleInfraUpdate(fl, newTestLogger())
+	delay, err := HandleInfraUpdate(fl, newTestLogger())
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Empty(t, infra.upgrades())
 }

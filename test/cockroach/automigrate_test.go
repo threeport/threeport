@@ -64,6 +64,8 @@ func TestCreatingMissingTablesCompletesAPartialSchema(t *testing.T) {
 
 // TestInitialMigrationIsIdempotent covers running Up000001 twice.
 func TestInitialMigrationIsIdempotent(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "initial_migration_idempotent")
 
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads

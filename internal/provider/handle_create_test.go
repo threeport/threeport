@@ -51,11 +51,11 @@ func TestHandleInfraCreate_AlreadyConfirmed_EarlyReturn(t *testing.T) {
 	})
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert a clean return with no requeue
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	// assert later create steps were not reached
 	assert.Equal(t, 1, fl.callCount("GetReconciliation"))
 	assert.Equal(t, 0, fl.callCount("IsCreateComplete"))
@@ -76,11 +76,11 @@ func TestHandleInfraCreate_AckedComplete_ConfirmsInOrder(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert confirmation ran with no requeue
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 1, fl.callCount("IsCreateComplete"))
 	assert.Equal(t, 1, fl.callCount("BuildInfra"))
 	assert.Equal(t, 1, fl.callCount("OnCreateConfirmed"))
@@ -104,13 +104,13 @@ func TestHandleInfraCreate_OnCreateConfirmedError_Propagates(t *testing.T) {
 	fl.setErr("OnCreateConfirmed", errPostCreate)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert the post-creation error is wrapped and confirmation is skipped
 	require.Error(t, err)
 	assert.ErrorIs(t, err, errPostCreate)
 	assert.Contains(t, err.Error(), "failed to run post-creation work")
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 1, fl.callCount("OnCreateConfirmed"))
 	assert.Equal(t, 0, fl.callCount("ConfirmCreation"))
 }
@@ -133,11 +133,11 @@ func TestHandleInfraCreate_AckedIncomplete_FreshAck_Requeue120(t *testing.T) {
 	})
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert a 120s requeue and no relaunch
 	require.NoError(t, err)
-	assert.Equal(t, int64(120), requeue)
+	assert.Equal(t, int64(120), delay)
 	assert.Equal(t, 1, fl.callCount("IsCreateComplete"))
 	assert.Equal(t, 0, fl.callCount("AckCreation"))
 	assert.Equal(t, 0, fl.callCount("BuildInfra"))
@@ -165,11 +165,11 @@ func TestHandleInfraCreate_StaleAck_Relaunches(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert a 120s requeue and a fresh acknowledgement
 	require.NoError(t, err)
-	assert.Equal(t, int64(120), requeue)
+	assert.Equal(t, int64(120), delay)
 	assert.Equal(t, 1, fl.callCount("AckCreation"))
 	assert.Equal(t, 1, fl.callCount("BuildInfra"))
 
@@ -198,11 +198,11 @@ func TestHandleInfraCreate_NewRequest_AcksBuildsLaunches(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert acknowledgement, infra build, and a 120s requeue
 	require.NoError(t, err)
-	assert.Equal(t, int64(120), requeue)
+	assert.Equal(t, int64(120), delay)
 	assert.Equal(t, 1, fl.callCount("AckCreation"))
 	assert.Equal(t, 1, fl.callCount("BuildInfra"))
 
@@ -229,13 +229,13 @@ func TestHandleInfraCreate_AckCreationError(t *testing.T) {
 	fl.setErr("AckCreation", errAck)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert the ack error is wrapped and deploy is not launched
 	require.Error(t, err)
 	assert.ErrorIs(t, err, errAck)
 	assert.Contains(t, err.Error(), "failed to acknowledge creation")
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 0, fl.callCount("BuildInfra"))
 	assert.Equal(t, int64(0), inFlightCount())
 }
@@ -254,11 +254,11 @@ func TestHandleInfraCreate_DeletionScheduledBeforeLaunch_Aborts(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert ack and build ran, then create aborted without deploy
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 1, fl.callCount("AckCreation"))
 	assert.Equal(t, 1, fl.callCount("BuildInfra"))
 	assert.Equal(t, 2, fl.callCount("GetReconciliation"))
@@ -288,11 +288,11 @@ func TestHandleInfraCreate_DeletionScheduledDuringInfra_SuppressesNotification(t
 	fl.setInfra(fi)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert a 120s requeue after launch
 	require.NoError(t, err)
-	assert.Equal(t, int64(120), requeue)
+	assert.Equal(t, int64(120), delay)
 
 	// wait for the deploy goroutine to start
 	waitForCreateCond(t, "deploy launch", func() bool {
@@ -319,13 +319,13 @@ func TestHandleInfraCreate_GetReconciliationError_FirstFetch(t *testing.T) {
 	fl.setErr("GetReconciliation", errFetch)
 
 	// run the create handler
-	requeue, err := HandleInfraCreate(fl, newTestLogger())
+	delay, err := HandleInfraCreate(fl, newTestLogger())
 
 	// assert the fetch error is wrapped and later steps were not reached
 	require.Error(t, err)
 	assert.ErrorIs(t, err, errFetch)
 	assert.Contains(t, err.Error(), "failed to get reconciliation state")
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 0, fl.callCount("AckCreation"))
 	assert.Equal(t, 0, fl.callCount("BuildInfra"))
 }

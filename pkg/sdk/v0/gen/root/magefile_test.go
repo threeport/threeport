@@ -79,6 +79,34 @@ func TestAModuleBuildsItsPluginBinaryAndPluginImage(t *testing.T) {
 	assert.NotContains(t, source, "threeport-widget-tptctl")
 }
 
+// TestAModulePluginBuildStampsTheHeadVersion covers that a module's generated
+// Build.Plugin passes the Head version ldflags to go build, as tptctl's build
+// does, so a plugin built with HEAD_COMMIT set carries the Head version.
+func TestAModulePluginBuildStampsTheHeadVersion(t *testing.T) {
+	// generate a module's magefile into a scratch directory
+	t.Chdir(t.TempDir())
+	require.NoError(t, GenMagefile(
+		&gen.Generator{Module: true, ModulePath: "example.com/widget-module"},
+		&sdk.SdkConfig{ModuleName: "Widget", ApiNamespace: "widget.example.com"},
+	))
+	generated, err := os.ReadFile(filepath.Join("magefiles", "magefile_gen.go"))
+	require.NoError(t, err)
+	source := string(generated)
+
+	// isolate the Plugin target
+	start := strings.Index(source, "func (Build) Plugin()")
+	require.NotEqual(t, -1, start, "the generator no longer emits Build.Plugin")
+	body := source[start:]
+	body = body[:strings.Index(body, "\n}\n")]
+
+	// the ldflags are computed and passed to go build before the output flag
+	assert.Contains(t, body, `util.VersionLdflags(".")`)
+	stamp := strings.Index(body, "args = append(args, ldflags...)")
+	output := strings.Index(body, `"-o"`)
+	require.NotEqual(t, -1, stamp, "Build.Plugin does not pass the ldflags to go build")
+	assert.Less(t, stamp, output, "the ldflags have to come before the output flag")
+}
+
 // generatedBuildFunctions runs GenMagefile() in a temporary directory and
 // returns the source of each function declared on the Build type, keyed by
 // function name.

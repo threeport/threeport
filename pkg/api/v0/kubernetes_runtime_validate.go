@@ -117,6 +117,7 @@ func (k *KubernetesRuntimeDefinition) beforeUpdate(tx *gorm.DB) error {
 	if err := validateKubernetesApiAccessUpdate(
 		tx,
 		*k.InfraProvider,
+		false,
 		func(value any) (*bool, *datatypes.JSON, bool) {
 			object, ok := value.(*KubernetesRuntimeDefinition)
 			if !ok {
