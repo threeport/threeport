@@ -268,36 +268,54 @@ func TestACleanupThatFailsAfterTheNamespaceIsGoneFinishesOnRetry(t *testing.T) {
 // TestAControlPlaneThatKeepsItsNameKeepsItsObjects covers a blue-green that
 // keeps the control plane's name and moves it to another namespace: both
 // namespaces carry the same name, so the cleanup deletes only the replaced
-// namespace and the bindings named with it, and leaves the new namespace, the
-// roles the two share, and the new bindings, whichever namespace name is the
-// longer.
+// namespace and the bindings for accounts in it.  It leaves the new namespace,
+// the roles the two share, the new bindings, and the shared support services
+// operator's binding, whichever namespace name begins with the other.
 func TestAControlPlaneThatKeepsItsNameKeepsItsObjects(t *testing.T) {
 	for _, namespaces := range [][2]string{
 		{"threeport-control-plane", "threeport"},
 		{"threeport", "threeport-control-plane"},
+		{"blue-threeport", "blue"},
+		{"support-services", "threeport"},
 	} {
 		old, next := namespaces[0], namespaces[1]
-		labeled := func(kind, name string) *unstructured.Unstructured {
+		labeled := func(kind, name, subjectNamespace string) *unstructured.Unstructured {
 			object := &unstructured.Unstructured{Object: map[string]interface{}{
 				"apiVersion": "rbac.authorization.k8s.io/v1",
 				"kind":       kind,
 				"metadata":   map[string]interface{}{"name": name},
 			}}
+			if subjectNamespace != "" {
+				object.Object["subjects"] = []interface{}{
+					map[string]interface{}{"kind": "ServiceAccount", "name": "account", "namespace": subjectNamespace},
+					map[string]interface{}{"kind": "User", "name": "serviceAccount:project.svc.id.goog[" + subjectNamespace + "/account]"},
+				}
+			}
 			labelForControlPlane(object, "threeport")
 			return object
+		}
+		controllerBinding := func(namespace string) string {
+			return namespace + "-controller-threeportworkloads"
 		}
 		kubeClient := clusterObjectsClient(
 			labeledNamespace(old, "threeport"),
 			labeledNamespace(next, "threeport"),
-			labeled("ClusterRole", "threeport-"+agentManagerClusterRoleName),
-			labeled("ClusterRoleBinding", agentManagerBindingNameFor(old)),
-			labeled("ClusterRoleBinding", agentManagerBindingNameFor(next)),
+			labeled("ClusterRole", "threeport-"+agentManagerClusterRoleName, ""),
+			labeled("ClusterRoleBinding", agentManagerBindingNameFor(old), old),
+			labeled("ClusterRoleBinding", agentManagerBindingNameFor(next), next),
+			labeled("ClusterRoleBinding", controllerBinding(old), old),
+			labeled("ClusterRoleBinding", controllerBinding(next), next),
+			labeled("ClusterRoleBinding", SupportServicesOperatorManagerBindingName, "support-services"),
 		)
 		mapper := testComponentMapper()
 		require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, old, next))
 
 		assert.Equal(t, []string{next}, clusterObjectNames(t, kubeClient, namespaceGVR), "moving from %s to %s", old, next)
 		assert.Equal(t, []string{"threeport-" + agentManagerClusterRoleName}, clusterObjectNames(t, kubeClient, clusterRoleGVR))
-		assert.Equal(t, []string{agentManagerBindingNameFor(next)}, clusterObjectNames(t, kubeClient, clusterRoleBindingGVR))
+		assert.ElementsMatch(t, []string{
+			agentManagerBindingNameFor(next),
+			controllerBinding(next),
+			SupportServicesOperatorManagerBindingName,
+		}, clusterObjectNames(t, kubeClient, clusterRoleBindingGVR), "moving from %s to %s", old, next)
 	}
 }
