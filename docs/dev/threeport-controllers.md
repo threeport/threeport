@@ -133,11 +133,22 @@ its objects for examples.
    for other controllers and add the stream name and subjects for the new
    controller.  Follow the same naming pattern - the necessary constants will
    in the API package, e.g. `pkg/api/v0/kubernetes_runtime_gen.go`.
-1. Create an image directory to build container images for the new controller.
-   For now, copy an existing controllers Dockerfiles and modify to suit the new
-   controller.
-   Example:
-   ```bash
-   cp -R cmd/kubernetes-workload-controller/image cmd/kubernetes-runtime-controller
+1. The new controller doesn't need a Dockerfile of its own.  Every Threeport
+   image is built from the root `Dockerfile`, which packages the binary built
+   from `cmd/<controller name>`.  Code generation creates the controller's
+   mage image targets, such as `mage build:kubernetesRuntimeControllerImageDev`,
+   from its object group in `sdk-config.yaml`.
+
+   Most controllers use the Dockerfile's default `release` target, a distroless
+   image with only the binary.  If the controller needs a tool that image
+   lacks, set `DockerfileTarget` on its object group in `sdk-config.yaml` to
+   `release-terraform`, `release-helm` or `release-pulumi`, or add a new target
+   to the `Dockerfile`.  Then add the same mapping to `imageBuildTarget` in
+   `cmd/tptdev/cmd/build.go`, which `tptdev build` uses and code generation
+   does not update.
+   Example from `sdk-config.yaml`:
+   ```yaml
+   - Name: aws
+     DockerfileTarget: release-pulumi
    ```
 

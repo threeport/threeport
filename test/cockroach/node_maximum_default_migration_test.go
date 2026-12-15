@@ -17,6 +17,8 @@ import (
 // on a database 000001 built with the new default, and its down migration
 // restores 250.
 func TestNodeMaximumDefaultMigratesAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "node_maximum_default_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)
