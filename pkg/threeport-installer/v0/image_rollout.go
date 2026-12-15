@@ -264,6 +264,14 @@ func WaitForRollout(
 
 		return nil
 	}); err != nil {
+		// a workload installed fresh, as a module's API server is on its first
+		// install, has no previous images to go back to
+		if len(previous) == 0 {
+			return fmt.Errorf(
+				"%s did not roll out within %d seconds: %w",
+				name, RolloutAttempts*RolloutPollSeconds, err,
+			)
+		}
 		return fmt.Errorf(
 			"%s did not roll out within %d seconds; the control plane is part upgraded and it was running %s: %w",
 			name, RolloutAttempts*RolloutPollSeconds, strings.Join(previous, ", "), err,
