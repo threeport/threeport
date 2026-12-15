@@ -2,6 +2,7 @@ package v0
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,8 +10,10 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 // TestAManagedClustersAgentRunsInItsControlPlanesNamespace covers where a
@@ -49,12 +52,32 @@ func runtimeNamespaceAgent(controlPlaneName string) *unstructured.Unstructured {
 	return agent
 }
 
+// availableAgent returns the agent deployment in namespace, with its one
+// replica available when available is true.
+func availableAgent(namespace string, available bool) *unstructured.Unstructured {
+	agent := deployment(namespace, ThreeportAgentDeployName, "ghcr.io/threeport/threeport-agent:v0.8.0")
+	ready := int64(0)
+	if available {
+		ready = 1
+	}
+	agent.Object["metadata"].(map[string]interface{})["generation"] = int64(1)
+	agent.Object["spec"].(map[string]interface{})["replicas"] = int64(1)
+	agent.Object["status"] = map[string]interface{}{
+		"observedGeneration": int64(1),
+		"updatedReplicas":    ready,
+		"availableReplicas":  ready,
+	}
+
+	return agent
+}
+
 // TestAControlPlanesAgentLeavesTheRuntimeNamespace covers a managed cluster
-// whose agent ran in threeport-runtime before it had a namespace of its own:
-// once the control plane's agent runs in its own namespace, the one in
-// threeport-runtime is removed with its bindings, and the namespace and the
-// support services operator in it stay.  Another control plane's agent there
-// is left.
+// whose agent ran in threeport-runtime before it had a namespace of its own.
+// The old agent stays while the agent in the control plane's own namespace is
+// not available.  Once it is, the old one is removed with its bindings, and the
+// namespace and the support services operator in it stay.  A removal that
+// fails part way finishes on the next pass, and another control plane's agent
+// there is left.
 func TestAControlPlanesAgentLeavesTheRuntimeNamespace(t *testing.T) {
 	serviceAccount := &unstructured.Unstructured{Object: map[string]interface{}{
 		"apiVersion": "v1",
@@ -66,47 +89,72 @@ func TestAControlPlanesAgentLeavesTheRuntimeNamespace(t *testing.T) {
 		"kind":       "ClusterRoleBinding",
 		"metadata":   map[string]interface{}{"name": agentManagerBindingNameFor(RuntimeNamespace)},
 	}}
-	seed := func(owner string) *dynamicfake.FakeDynamicClient {
+	seed := func(owner string, newAgentAvailable bool) *dynamicfake.FakeDynamicClient {
 		return clusterObjectsClient(
 			labeledNamespace(RuntimeNamespace, ""),
 			runtimeNamespaceAgent(owner),
 			serviceAccount.DeepCopy(),
 			legacyBinding.DeepCopy(),
 			deployment(RuntimeNamespace, SupportServicesOperatorDeployName, SupportServicesOperatorImage),
+			availableAgent("green", newAgentAvailable),
 		)
 	}
 	mapper := testComponentMapper()
-	deployments := schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	agentPresent := func(kubeClient *dynamicfake.FakeDynamicClient) bool {
+		_, err := kubeClient.Resource(deploymentGVR).Namespace(RuntimeNamespace).Get(context.Background(), ThreeportAgentDeployName, metav1.GetOptions{})
+		return err == nil
+	}
 	cpi := controlPlaneTestInstaller("green")
 
-	// assert this control plane's agent and its bindings are removed
-	kubeClient := seed("green")
-	require.NoError(t, cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper))
-	_, err := kubeClient.Resource(deployments).Namespace(RuntimeNamespace).Get(context.Background(), ThreeportAgentDeployName, metav1.GetOptions{})
-	assert.True(t, k8serrors.IsNotFound(err), "the agent in threeport-runtime stayed: %v", err)
+	// assert the old agent stays while the new one is not available
+	kubeClient := seed("green", false)
+	moved, err := cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper)
+	require.NoError(t, err)
+	assert.False(t, moved)
+	assert.True(t, agentPresent(kubeClient))
+
+	// assert a removal that fails part way keeps the agent and finishes on retry
+	kubeClient = seed("green", true)
+	failed := false
+	kubeClient.PrependReactor("delete", "serviceaccounts", func(k8stesting.Action) (bool, runtime.Object, error) {
+		if failed {
+			return false, nil, nil
+		}
+		failed = true
+		return true, nil, fmt.Errorf("the API server is unavailable")
+	})
+	_, err = cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper)
+	require.Error(t, err)
+	assert.True(t, agentPresent(kubeClient), "the agent that marks the removal was deleted before the rest")
+	moved, err = cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper)
+	require.NoError(t, err)
+	assert.True(t, moved)
+
+	// assert the agent and its bindings are gone, and the operator and namespace stay
+	assert.False(t, agentPresent(kubeClient))
 	_, err = kubeClient.Resource(schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}).Namespace(RuntimeNamespace).Get(context.Background(), ThreeportAgentName, metav1.GetOptions{})
 	assert.True(t, k8serrors.IsNotFound(err))
 	_, err = kubeClient.Resource(clusterRoleBindingGVR).Get(context.Background(), agentManagerBindingNameFor(RuntimeNamespace), metav1.GetOptions{})
 	assert.True(t, k8serrors.IsNotFound(err))
-	_, err = kubeClient.Resource(deployments).Namespace(RuntimeNamespace).Get(context.Background(), SupportServicesOperatorDeployName, metav1.GetOptions{})
+	_, err = kubeClient.Resource(deploymentGVR).Namespace(RuntimeNamespace).Get(context.Background(), SupportServicesOperatorDeployName, metav1.GetOptions{})
 	assert.NoError(t, err, "the support services operator was removed")
 	_, err = kubeClient.Resource(namespaceGVR).Get(context.Background(), RuntimeNamespace, metav1.GetOptions{})
 	assert.NoError(t, err, "threeport-runtime was removed")
-	require.NoError(t, cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper), "a retry is safe")
 
 	// assert another control plane's agent is left
-	kubeClient = seed("blue")
-	require.NoError(t, cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper))
-	_, err = kubeClient.Resource(deployments).Namespace(RuntimeNamespace).Get(context.Background(), ThreeportAgentDeployName, metav1.GetOptions{})
-	assert.NoError(t, err)
+	kubeClient = seed("blue", true)
+	moved, err = cpi.RemoveRuntimeNamespaceAgent(kubeClient, &mapper)
+	require.NoError(t, err)
+	assert.True(t, moved)
+	assert.True(t, agentPresent(kubeClient))
 
 	// assert an installer whose agent still goes in threeport-runtime removes nothing
-	kubeClient = seed("green")
+	kubeClient = seed("green", true)
 	inRuntime := controlPlaneTestInstaller("green")
 	inRuntime.Opts.Namespace = RuntimeNamespace
-	require.NoError(t, inRuntime.RemoveRuntimeNamespaceAgent(kubeClient, &mapper))
-	_, err = kubeClient.Resource(deployments).Namespace(RuntimeNamespace).Get(context.Background(), ThreeportAgentDeployName, metav1.GetOptions{})
-	assert.NoError(t, err)
+	_, err = inRuntime.RemoveRuntimeNamespaceAgent(kubeClient, &mapper)
+	require.NoError(t, err)
+	assert.True(t, agentPresent(kubeClient))
 }
 
 // TestEachControlPlaneHasItsOwnWorkloadControllerBinding covers the

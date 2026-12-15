@@ -367,10 +367,20 @@ func v0KubernetesRuntimeInstanceUpdated(
 	}
 
 	// an agent that ran in the runtime namespace before it had a namespace of
-	// its own is removed once the one in its own namespace is installed
+	// its own is removed once the one in its own namespace is available, and
+	// the runtime is checked again until it is
+	agentMoved := true
 	if !cpi.Opts.SkipAgent {
-		if err := cpi.RemoveRuntimeNamespaceAgent(dynamicKubeClient, mapper); err != nil {
+		agentMoved, err = cpi.RemoveRuntimeNamespaceAgent(dynamicKubeClient, mapper)
+		if err != nil {
 			return controller.Retry(fmt.Errorf("failed to remove the agent from the runtime namespace: %w", err))
+		}
+		if !agentMoved {
+			log.Info(
+				"keeping the agent in the runtime namespace until the agent in its own namespace is available",
+				"kubernetesRuntimeInstance", *kubernetesRuntimeInstance.Name,
+				"namespace", cpi.Opts.Namespace,
+			)
 		}
 	}
 
@@ -513,6 +523,10 @@ func v0KubernetesRuntimeInstanceUpdated(
 		); err != nil {
 			return controller.Retry(fmt.Errorf("failed to install workload controller RBAC on managed cluster: %w", err))
 		}
+	}
+
+	if !agentMoved {
+		return controller.Requeue(controller.Requeue30s)
 	}
 
 	return controller.Complete()
