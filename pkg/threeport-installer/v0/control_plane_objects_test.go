@@ -264,3 +264,40 @@ func TestACleanupThatFailsAfterTheNamespaceIsGoneFinishesOnRetry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, green.GetAnnotations()[ReplacedControlPlaneAnnotation])
 }
+
+// TestAControlPlaneThatKeepsItsNameKeepsItsObjects covers a blue-green that
+// keeps the control plane's name and moves it to another namespace: both
+// namespaces carry the same name, so the cleanup deletes only the replaced
+// namespace and the bindings named with it, and leaves the new namespace, the
+// roles the two share, and the new bindings, whichever namespace name is the
+// longer.
+func TestAControlPlaneThatKeepsItsNameKeepsItsObjects(t *testing.T) {
+	for _, namespaces := range [][2]string{
+		{"threeport-control-plane", "threeport"},
+		{"threeport", "threeport-control-plane"},
+	} {
+		old, next := namespaces[0], namespaces[1]
+		labeled := func(kind, name string) *unstructured.Unstructured {
+			object := &unstructured.Unstructured{Object: map[string]interface{}{
+				"apiVersion": "rbac.authorization.k8s.io/v1",
+				"kind":       kind,
+				"metadata":   map[string]interface{}{"name": name},
+			}}
+			labelForControlPlane(object, "threeport")
+			return object
+		}
+		kubeClient := clusterObjectsClient(
+			labeledNamespace(old, "threeport"),
+			labeledNamespace(next, "threeport"),
+			labeled("ClusterRole", "threeport-"+agentManagerClusterRoleName),
+			labeled("ClusterRoleBinding", agentManagerBindingNameFor(old)),
+			labeled("ClusterRoleBinding", agentManagerBindingNameFor(next)),
+		)
+		mapper := testComponentMapper()
+		require.NoError(t, DeleteReplacedControlPlane(kubeClient, &mapper, old, next))
+
+		assert.Equal(t, []string{next}, clusterObjectNames(t, kubeClient, namespaceGVR), "moving from %s to %s", old, next)
+		assert.Equal(t, []string{"threeport-" + agentManagerClusterRoleName}, clusterObjectNames(t, kubeClient, clusterRoleGVR))
+		assert.Equal(t, []string{agentManagerBindingNameFor(next)}, clusterObjectNames(t, kubeClient, clusterRoleBindingGVR))
+	}
+}
