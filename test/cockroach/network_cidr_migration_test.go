@@ -25,6 +25,8 @@ const networkCidrIndex = "idx_v0_kubernetes_runtime_instances_network_cidr"
 // two runtimes not deleted share.  On a database 000001 built with the fields
 // already, it changes nothing, and its down migration removes them.
 func TestNetworkRangesMigrateAnExistingDatabase(t *testing.T) {
+	t.Parallel()
+
 	db := freshDatabase(t, "network_cidr_migration")
 	//nolint:staticcheck // SA1029: the key has to match what the migration reads
 	ctx := context.WithValue(context.Background(), "gormdb", db)

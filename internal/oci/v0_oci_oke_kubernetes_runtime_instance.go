@@ -33,7 +33,7 @@ func v0OciOkeKubernetesRuntimeInstanceUpdated(
 	ociOkeKubernetesRuntimeInstance *v0.OciOkeKubernetesRuntimeInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	return 0, nil
+	return controller.Complete()
 }
 
 // v0OciOkeKubernetesRuntimeInstanceDeleted performs reconciliation when a v0 OciOkeKubernetesRuntimeInstance

@@ -124,10 +124,10 @@ func TestInfraLifecycleReconcilerLoop_2000Instances_SemaphoreCapped(t *testing.T
 	// run five create-handler passes over all 2000 instances
 	for pass := 0; pass < 5; pass++ {
 		for i := 0; i < n; i++ {
-			requeue, err := HandleInfraCreate(fls[i], log)
+			delay, err := HandleInfraCreate(fls[i], log)
 			require.NoError(t, err)
 			// assert each create requeues 30 or 120
-			require.Contains(t, []int64{30, 120}, requeue)
+			require.Contains(t, []int64{30, 120}, delay)
 		}
 	}
 
@@ -214,12 +214,12 @@ func TestInfraLifecycleReconcilerLoop_2000CreateAndDelete_Mixed(t *testing.T) {
 				default:
 				}
 				// call create then delete for this pair
-				if _, err := HandleInfraCreate(createFls[i], log); err != nil {
-					driverErr = fmt.Errorf("create handler errored: %w", err)
+				if _, err1 := HandleInfraCreate(createFls[i], log); err1 != nil {
+					driverErr = fmt.Errorf("create handler errored: %w", err1)
 					return
 				}
-				if _, err := HandleInfraDelete(deleteFls[i], log); err != nil {
-					driverErr = fmt.Errorf("delete handler errored: %w", err)
+				if _, err2 := HandleInfraDelete(deleteFls[i], log); err2 != nil {
+					driverErr = fmt.Errorf("delete handler errored: %w", err2)
 					return
 				}
 			}

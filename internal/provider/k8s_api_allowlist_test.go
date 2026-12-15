@@ -3,7 +3,7 @@ package provider
 import (
 	"testing"
 
-	"github.com/pulumi/pulumi-oci/sdk/v3/go/oci/core"
+	"github.com/pulumi/pulumi-oci/sdk/v5/go/oci/core"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

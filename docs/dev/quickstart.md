@@ -12,7 +12,18 @@ operations:
 
 * [NATS CLI](https://github.com/nats-io/natscli) for interacting with NATS
   messages used by the control plane.
-* [mage](https://magefile.org/) for using mage targets.
+
+[mage](https://magefile.org/), which runs this repo's build and test targets,
+and [ginkgo](https://onsi.github.io/ginkgo/), which runs the end-to-end tests,
+are pinned in `go.mod` as Go tools.  Install them from the root of this repo:
+
+```bash
+go install tool
+```
+
+This installs the versions pinned in `go.mod` into `$GOBIN` (or
+`$GOPATH/bin`, `~/go/bin` by default), which must be on your `PATH`.  Run it
+again after `go.mod` changes to pick up new versions.
 
 The swag CLI doesn't need to be installed: `mage dev:generateSwaggerDocs` runs
 the version pinned in `go.mod` through `go tool`.
@@ -31,9 +42,13 @@ mage install:tptctl
 ```
 
 This prints the exact path it installed to, e.g. `tptctl binary installed
-and available at /home/you/go/bin/tptctl`.  If `tptctl version` fails with
-"command not found" afterward, that directory isn't on your `PATH` - add it,
-using the directory from your own command's output (not copied verbatim):
+and available at /home/you/go/bin/tptctl`.  Check the install with `tptctl
+version --client`, which prints only the version of `tptctl` and needs no
+control plane.  Plain `tptctl version` also asks the current control plane in
+your Threeport config for its version, and exits 1 if that control plane can't
+be reached.  If `tptctl version --client` fails with "command not found"
+afterward, that directory isn't on your `PATH` - add it, using the directory
+from your own command's output (not copied verbatim):
 
 ```bash
 export PATH="$PATH:/home/you/go/bin"
@@ -81,6 +96,11 @@ tptctl up \
 
 This will start a local kind cluster and install the control plane.  You can now
 make calls to the API server.
+
+These images are built from your working tree and tagged with the version in
+`version.txt`.  They are not Head builds: local builds do not set `HEAD_COMMIT`.
+To run published images of a commit on a release branch instead, see [Head
+builds](head-builds.md).
 
 Call the API.  Note this is a different port than the local container registry
 (`localhost:5001`).  A local control plane serves its API on an unprivileged

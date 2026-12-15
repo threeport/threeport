@@ -5,7 +5,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/kubernetes"
@@ -79,12 +78,7 @@ func (r *ThreeportWorkloadReconciler) addPodEventHandlers(
 					logger.Error(err, "failed to create kubernetes client for event informer")
 					return
 				}
-				listWatcher := cache.NewListWatchFromClient(
-					clientset.CoreV1().RESTClient(),
-					"events",
-					metav1.NamespaceAll,
-					fields.Everything(),
-				)
+				listWatcher := eventListWatch(clientset.CoreV1().RESTClient(), string(uid))
 				eventInformer := cache.NewSharedInformer(listWatcher, &corev1.Event{}, 6e+11) // re-sync every 10 min
 				go eventInformer.Run(stopChan)
 
