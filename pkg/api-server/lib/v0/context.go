@@ -262,23 +262,24 @@ func KeepUnnamedAbsentFields(
 		return
 	}
 
-	// the keys the body names, by field name and by json name
+	// the keys the body names, by field name and by json name, in any case,
+	// as PayloadCheck and binding match them
 	var payload map[string]interface{}
 	if err := json.Unmarshal(payloadBody(c), &payload); err != nil {
 		return
 	}
 	named := map[string]bool{}
 	for key := range payload {
-		named[key] = true
+		named[strings.ToLower(key)] = true
 		if alias := getFieldNameByJsonTag(key, "json", existing); alias != "" {
-			named[alias] = true
+			named[strings.ToLower(alias)] = true
 		}
 	}
 
 	to := reflect.ValueOf(updated).Elem()
 	from := reflect.ValueOf(existing)
 	for _, field := range fieldsByTag.Absent {
-		if named[field] {
+		if named[strings.ToLower(field)] {
 			continue
 		}
 		target := to.FieldByName(field)

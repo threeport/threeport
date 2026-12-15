@@ -125,6 +125,12 @@ func TestAReplaceKeepsAnAbsentFieldItDoesNotName(t *testing.T) {
 	KeepUnnamedAbsentFields(absentRequest("/v0/absent-widgets/:id", `{"Name":"two","ComponentID":null}`, auth.OUControlPlane), false, "AbsentWidget", &updated, existing)
 	assert.Nil(t, updated.ComponentID)
 
+	// assert a body that names the field in another case keeps the value it
+	// sends, as binding does
+	updated = absentWidget{Name: &name}
+	KeepUnnamedAbsentFields(absentRequest("/v0/absent-widgets/:id", `{"name":"two","componentid":null}`, auth.OUControlPlane), false, "AbsentWidget", &updated, existing)
+	assert.Nil(t, updated.ComponentID)
+
 	// assert the handler's order, payload check then bind then keep, keeps the
 	// stored value: binding consumes the body the keep step reads
 	c := absentRequest("/v0/absent-widgets/:id", `{"Name":"three"}`, "")
