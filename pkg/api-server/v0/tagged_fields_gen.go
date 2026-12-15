@@ -27,6 +27,7 @@ var (
 	ControlPlaneDefinitionTaggedFields               = make(map[string]*apiserver_lib.FieldsByTag)
 	ControlPlaneInstanceTaggedFields                 = make(map[string]*apiserver_lib.FieldsByTag)
 	KubernetesWorkloadDefinitionTaggedFields         = make(map[string]*apiserver_lib.FieldsByTag)
+	KubernetesWorkloadDiffTaggedFields               = make(map[string]*apiserver_lib.FieldsByTag)
 	KubernetesWorkloadInstanceTaggedFields           = make(map[string]*apiserver_lib.FieldsByTag)
 	KubernetesWorkloadResourceDefinitionTaggedFields = make(map[string]*apiserver_lib.FieldsByTag)
 	KubernetesWorkloadResourceInstanceTaggedFields   = make(map[string]*apiserver_lib.FieldsByTag)

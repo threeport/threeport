@@ -2221,6 +2221,51 @@ func upsertModuleControllersObjectsRoutes(db *gorm.DB, moduleApi *api_v0.ModuleA
 		return fmt.Errorf("failed to register object route for KubernetesWorkloadDefinition: %w", result.Error)
 	}
 
+	// registering object KubernetesWorkloadDiff
+	object = api_v0.ModuleObject{
+		Description:        util.Ptr("KubernetesWorkloadDiff is a comparison of proposed workload objects to the objects currently in a kubernetes runtime. An empty Diff changes nothing."),
+		ModuleApiID:        moduleApi.ID,
+		ModuleControllerID: controller.ID,
+		Name:               util.Ptr("KubernetesWorkloadDiff"),
+		Version:            util.Ptr("v0"),
+	}
+	result = db.Where(api_v0.ModuleObject{
+		ModuleApiID: moduleApi.ID,
+		Name:        object.Name,
+		Version:     object.Version,
+	}).FirstOrCreate(&object)
+	if result.Error != nil {
+		return fmt.Errorf("failed to register KubernetesWorkloadDiff: %w", result.Error)
+	}
+
+	// registering routes for KubernetesWorkloadDiff
+	route = api_v0.ModuleApiRoute{
+		ModuleApiID:   moduleApi.ID,
+		ModuleObjects: []*api_v0.ModuleObject{&object},
+		Path:          util.Ptr(api_v0.PathKubernetesWorkloadDiffVersions),
+	}
+	result = db.Omit("ModuleObjects.*").Where(api_v0.ModuleApiRoute{
+		ModuleApiID:   moduleApi.ID,
+		ModuleObjects: []*api_v0.ModuleObject{&object},
+		Path:          route.Path,
+	}).FirstOrCreate(&route)
+	if result.Error != nil {
+		return fmt.Errorf("failed to register version route for KubernetesWorkloadDiff: %w", result.Error)
+	}
+	route = api_v0.ModuleApiRoute{
+		ModuleApiID:   moduleApi.ID,
+		ModuleObjects: []*api_v0.ModuleObject{&object},
+		Path:          util.Ptr(api_v0.PathKubernetesWorkloadDiffs),
+	}
+	result = db.Omit("ModuleObjects.*").Where(api_v0.ModuleApiRoute{
+		ModuleApiID:   moduleApi.ID,
+		ModuleObjects: []*api_v0.ModuleObject{&object},
+		Path:          route.Path,
+	}).FirstOrCreate(&route)
+	if result.Error != nil {
+		return fmt.Errorf("failed to register object route for KubernetesWorkloadDiff: %w", result.Error)
+	}
+
 	// registering object KubernetesWorkloadInstance
 	object = api_v0.ModuleObject{
 		Description:        util.Ptr("KubernetesWorkloadInstance is a deployed instance of a kubernetes workload."),
