@@ -47,12 +47,12 @@ func TestHandleInfraDelete_NotScheduled_Error(t *testing.T) {
 	fl := newFakeLifecycle()
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// reject an unscheduled delete
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "received but not scheduled")
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	// skip ack and build
 	assert.Equal(t, 1, fl.callCount("GetReconciliation"))
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
@@ -69,11 +69,11 @@ func TestHandleInfraDelete_AlreadyConfirmed_EarlyReturn(t *testing.T) {
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// accept a no-op with a zero requeue
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	// skip ack, build, and a destroy goroutine
 	assert.Equal(t, 1, fl.callCount("GetReconciliation"))
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
@@ -98,11 +98,11 @@ func TestHandleInfraDelete_CrossReplicaSafety_Requeue60(t *testing.T) {
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// requeue 60 seconds without launching
 	require.NoError(t, err)
-	assert.Equal(t, int64(60), requeue)
+	assert.Equal(t, int64(60), delay)
 	// skip ack, build, and a destroy goroutine
 	assert.Equal(t, 1, fl.callCount("GetReconciliation"))
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
@@ -133,11 +133,11 @@ func TestHandleInfraDelete_StaleCreateAck_AllowsDelete(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy and requeue 300 seconds
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -172,11 +172,11 @@ func TestHandleInfraDelete_FreshAckButCreateFailed_StillRequeues60(t *testing.T)
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// requeue 60 seconds without launching
 	require.NoError(t, err)
-	assert.Equal(t, int64(60), requeue)
+	assert.Equal(t, int64(60), delay)
 	// skip ack, build, and a destroy goroutine
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
 	assert.Equal(t, 0, fl.callCount("BuildInfra"))
@@ -194,11 +194,11 @@ func TestHandleInfraDelete_AckedInventoryCleared_Confirms(t *testing.T) {
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// confirm deletion without launching
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 2, fl.callCount("GetReconciliation"))
 	assert.Equal(t, 1, fl.callCount("RefreshDeletionAck"))
 	assert.Equal(t, 1, fl.callCount("BuildInfra"))
@@ -222,11 +222,11 @@ func TestHandleInfraDelete_OnDeleteConfirmedError_Requeue60(t *testing.T) {
 	fl.setErr("OnDeleteConfirmed", errors.New("injected: post-deletion cleanup failure"))
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// requeue 60 seconds without confirming or returning an error
 	require.NoError(t, err)
-	assert.Equal(t, int64(60), requeue)
+	assert.Equal(t, int64(60), delay)
 	assert.Equal(t, 1, fl.callCount("RefreshDeletionAck"))
 	assert.Equal(t, 1, fl.callCount("OnDeleteConfirmed"))
 	assert.Equal(t, 0, fl.callCount("ConfirmDeletion"))
@@ -251,11 +251,11 @@ func TestHandleInfraDelete_AckedInventoryNotCleared_FreshAck_Requeue60(t *testin
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// requeue 60 seconds without launching
 	require.NoError(t, err)
-	assert.Equal(t, int64(60), requeue)
+	assert.Equal(t, int64(60), delay)
 	assert.Equal(t, 2, fl.callCount("GetReconciliation"))
 	// skip refresh, a new ack, and build
 	assert.Equal(t, 0, fl.callCount("RefreshDeletionAck"))
@@ -289,11 +289,11 @@ func TestHandleInfraDelete_AckedInventoryNotCleared_StaleAck_Relaunches(t *testi
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy and requeue 300 seconds
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -333,11 +333,11 @@ func TestHandleInfraDelete_NewRequest_AcksBuildsLaunches(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy and requeue 300 seconds
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -382,10 +382,10 @@ func TestHandleInfraDelete_CreatedButNoInventory_RefusesDelete(t *testing.T) {
 			})
 
 			// run delete
-			requeue, err := HandleInfraDelete(fl, newTestLogger())
+			delay, err := HandleInfraDelete(fl, newTestLogger())
 
 			// hold with the empty-inventory cause
-			assertHeld(t, fl, requeue, err, ErrEmptyInventory)
+			assertHeld(t, fl, delay, err, ErrEmptyInventory)
 			// skip ack, build, destroy, and confirm
 			assert.Equal(t, 0, fl.callCount("AckDeletion"))
 			assert.Equal(t, 0, fl.callCount("BuildInfra"))
@@ -414,10 +414,10 @@ func TestHandleInfraDelete_CreatedNilInventory_StaleAck_RefusesRelaunch(t *testi
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// hold rather than confirm
-	assertHeld(t, fl, requeue, err, ErrEmptyInventory)
+	assertHeld(t, fl, delay, err, ErrEmptyInventory)
 	assert.Equal(t, 0, fl.callCount("ConfirmDeletion"))
 	assert.Equal(t, 0, fl.callCount("OnDeleteConfirmed"))
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
@@ -441,11 +441,11 @@ func TestHandleInfraDelete_CreatedNilInventory_FreshAck_NotConfirmed(t *testing.
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// requeue without confirming
 	require.NoError(t, err)
-	assert.Equal(t, int64(60), requeue)
+	assert.Equal(t, int64(60), delay)
 	assert.Equal(t, 0, fl.callCount("ConfirmDeletion"))
 	assert.Equal(t, 0, fl.callCount("OnDeleteConfirmed"))
 }
@@ -463,11 +463,11 @@ func TestHandleInfraDelete_CreatedAckedClearedSentinel_Confirms(t *testing.T) {
 	})
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// confirm deletion with nothing to warn about
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 1, fl.callCount("OnDeleteConfirmed"))
 	assert.Equal(t, 1, fl.callCount("ConfirmDeletion"))
 	assert.Empty(t, fl.recordedWarnings())
@@ -493,11 +493,11 @@ func TestHandleInfraDelete_CreatedWithInventory_Launches(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy against the restored state
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -529,11 +529,11 @@ func TestHandleInfraDelete_AbandonInfrastructure_Proceeds(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy despite the empty inventory
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -624,10 +624,10 @@ func TestHandleInfraDelete_NothingRecorded_CloudHasResources_Refuses(t *testing.
 			fl.setInfra(fi)
 
 			// run delete
-			requeue, err := HandleInfraDelete(fl, newTestLogger())
+			delay, err := HandleInfraDelete(fl, newTestLogger())
 
 			// hold before acking or destroying
-			assertHeld(t, fl, requeue, err, ErrCloudResourcesExist)
+			assertHeld(t, fl, delay, err, ErrCloudResourcesExist)
 			assert.Equal(t, 1, fi.existsCallCount())
 			assert.Equal(t, 0, fl.callCount("AckDeletion"))
 			assert.Equal(t, 0, fi.destroyCallCount())
@@ -655,11 +655,11 @@ func TestHandleInfraDelete_NothingRecorded_CloudEmpty_Launches(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy after one cloud check, building infra only once
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -682,11 +682,11 @@ func TestHandleInfraDelete_NothingRecorded_CloudLookupFails_Refuses(t *testing.T
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// hold on the lookup failure, with the way out, without acking or destroying
 	require.NoError(t, err)
-	assert.Equal(t, deleteHoldRequeueSeconds, requeue)
+	assert.Equal(t, deleteHoldRequeueSeconds, delay)
 	warnings := fl.recordedWarnings()
 	require.Len(t, warnings, 1)
 	assert.Equal(t, event.ReasonDeleteFailed, warnings[0].reason)
@@ -716,11 +716,11 @@ func TestHandleInfraDelete_NothingRecorded_Abandon_SkipsCloudCheck(t *testing.T)
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// launch destroy without a cloud check
 	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	assert.Equal(t, int64(300), delay)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
@@ -744,10 +744,10 @@ func TestHandleInfraDelete_CreatedNoInventory_CloudEmpty_StillRefuses(t *testing
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// hold on the lost inventory, without a cloud check
-	assertHeld(t, fl, requeue, err, ErrEmptyInventory)
+	assertHeld(t, fl, delay, err, ErrEmptyInventory)
 	assert.Equal(t, 0, fi.existsCallCount())
 	assert.Equal(t, 0, fl.callCount("AckDeletion"))
 }
@@ -800,10 +800,10 @@ func TestHandleInfraDelete_AckedCleared_CloudStillHasCluster_RefusesConfirm(t *t
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// hold rather than confirm
-	assertHeld(t, fl, requeue, err, ErrCloudResourcesExist)
+	assertHeld(t, fl, delay, err, ErrCloudResourcesExist)
 	assert.Equal(t, 0, fl.callCount("OnDeleteConfirmed"))
 	assert.Equal(t, 0, fl.callCount("ConfirmDeletion"))
 }
@@ -821,11 +821,11 @@ func TestHandleInfraDelete_AckedCleared_CloudEmpty_Confirms(t *testing.T) {
 	fl.setInfra(fi)
 
 	// run delete
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
+	delay, err := HandleInfraDelete(fl, newTestLogger())
 
 	// confirm after one cloud check
 	require.NoError(t, err)
-	assert.Equal(t, int64(0), requeue)
+	assert.Equal(t, int64(0), delay)
 	assert.Equal(t, 1, fi.existsCallCount())
 	assert.Equal(t, 1, fl.callCount("ConfirmDeletion"))
 }
@@ -874,8 +874,8 @@ func TestHandleInfraDelete_Held_OverrideTakesEffectOnNextPass(t *testing.T) {
 		CreationConfirmed: util.Ptr(deleteTestBase.Add(-2 * time.Hour)),
 	}
 	fl := newFakeLifecycle(held)
-	requeue, err := HandleInfraDelete(fl, newTestLogger())
-	assertHeld(t, fl, requeue, err, ErrEmptyInventory)
+	delay1, err1 := HandleInfraDelete(fl, newTestLogger())
+	assertHeld(t, fl, delay1, err1, ErrEmptyInventory)
 
 	// the operator sets the override; the next pass, a fresh read of the
 	// instance, sees it
@@ -887,11 +887,11 @@ func TestHandleInfraDelete_Held_OverrideTakesEffectOnNextPass(t *testing.T) {
 		AbandonInfrastructure: true,
 	})
 	fl.setInfra(fi)
-	requeue, err = HandleInfraDelete(fl, newTestLogger())
+	delay2, err2 := HandleInfraDelete(fl, newTestLogger())
 
 	// the delete goes ahead
-	require.NoError(t, err)
-	assert.Equal(t, int64(300), requeue)
+	require.NoError(t, err2)
+	assert.Equal(t, int64(300), delay2)
 	require.Eventually(t, func() bool {
 		return fi.destroyCallCount() == 1
 	}, 5*time.Second, 5*time.Millisecond, "destroy goroutine never launched")
