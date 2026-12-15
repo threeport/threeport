@@ -134,7 +134,8 @@ them to fall back to.  If the install fails three times, the controller records 
 `ModuleInstallFailed` event and keeps the old control plane.  Reinstall the module
 on the child with the corrected image to finish, and the old module's namespace
 and the old control plane are removed when that install succeeds: the old
-control plane's namespace records the old module's.
+control plane's namespace records the old module's and the new module's names.
+An install of another module on the child leaves them in place.
 
 The connected control plane cannot be replaced this way: a module blue-green
 needs `--old-control-plane-name`, because the parent controller runs the

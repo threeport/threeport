@@ -187,6 +187,11 @@ func ReplacedModuleNamespace(raw string) string {
 // cleanup that deletes both of them.
 const ReplacedModuleNamespaceAnnotation = "threeport.io/replaced-module-namespace"
 
+// ReplacementModuleAnnotation, beside ReplacedModuleNamespaceAnnotation, names
+// the module that replaces the old one.  Only the success of that module's
+// install removes the old module and the old control plane.
+const ReplacementModuleAnnotation = "threeport.io/replacement-module"
+
 // RecordReplacedModuleNamespace annotates the namespace of the control plane
 // being replaced with the namespace of the module request replaces.  A request
 // that replaces no module records nothing.
@@ -199,7 +204,16 @@ func RecordReplacedModuleNamespace(
 	if replaced == "" {
 		return nil
 	}
-	patch := fmt.Appendf(nil, `{"metadata":{"annotations":{%q:%q}}}`, ReplacedModuleNamespaceAnnotation, replaced)
+	module, _, err := moduleFromInstallRequest(request)
+	if err != nil {
+		return err
+	}
+	patch := fmt.Appendf(
+		nil,
+		`{"metadata":{"annotations":{%q:%q,%q:%q}}}`,
+		ReplacedModuleNamespaceAnnotation, replaced,
+		ReplacementModuleAnnotation, util.DerefString(module.Name),
+	)
 	if _, err := kubeClient.Resource(namespaceGVR).Patch(
 		context.Background(),
 		controlPlaneNamespace,
@@ -240,6 +254,35 @@ func DeleteRecordedReplacedModuleNamespace(
 	fmt.Printf("Info: deleted namespace %s of the replaced module\n", replaced)
 
 	return nil
+}
+
+// InstallFinishesReplacement reports whether the install request that
+// succeeded on the new control plane finishes the blue-green that replaced the
+// control plane in controlPlaneNamespace: the install of the module a module
+// blue-green recorded there, or any install when it recorded none.  A
+// namespace already gone records nothing.
+func InstallFinishesReplacement(
+	kubeClient dynamic.Interface,
+	controlPlaneNamespace string,
+	request string,
+) (bool, error) {
+	recorded, err := kubeClient.Resource(namespaceGVR).Get(context.Background(), controlPlaneNamespace, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to get namespace %s: %w", controlPlaneNamespace, err)
+	}
+	replacement := recorded.GetAnnotations()[ReplacementModuleAnnotation]
+	if replacement == "" {
+		return true, nil
+	}
+	module, _, err := moduleFromInstallRequest(request)
+	if err != nil {
+		return false, err
+	}
+
+	return util.DerefString(module.Name) == replacement, nil
 }
 
 // ValidModuleName returns an error for a module name a module install cannot

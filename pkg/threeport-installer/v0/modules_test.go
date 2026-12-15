@@ -1095,6 +1095,23 @@ func TestAReplacedModuleRunsUntilItsReplacementIsInstalled(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "threeport-acme", source.GetAnnotations()[ReplacedModuleNamespaceAnnotation])
 
+	assert.Equal(t, "acme.corp/acme-02-module-api", source.GetAnnotations()[ReplacementModuleAnnotation])
+
+	// assert only the replacement's install finishes the blue-green, so an
+	// unrelated module installed after a failed replacement keeps the old one
+	finishes, err := InstallFinishesReplacement(kubeClient, "primary-01", "other.example/other-module-api registry.example/other v1")
+	require.NoError(t, err)
+	assert.False(t, finishes)
+	finishes, err = InstallFinishesReplacement(kubeClient, "primary-01", "acme.corp/acme-02-module-api registry.example/acme v1.5.1")
+	require.NoError(t, err)
+	assert.True(t, finishes)
+	finishes, err = InstallFinishesReplacement(kubeClient, "threeport-acme-02", "other.example/other-module-api registry.example/other v1")
+	require.NoError(t, err)
+	assert.True(t, finishes, "a source that records no replacement is finished by any install")
+	finishes, err = InstallFinishesReplacement(kubeClient, "gone", "other.example/other-module-api registry.example/other v1")
+	require.NoError(t, err)
+	assert.True(t, finishes)
+
 	require.NoError(t, DeleteRecordedReplacedModuleNamespace(kubeClient, &mapper, "primary-01"))
 	_, err = kubeClient.Resource(namespaces).Get(context.Background(), "threeport-acme", metav1.GetOptions{})
 	assert.True(t, k8serrors.IsNotFound(err), "the replaced module's namespace stayed: %v", err)

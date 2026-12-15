@@ -1534,10 +1534,22 @@ func removeSourceAfterInstall(
 	controlPlaneInstance *v0.ControlPlaneInstance,
 	kubeClient dynamic.Interface,
 	mapper *meta.RESTMapper,
+	installed string,
 ) error {
 	// nothing to remove when no source is waiting
 	from := util.DerefString(controlPlaneInstance.FromNamespace)
 	if from == "" || from == util.DerefString(controlPlaneInstance.Namespace) {
+		return nil
+	}
+
+	// a module blue-green keeps the old module and the source until the
+	// install of the module that replaces it succeeds, not another module's
+	finishes, err := threeport.InstallFinishesReplacement(kubeClient, from, installed)
+	if err != nil {
+		return err
+	}
+	if !finishes {
+		fmt.Printf("Info: keeping source namespace %s until the replacement module's install succeeds\n", from)
 		return nil
 	}
 
@@ -1845,7 +1857,7 @@ func v0ControlPlaneInstanceUpdated(
 		default:
 			// remove the source first, so a failure leaves the request stored and the
 			// next pass tries again
-			if err := removeSourceAfterInstall(r, controlPlaneInstance, dynamicKubeClient, mapper); err != nil {
+			if err := removeSourceAfterInstall(r, controlPlaneInstance, dynamicKubeClient, mapper, started); err != nil {
 				return controller.Retry(err)
 			}
 			if err := settleModuleInstall(r, controlPlaneInstance, started); err != nil {
