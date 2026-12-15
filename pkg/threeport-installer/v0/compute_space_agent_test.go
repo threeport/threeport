@@ -3,6 +3,7 @@ package v0
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -24,6 +26,15 @@ func TestAManagedClustersAgentRunsInItsControlPlanesNamespace(t *testing.T) {
 	assert.Equal(t, "green", ComputeSpaceAgentNamespace("green", false))
 	assert.Equal(t, RuntimeNamespace, ComputeSpaceAgentNamespace("green", true))
 	assert.Equal(t, RuntimeNamespace, ComputeSpaceAgentNamespace("", false))
+
+	// assert a control plane name that is not a namespace name gets one of its own
+	for _, name := range []string{"Team_A", "team.a", "-", strings.Repeat("a", 70), "Équipe A"} {
+		namespace := ComputeSpaceAgentNamespace(name, false)
+		assert.Empty(t, validation.IsDNS1123Label(namespace), "namespace %q for control plane %q", namespace, name)
+		assert.Equal(t, namespace, ComputeSpaceAgentNamespace(name, false), "the namespace for %q changes", name)
+	}
+	assert.NotEqual(t, ComputeSpaceAgentNamespace("Team_A", false), ComputeSpaceAgentNamespace("team-a", false))
+	assert.NotEqual(t, ComputeSpaceAgentNamespace("Team_A", false), ComputeSpaceAgentNamespace("team_a", false))
 
 	// assert the components install into the labeled namespace of that name
 	kubeClient := clusterObjectsClient()

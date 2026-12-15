@@ -2,12 +2,16 @@ package v0
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"strings"
 
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/dynamic"
 
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -28,7 +32,39 @@ func ComputeSpaceAgentNamespace(controlPlaneName string, skipAgent bool) string 
 	if skipAgent || controlPlaneName == "" {
 		return RuntimeNamespace
 	}
-	return controlPlaneName
+	return namespaceFor(controlPlaneName)
+}
+
+// namespaceFor returns a namespace name for name, which a control plane name
+// need not be: lowercase letters, digits and hyphens, at most 63 characters.
+// A name that is one already is used as it is.  Any other is changed to one,
+// and a hash of the name is added so that two names changed to the same one,
+// Team_A and team-a, still get namespaces of their own.
+func namespaceFor(name string) string {
+	if len(validation.IsDNS1123Label(name)) == 0 {
+		return name
+	}
+
+	// replace each character a namespace cannot hold, and the runs of hyphens that leaves
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		} else if !strings.HasSuffix(b.String(), "-") {
+			b.WriteByte('-')
+		}
+	}
+	sum := sha256.Sum256([]byte(name))
+	suffix := hex.EncodeToString(sum[:])[:8]
+	base := strings.Trim(b.String(), "-")
+	if limit := validation.DNS1123LabelMaxLength - len(suffix) - 1; len(base) > limit {
+		base = strings.TrimRight(base[:limit], "-")
+	}
+	if base == "" {
+		return "threeport-" + suffix
+	}
+
+	return base + "-" + suffix
 }
 
 // runtimeNamespaceAgentObjects lists the namespaced objects of an agent
