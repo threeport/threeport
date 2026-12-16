@@ -2,6 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -15,11 +19,95 @@ import (
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
 )
 
+// installCmdFilepath returns the path of the generated install command for a
+// module, relative to the module's root.
+func installCmdFilepath(sdkConfig *sdk.SdkConfig) string {
+	return filepath.Join("cmd", strcase.ToSnake(sdkConfig.ModuleName), "cmd", "install_gen.go")
+}
+
+// scaffoldedInstallCmdFilepath returns the path of the install command that
+// older SDK versions scaffolded for a module, relative to the module's root.
+func scaffoldedInstallCmdFilepath(sdkConfig *sdk.SdkConfig) string {
+	return filepath.Join("cmd", strcase.ToSnake(sdkConfig.ModuleName), "cmd", "install.go")
+}
+
+// findScaffoldedInstallCmd returns the path of a scaffolded install.go that
+// defines installCmd, or an empty string if the module has none. Such a file
+// declares the same identifiers as the generated install_gen.go, so the module
+// does not compile until it is deleted. An install.go that does not define
+// installCmd is the module's own code and is left alone.
+func findScaffoldedInstallCmd(sdkConfig *sdk.SdkConfig) (string, error) {
+	path := scaffoldedInstallCmdFilepath(sdkConfig)
+	if _, err := os.Stat(path); err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("failed to check for %s: %w", path, err)
+	}
+
+	// parse rather than search the text so a comment that mentions installCmd
+	// does not count
+	parsed, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		return "", fmt.Errorf("failed to parse %s: %w", path, err)
+	}
+	for _, decl := range parsed.Decls {
+		genDecl, ok := decl.(*ast.GenDecl)
+		if !ok || genDecl.Tok != token.VAR {
+			continue
+		}
+		for _, spec := range genDecl.Specs {
+			valueSpec, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for _, name := range valueSpec.Names {
+				if name.Name == "installCmd" {
+					return path, nil
+				}
+			}
+		}
+	}
+
+	return "", nil
+}
+
+// scaffoldedInstallCmdWarning is the message for a scaffolded install.go that
+// conflicts with the generated install command.
+func scaffoldedInstallCmdWarning(path string, sdkConfig *sdk.SdkConfig) string {
+	return fmt.Sprintf(
+		"%s is a scaffolded install command that conflicts with the generated %s: "+
+			"both define installCmd and the install flags. "+
+			"Move any module flags into install hooks, then delete %s",
+		path,
+		installCmdFilepath(sdkConfig),
+		path,
+	)
+}
+
+// reportScaffoldedInstallCmd warns about a scaffolded install.go that defines
+// installCmd. The install command is boilerplate now, so the old file conflicts
+// with install_gen.go.
+func reportScaffoldedInstallCmd(sdkConfig *sdk.SdkConfig) error {
+	path, err := findScaffoldedInstallCmd(sdkConfig)
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return nil
+	}
+	cli.Warning(scaffoldedInstallCmdWarning(path, sdkConfig))
+
+	return nil
+}
+
 // GenPluginInstallCmd generates the install command for an extension module's tptctl
-// plugin.
+// plugin. The command is boilerplate: it is regenerated on every run so fixes to
+// it reach every module. It is written to install_gen.go. A scaffolded
+// install.go from an earlier SDK version is reported, not removed.
 func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	f := NewFile("cmd")
-	f.HeaderComment(sdk.HeaderCommentGenMod)
+	f.HeaderComment(sdk.HeaderCommentGenNoEdit)
 
 	installerPkg := fmt.Sprintf("%s/pkg/installer/v0", gen.ModulePath)
 	moduleAPIName := fmt.Sprintf(
@@ -305,24 +393,19 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	f.Line()
 
 	// write code to file if not excluded by SDK config
-	genFilepath := filepath.Join(
-		"cmd",
-		strcase.ToSnake(sdkConfig.ModuleName),
-		"cmd",
-		"install.go",
-	)
+	genFilepath := installCmdFilepath(sdkConfig)
 	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
-		fileWritten, err := util.WriteCodeToFile(f, genFilepath, false)
-		if err != nil {
+		if _, err := util.WriteCodeToFile(f, genFilepath, true); err != nil {
 			return fmt.Errorf("failed to write generated code to file %s: %w", genFilepath, err)
 		}
-		if fileWritten {
-			cli.Info(fmt.Sprintf("source code for plugin install command written to %s", genFilepath))
-		} else {
-			cli.Info(fmt.Sprintf("source code for plugin install command already exists at %s - not overwritten", genFilepath))
-		}
+		cli.Info(fmt.Sprintf("source code for plugin install command written to %s", genFilepath))
+	}
+
+	// tell the developer about an install.go that now conflicts
+	if err := reportScaffoldedInstallCmd(sdkConfig); err != nil {
+		cli.Warning(err.Error())
 	}
 
 	return nil

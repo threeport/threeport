@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	sdk "github.com/threeport/threeport/pkg/sdk/v0"
 	"github.com/threeport/threeport/pkg/sdk/v0/gen"
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
@@ -30,19 +33,7 @@ import (
 // back to this generator.
 func TestGenPluginInstallCmd_PreRunUsesLocalFunc(t *testing.T) {
 	tmpDir := t.TempDir()
-
-	origWd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("failed to get working directory: %v", err)
-	}
-	if err := os.Chdir(tmpDir); err != nil {
-		t.Fatalf("failed to chdir to temp dir: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := os.Chdir(origWd); err != nil {
-			t.Fatalf("failed to restore working directory: %v", err)
-		}
-	})
+	t.Chdir(tmpDir)
 
 	testGen := &gen.Generator{ModulePath: "example.com/testmodule"}
 	testSdkConfig := &sdk.SdkConfig{
@@ -54,7 +45,7 @@ func TestGenPluginInstallCmd_PreRunUsesLocalFunc(t *testing.T) {
 		t.Fatalf("GenPluginInstallCmd returned an error: %v", err)
 	}
 
-	generatedPath := filepath.Join(tmpDir, "cmd", "testmodule", "cmd", "install.go")
+	generatedPath := filepath.Join(tmpDir, "cmd", "testmodule", "cmd", "install_gen.go")
 	src, err := os.ReadFile(generatedPath)
 	if err != nil {
 		t.Fatalf("failed to read generated file %s: %v", generatedPath, err)
@@ -63,7 +54,7 @@ func TestGenPluginInstallCmd_PreRunUsesLocalFunc(t *testing.T) {
 
 	if strings.Contains(text, "tptctl_cmd.CommandPreRunFunc") {
 		t.Errorf(
-			"generated install.go wires PreRun to the imported tptctl_cmd.CommandPreRunFunc; " +
+			"generated install_gen.go wires PreRun to the imported tptctl_cmd.CommandPreRunFunc; " +
 				"this reads from that package's own, never-populated cliArgs and silently ignores " +
 				"--threeport-config in the plugin subprocess - PreRun should reference the module's own " +
 				"local CommandPreRunFunc instead, matching every other generated command (see command.go)",
@@ -78,33 +69,201 @@ func TestGenPluginInstallCmd_PreRunUsesLocalFunc(t *testing.T) {
 	// (SilenceUsage:), so PreRun: renders with extra padding - hence \s+
 	// rather than a literal single space.
 	if !regexp.MustCompile(`PreRun:\s+CommandPreRunFunc,`).MatchString(text) {
-		t.Fatalf("generated install.go does not wire PreRun to the unqualified local CommandPreRunFunc - generator output may have changed shape:\n%s", text)
+		t.Fatalf("generated install_gen.go does not wire PreRun to the unqualified local CommandPreRunFunc - generator output may have changed shape:\n%s", text)
 	}
 
 	// tptctl_cmd must remain imported and used for GetClientContext in Run -
 	// only the PreRun wiring itself is wrong, not the import.
 	if !strings.Contains(text, "tptctl_cmd") {
-		t.Error("generated install.go no longer references tptctl_cmd at all - GetClientContext should still be called through it in Run")
+		t.Error("generated install_gen.go no longer references tptctl_cmd at all - GetClientContext should still be called through it in Run")
 	}
 	if !strings.Contains(text, "cli.InstallThroughController") {
-		t.Error("generated install.go does not call cli.InstallThroughController")
+		t.Error("generated install_gen.go does not call cli.InstallThroughController")
 	}
 	if !strings.Contains(text, `"control-plane-name"`) {
-		t.Error("generated install.go does not register --control-plane-name")
+		t.Error("generated install_gen.go does not register --control-plane-name")
 	}
 	if !strings.Contains(text, `"example.com/testmodule-module-api"`) {
-		t.Error("generated install.go does not pass the registered module API name")
+		t.Error("generated install_gen.go does not pass the registered module API name")
 	}
 	if !regexp.MustCompile(`if delegated \{\s+cli\.Complete\("module install started"\)\s+return\s+\}`).MatchString(text) {
-		t.Error("generated install.go does not return after a delegated install")
+		t.Error("generated install_gen.go does not return after a delegated install")
 	}
 	if !strings.Contains(text, `"`+installer.ModuleNamespaceFlag+`"`) {
-		t.Error("generated install.go does not register --module-namespace")
+		t.Error("generated install_gen.go does not register --module-namespace")
 	}
 	if !strings.Contains(text, "moduleNamespace,") {
-		t.Error("generated install.go does not pass the module namespace to the controller")
+		t.Error("generated install_gen.go does not pass the module namespace to the controller")
 	}
 	if !strings.Contains(text, "inst.ModuleNamespace = moduleNamespace") {
-		t.Error("generated install.go does not set the installer namespace from the flag")
+		t.Error("generated install_gen.go does not set the installer namespace from the flag")
 	}
 }
+
+// generateInstallCmd generates the install command for a module called
+// testmodule in a scratch directory, which it makes the working directory, and
+// returns the SDK config used.
+func generateInstallCmd(t *testing.T) *sdk.SdkConfig {
+	t.Helper()
+	t.Chdir(t.TempDir())
+
+	sdkConfig := &sdk.SdkConfig{ModuleName: "testmodule", ApiNamespace: "example.com"}
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	return sdkConfig
+}
+
+var (
+	installGenPath = filepath.Join("cmd", "testmodule", "cmd", "install_gen.go")
+	installPath    = filepath.Join("cmd", "testmodule", "cmd", "install.go")
+)
+
+// TestInstallCmdIsBoilerplate covers where the install command lands and how
+// it is marked: as install_gen.go, boilerplate, with no install.go scaffolding.
+func TestInstallCmdIsBoilerplate(t *testing.T) {
+	generateInstallCmd(t)
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(src), "// "+sdk.HeaderCommentGenNoEdit), "install_gen.go must be marked as boilerplate")
+	assert.NotContains(t, string(src), "scaffolding generated by")
+
+	_, err = os.Stat(installPath)
+	assert.ErrorIs(t, err, os.ErrNotExist, "the SDK must not scaffold install.go")
+}
+
+// TestInstallCmdKeepsTheFlagsTheInstallJobPasses covers the flags and defaults
+// that the install job passes to plugins, including plugins built from older
+// SDK versions. Renaming any of them breaks those installs.
+func TestInstallCmdKeepsTheFlagsTheInstallJobPasses(t *testing.T) {
+	generateInstallCmd(t)
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	text := string(src)
+
+	// each flag's name, shorthand and default value
+	assert.Regexp(t, `"control-plane-image-namespace",\s+"r",\s+installer\.ReleaseImageNamespace,`, text)
+	assert.Regexp(t, `"control-plane-image-tag",\s+"t",\s+version\.GetVersion\(\),`, text)
+	assert.Regexp(t, `"`+installer.ModuleNamespaceFlag+`",\s+"",`, text)
+	assert.Contains(t, text, `"debug"`)
+	assert.Contains(t, text, `"image-pull-secret-file"`)
+	assert.Contains(t, text, `"control-plane-name"`)
+}
+
+// TestInstallCmdIsRegeneratedOverEdits covers boilerplate semantics: a run of
+// the generator replaces whatever is in install_gen.go.
+func TestInstallCmdIsRegeneratedOverEdits(t *testing.T) {
+	sdkConfig := generateInstallCmd(t)
+	require.NoError(t, os.WriteFile(installGenPath, []byte("package cmd // hand edit\n"), 0600))
+
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	assert.NotContains(t, string(src), "hand edit")
+	assert.Contains(t, string(src), "installCmd")
+}
+
+// TestInstallCmdHonorsExcludeFiles covers a module that excludes the file from
+// generation.
+func TestInstallCmdHonorsExcludeFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{installGenPath},
+	}
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	_, err := os.Stat(installGenPath)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+// TestFindScaffoldedInstallCmd covers which install.go files are reported:
+// only one that defines installCmd, which would clash with install_gen.go.
+func TestFindScaffoldedInstallCmd(t *testing.T) {
+	sdkConfig := &sdk.SdkConfig{ModuleName: "testmodule"}
+
+	tests := []struct {
+		name    string
+		source  *string
+		want    string
+		wantErr bool
+	}{
+		{name: "no install.go", source: nil, want: ""},
+		{
+			name:   "scaffolded install command",
+			source: ptr("package cmd\n\nvar installCmd = struct{}{}\n"),
+			want:   installPath,
+		},
+		{
+			name:   "installCmd in a var block",
+			source: ptr("package cmd\n\nvar (\n\tdebug bool\n\tinstallCmd = struct{}{}\n)\n"),
+			want:   installPath,
+		},
+		{
+			name:   "installCmd only in a comment",
+			source: ptr("package cmd\n\n// installCmd is mentioned here\nvar other = 1\n"),
+			want:   "",
+		},
+		{
+			name:   "a different install command variable",
+			source: ptr("package cmd\n\nvar installCmdExtra = 1\n"),
+			want:   "",
+		},
+		{name: "install.go that does not parse", source: ptr("not go"), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if tt.source != nil {
+				require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
+				require.NoError(t, os.WriteFile(installPath, []byte(*tt.source), 0600))
+			}
+
+			got, err := findScaffoldedInstallCmd(sdkConfig)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestRegenerationKeepsAScaffoldedInstallCmd covers the migration path: the
+// generator reports an old install.go but leaves it for the developer to delete.
+func TestRegenerationKeepsAScaffoldedInstallCmd(t *testing.T) {
+	sdkConfig := generateInstallCmd(t)
+	old := "package cmd\n\nvar installCmd = struct{}{}\n"
+	require.NoError(t, os.WriteFile(installPath, []byte(old), 0600))
+
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	got, err := os.ReadFile(installPath)
+	require.NoError(t, err)
+	assert.Equal(t, old, string(got), "install.go must not be modified or deleted")
+	_, err = os.Stat(installGenPath)
+	assert.NoError(t, err)
+
+	path, err := findScaffoldedInstallCmd(sdkConfig)
+	require.NoError(t, err)
+	assert.Equal(t, installPath, path)
+}
+
+// TestScaffoldedInstallCmdWarning covers what the developer is told: which file
+// conflicts, what to do with module flags and what to delete.
+func TestScaffoldedInstallCmdWarning(t *testing.T) {
+	msg := scaffoldedInstallCmdWarning(installPath, &sdk.SdkConfig{ModuleName: "testmodule"})
+
+	assert.Contains(t, msg, installPath)
+	assert.Contains(t, msg, installGenPath)
+	assert.Contains(t, msg, "installCmd")
+	assert.Contains(t, msg, "Move any module flags into install hooks")
+	assert.Contains(t, msg, "delete "+installPath)
+}
+
+func ptr[T any](v T) *T { return &v }
