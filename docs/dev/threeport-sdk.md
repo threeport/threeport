@@ -27,6 +27,10 @@ This document covers three distinct things:
 > `install.go`.  When `threeport-sdk gen` finds an `install.go` that defines
 > `installCmd`, it reports it because it conflicts with the generated command.
 > Move any module flags into install hooks and delete `install.go`.
+>
+> A module that lists `cmd/<module>/cmd/install.go` in `ExcludeFiles` keeps its
+> own install command: the SDK generates no `install_gen.go` for it and says so.
+> To move to the generated command, remove that entry and delete `install.go`.
 
 ## SDK Config
 

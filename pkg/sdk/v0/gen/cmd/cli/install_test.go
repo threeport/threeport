@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -260,7 +261,10 @@ func TestRegenerationKeepsAScaffoldedInstallCmd(t *testing.T) {
 	old := "package cmd\n\nvar installCmd = struct{}{}\n"
 	require.NoError(t, os.WriteFile(installPath, []byte(old), 0600))
 
-	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	output := captureStdout(t, func() {
+		require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	})
+	assert.Contains(t, output, "conflicts with the generated "+installGenPath, "the developer must be told to delete install.go")
 
 	got, err := os.ReadFile(installPath)
 	require.NoError(t, err)
@@ -283,6 +287,82 @@ func TestScaffoldedInstallCmdWarning(t *testing.T) {
 	assert.Contains(t, msg, "installCmd")
 	assert.Contains(t, msg, "Move any module flags into install hooks")
 	assert.Contains(t, msg, "delete "+installPath)
+}
+
+// captureStdout returns what fn prints to standard output, which is where the
+// generator reports to the developer.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	original := os.Stdout
+	os.Stdout = writer
+	defer func() { os.Stdout = original }()
+
+	fn()
+
+	require.NoError(t, writer.Close())
+	out, err := io.ReadAll(reader)
+	require.NoError(t, err)
+
+	return string(out)
+}
+
+// ownInstallCmd is a module's hand-written install command, which defines
+// installCmd as the scaffolded one did.
+const ownInstallCmd = "package cmd\n\nvar installCmd = struct{}{} // the module's own\n"
+
+// TestInstallCmdHonorsAnInstallGoExclusion covers a module that listed install.go
+// in ExcludeFiles to keep its own install command. That opt-out still holds:
+// generating install_gen.go beside it would define installCmd twice and break
+// the plugin build, and telling the developer to delete install.go would remove
+// the module's only install command.
+func TestInstallCmdHonorsAnInstallGoExclusion(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
+	require.NoError(t, os.WriteFile(installPath, []byte(ownInstallCmd), 0600))
+
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{installPath},
+	}
+	output := captureStdout(t, func() {
+		require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	})
+
+	_, err := os.Stat(installGenPath)
+	assert.ErrorIs(t, err, os.ErrNotExist, "no second install command may be generated")
+	got, err := os.ReadFile(installPath)
+	require.NoError(t, err)
+	assert.Equal(t, ownInstallCmd, string(got))
+
+	assert.Contains(t, output, "skipped for "+installGenPath)
+	assert.Contains(t, output, "remove "+installPath+" from ExcludeFiles", "the developer must be told how to migrate")
+	assert.NotContains(t, output, "conflicts with the generated", "install.go is the module's only install command")
+}
+
+// TestInstallCmdExcludedFromGenerationDoesNotWarn covers a module that excludes
+// install_gen.go itself. Nothing is generated, so install.go conflicts with
+// nothing and is not reported.
+func TestInstallCmdExcludedFromGenerationDoesNotWarn(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
+	require.NoError(t, os.WriteFile(installPath, []byte(ownInstallCmd), 0600))
+
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{installGenPath},
+	}
+	output := captureStdout(t, func() {
+		require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	})
+
+	_, err := os.Stat(installGenPath)
+	assert.ErrorIs(t, err, os.ErrNotExist)
+	assert.NotContains(t, output, "conflicts with the generated")
 }
 
 func ptr[T any](v T) *T { return &v }

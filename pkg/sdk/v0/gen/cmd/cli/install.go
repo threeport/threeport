@@ -85,6 +85,23 @@ func scaffoldedInstallCmdWarning(path string, sdkConfig *sdk.SdkConfig) string {
 	)
 }
 
+// legacyInstallCmdExclusionMessage is the message for a module that excludes the
+// scaffolded install.go from generation. Before the install command became
+// boilerplate, that kept the module's own install command, so it still does:
+// generating install_gen.go beside it would define installCmd twice.
+func legacyInstallCmdExclusionMessage(sdkConfig *sdk.SdkConfig) string {
+	return fmt.Sprintf(
+		"source code generation skipped for %s because %s is in ExcludeFiles, "+
+			"which keeps the module's own install command. "+
+			"To use the generated install command, remove %s from ExcludeFiles, "+
+			"move any module flags into install hooks and delete %s",
+		installCmdFilepath(sdkConfig),
+		scaffoldedInstallCmdFilepath(sdkConfig),
+		scaffoldedInstallCmdFilepath(sdkConfig),
+		scaffoldedInstallCmdFilepath(sdkConfig),
+	)
+}
+
 // reportScaffoldedInstallCmd warns about a scaffolded install.go that defines
 // installCmd. The install command is boilerplate now, so the old file conflicts
 // with install_gen.go.
@@ -395,18 +412,25 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 
 	// write code to file if not excluded by SDK config
 	genFilepath := installCmdFilepath(sdkConfig)
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	switch {
+	case slices.Contains(sdkConfig.ExcludeFiles, genFilepath):
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
-	} else {
+	case slices.Contains(sdkConfig.ExcludeFiles, scaffoldedInstallCmdFilepath(sdkConfig)):
+		// the module opted out of generating its install command before it was
+		// boilerplate, so keep its own command and generate no second one
+		cli.Info(legacyInstallCmdExclusionMessage(sdkConfig))
+	default:
 		if _, err := util.WriteCodeToFile(f, genFilepath, true); err != nil {
 			return fmt.Errorf("failed to write generated code to file %s: %w", genFilepath, err)
 		}
 		cli.Info(fmt.Sprintf("source code for plugin install command written to %s", genFilepath))
-	}
 
-	// tell the developer about an install.go that now conflicts
-	if err := reportScaffoldedInstallCmd(sdkConfig); err != nil {
-		cli.Warning(err.Error())
+		// tell the developer about an install.go that now conflicts. Only when the
+		// generated command was written: otherwise install.go is the module's only
+		// install command and deleting it would remove that
+		if err := reportScaffoldedInstallCmd(sdkConfig); err != nil {
+			cli.Warning(err.Error())
+		}
 	}
 
 	return nil
