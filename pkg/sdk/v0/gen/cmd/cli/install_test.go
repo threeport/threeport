@@ -151,6 +151,25 @@ func TestInstallCmdKeepsTheFlagsTheInstallJobPasses(t *testing.T) {
 	assert.Contains(t, text, `"control-plane-name"`)
 }
 
+// TestInstallCmdUsesTheClusterAddressInTheInstallJob covers the install job on
+// a runtime whose recorded API endpoint a pod cannot reach, such as kind's host
+// address. The job runs in the control plane's cluster, so it must tell
+// kube.GetClient that the caller runs in the control plane. A fixed false
+// dials the recorded endpoint and fails there.
+func TestInstallCmdUsesTheClusterAddressInTheInstallJob(t *testing.T) {
+	generateInstallCmd(t)
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+
+	assert.Regexp(
+		t,
+		`kube\.GetClient\(\s*&kubeRuntimes\[0\],\s*os\.Getenv\("`+installer.ModuleInstallJobEnv+`"\) != "",`,
+		string(src),
+		"the Kubernetes client must use the in-cluster address when the install job sets "+installer.ModuleInstallJobEnv,
+	)
+}
+
 // TestInstallCmdIsRegeneratedOverEdits covers boilerplate semantics: a run of
 // the generator replaces whatever is in install_gen.go.
 func TestInstallCmdIsRegeneratedOverEdits(t *testing.T) {

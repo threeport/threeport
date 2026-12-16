@@ -258,13 +258,14 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			),
 			Line(),
 
-			Comment("get Kubernetes client"),
+			Comment("get Kubernetes client. The install job runs in the control plane's cluster, where the"),
+			Comment("runtime's recorded API endpoint can be unreachable, such as a kind host address"),
 			Id("dynamicInterface").Op(",").Id("restMapper").Op(",").Id("err").Op(":=").Qual(
 				"github.com/threeport/threeport/pkg/kube/v0",
 				"GetClient",
 			).Call(
 				Line().Op("&").Id("kubeRuntimes").Index(Lit(0)),
-				Line().Lit(false),
+				Line().Qual("os", "Getenv").Call(Lit(installer.ModuleInstallJobEnv)).Op("!=").Lit(""),
 				Line().Id("apiClient"),
 				Line().Id("apiEndpoint"),
 				Line().Id("encryptionKey"),
