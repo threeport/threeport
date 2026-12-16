@@ -415,6 +415,15 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	switch {
 	case slices.Contains(sdkConfig.ExcludeFiles, genFilepath):
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
+
+		// a module that maintains its own install_gen.go still clashes with an
+		// install.go that defines installCmd. With no install_gen.go, install.go
+		// is the module's only install command and there is nothing to report
+		if _, err := os.Stat(genFilepath); err == nil {
+			if err := reportScaffoldedInstallCmd(sdkConfig); err != nil {
+				cli.Warning(err.Error())
+			}
+		}
 	case slices.Contains(sdkConfig.ExcludeFiles, scaffoldedInstallCmdFilepath(sdkConfig)):
 		// the module opted out of generating its install command before it was
 		// boilerplate, so keep its own command and generate no second one

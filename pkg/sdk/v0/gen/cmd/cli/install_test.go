@@ -344,8 +344,8 @@ func TestInstallCmdHonorsAnInstallGoExclusion(t *testing.T) {
 }
 
 // TestInstallCmdExcludedFromGenerationDoesNotWarn covers a module that excludes
-// install_gen.go itself. Nothing is generated, so install.go conflicts with
-// nothing and is not reported.
+// install_gen.go itself and has no such file. Nothing is generated, so install.go
+// is its only install command, conflicts with nothing and is not reported.
 func TestInstallCmdExcludedFromGenerationDoesNotWarn(t *testing.T) {
 	t.Chdir(t.TempDir())
 	require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
@@ -363,6 +363,31 @@ func TestInstallCmdExcludedFromGenerationDoesNotWarn(t *testing.T) {
 	_, err := os.Stat(installGenPath)
 	assert.ErrorIs(t, err, os.ErrNotExist)
 	assert.NotContains(t, output, "conflicts with the generated")
+}
+
+// TestInstallCmdExcludedButPresentStillWarns covers a module that excludes
+// install_gen.go because it maintains its own copy, and still has an install.go
+// that defines installCmd. The two files do clash, so it is reported.
+func TestInstallCmdExcludedButPresentStillWarns(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
+	require.NoError(t, os.WriteFile(installPath, []byte(ownInstallCmd), 0600))
+	own := "package cmd\n\nvar installGenOwn = 1\n"
+	require.NoError(t, os.WriteFile(installGenPath, []byte(own), 0600))
+
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{installGenPath},
+	}
+	output := captureStdout(t, func() {
+		require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	})
+
+	got, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	assert.Equal(t, own, string(got), "an excluded file must not be regenerated")
+	assert.Contains(t, output, "conflicts with the generated "+installGenPath)
 }
 
 func ptr[T any](v T) *T { return &v }
