@@ -1380,8 +1380,30 @@ func (cpi *ControlPlaneInstaller) AuthConfigForInstall(
 		return authConfigFromPEM(certPEM, keyPEM)
 	}
 
+	// keep the CA an earlier install left in this namespace: its secrets are
+	// persistent, so the API still serves certificates signed by that CA, and
+	// a new one would sign client certificates the API refuses
+	hasCA, err := cpi.NamespaceHasCA(kubeClient)
+	if err != nil {
+		return nil, err
+	}
+	if hasCA {
+		return cpi.loadAuthConfigFromNamespace(kubeClient, mapper, cpi.Opts.Namespace)
+	}
+
 	// generate a new CA
 	return auth.GetAuthConfig()
+}
+
+// NamespaceHasCA reports whether the install namespace already holds the API
+// CA secret, left there by an earlier install.
+func (cpi *ControlPlaneInstaller) NamespaceHasCA(kubeClient dynamic.Interface) (bool, error) {
+	caCert, err := secretData(kubeClient, cpi.Opts.Namespace, ThreeportApiCaSecret, "tls.crt")
+	if err != nil {
+		return false, fmt.Errorf("failed to check for an existing api-ca secret: %w", err)
+	}
+
+	return caCert != "", nil
 }
 
 // StopWritersAndBackup stops writers in this namespace and backs that database up once.
