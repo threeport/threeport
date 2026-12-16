@@ -2030,6 +2030,12 @@ const DefaultAPIWaitTimeout = 15 * time.Minute
 // apiWaitInterval is the pause between version requests.
 const apiWaitInterval = 5 * time.Second
 
+// apiWaitNow and apiWaitSleep are the clock the wait reads and sleeps on.
+var (
+	apiWaitNow   = time.Now
+	apiWaitSleep = time.Sleep
+)
+
 // WaitForThreeportAPI retries a version request until the api answers with a
 // version.  A ready rest-api deployment does not mean that endpoint answers.
 // A timeout of zero or less waits DefaultAPIWaitTimeout.
@@ -2048,30 +2054,31 @@ func apiWaitTimeout(timeout time.Duration) time.Duration {
 	return timeout
 }
 
-// apiWaitAttempts returns how many version requests fit in the timeout: one
-// at the start and one after each interval.
-func apiWaitAttempts(timeout time.Duration) int {
-	return int(timeout/apiWaitInterval) + 1
-}
-
-// waitForThreeportAPI retries getVersion until it succeeds or timeout passes.
+// waitForThreeportAPI retries getVersion until it succeeds or the timeout
+// has passed.  The timeout counts the time the requests take as well as the
+// pauses between them, so a request that hangs does not stretch the wait.
+// No request starts after the deadline.
 func waitForThreeportAPI(timeout time.Duration, getVersion func() error) error {
 	timeout = apiWaitTimeout(timeout)
-	if err := util.Retry(apiWaitAttempts(timeout), int(apiWaitInterval/time.Second), func() error {
-		if err := getVersion(); err != nil {
-			Info(fmt.Sprintf("Connection attempt result: %s", err))
-			return fmt.Errorf("failed to get threeport API version: %w", err)
+	deadline := apiWaitNow().Add(timeout)
+	for {
+		err := getVersion()
+		if err == nil {
+			return nil
 		}
-		return nil
-	}); err != nil {
-		return fmt.Errorf(
-			"timed out after %s waiting for 200 response from threeport API: %w",
-			timeout,
-			err,
-		)
-	}
+		Info(fmt.Sprintf("Connection attempt result: %s", err))
 
-	return nil
+		// stop once the deadline has passed, and never pause past it
+		remaining := deadline.Sub(apiWaitNow())
+		if remaining <= 0 {
+			return fmt.Errorf(
+				"timed out after %s waiting for 200 response from threeport API: failed to get threeport API version: %w",
+				timeout,
+				err,
+			)
+		}
+		apiWaitSleep(min(apiWaitInterval, remaining))
+	}
 }
 
 // EnsureBootstrapObjects registers the kubernetes runtime and control plane
