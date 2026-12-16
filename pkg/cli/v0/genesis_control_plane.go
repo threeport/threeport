@@ -134,6 +134,9 @@ type GenesisControlPlaneCLIArgs struct {
 	// database node.  Empty uses the tier's.
 	MessageBrokerStorageSize string
 	DatabaseStorageSize      string
+
+	// How long to wait for the threeport API to answer after install
+	APIWaitTimeout time.Duration
 }
 
 // Uninstaller contains the necessary information to uninstall a control plane
@@ -251,6 +254,7 @@ func (a *GenesisControlPlaneCLIArgs) CreateInstaller() (*threeport.ControlPlaneI
 	cpi.Opts.InfraOnly = a.InfraOnly
 	cpi.Opts.RestApiLoadBalancer = true
 	cpi.Opts.TeardownOnFailure = a.TeardownOnFailure
+	cpi.Opts.APIWaitTimeout = a.APIWaitTimeout
 	cpi.Opts.LocalRegistry = a.LocalRegistry
 	cpi.Opts.KindPortMappings = a.KindPortMappings
 	cpi.Opts.K8sApiAllowedCidrs = a.K8sApiAllowedCidrs
@@ -898,8 +902,8 @@ func CreateGenesisControlPlane(customInstaller *threeport.ControlPlaneInstaller)
 
 	// wait for API server to start running
 	Info(fmt.Sprintf("Waiting for threeport API to start running at %s", threeportAPIEndpoint))
-	if err := WaitForThreeportAPI(apiClient, threeportAPIEndpoint); err != nil {
-		return uninstaller.cleanOnCreateError("threeport API did not become reachable", err)
+	if err := WaitForThreeportAPI(apiClient, threeportAPIEndpoint, cpi.Opts.APIWaitTimeout); err != nil {
+		return uninstaller.cleanOnCreateError("threeport API did not become reachable; give it longer with --api-wait-timeout", err)
 	}
 	Info("Threeport API is running")
 
@@ -2017,22 +2021,52 @@ func ensureBootstrapKubernetesRuntime(
 	return def, inst, nil
 }
 
+// DefaultAPIWaitTimeout is how long an install waits for the threeport API to
+// answer.  The API answers only once the database migrations have run, and on
+// a dev tier cluster, where the database is held to half a CPU, the first
+// migration alone takes about six minutes.
+const DefaultAPIWaitTimeout = 15 * time.Minute
+
+// apiWaitInterval is the pause between version requests.
+const apiWaitInterval = 5 * time.Second
+
 // WaitForThreeportAPI retries a version request until the api answers with a
 // version.  A ready rest-api deployment does not mean that endpoint answers.
-func WaitForThreeportAPI(apiClient *http.Client, apiEndpoint string) error {
-	// retry the version request for up to five minutes
-	attemptsMax := 60
-	waitDurationSeconds := 5
-	if err := util.Retry(attemptsMax, waitDurationSeconds, func() error {
-		if _, err := client.GetRestApiVersion(apiClient, apiEndpoint); err != nil {
+// A timeout of zero or less waits DefaultAPIWaitTimeout.
+func WaitForThreeportAPI(apiClient *http.Client, apiEndpoint string, timeout time.Duration) error {
+	return waitForThreeportAPI(timeout, func() error {
+		_, err := client.GetRestApiVersion(apiClient, apiEndpoint)
+		return err
+	})
+}
+
+// apiWaitTimeout returns the timeout, or the default for zero or less.
+func apiWaitTimeout(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return DefaultAPIWaitTimeout
+	}
+	return timeout
+}
+
+// apiWaitAttempts returns how many version requests fit in the timeout: one
+// at the start and one after each interval.
+func apiWaitAttempts(timeout time.Duration) int {
+	return int(timeout/apiWaitInterval) + 1
+}
+
+// waitForThreeportAPI retries getVersion until it succeeds or timeout passes.
+func waitForThreeportAPI(timeout time.Duration, getVersion func() error) error {
+	timeout = apiWaitTimeout(timeout)
+	if err := util.Retry(apiWaitAttempts(timeout), int(apiWaitInterval/time.Second), func() error {
+		if err := getVersion(); err != nil {
 			Info(fmt.Sprintf("Connection attempt result: %s", err))
 			return fmt.Errorf("failed to get threeport API version: %w", err)
 		}
 		return nil
 	}); err != nil {
 		return fmt.Errorf(
-			"timed out after %d seconds waiting for 200 response from threeport API: %w",
-			attemptsMax*waitDurationSeconds,
+			"timed out after %s waiting for 200 response from threeport API: %w",
+			timeout,
 			err,
 		)
 	}
@@ -2063,7 +2097,7 @@ func EnsureBootstrapObjects(cpi *threeport.ControlPlaneInstaller) error {
 
 	// wait until the api answers
 	Info(fmt.Sprintf("Waiting for threeport API to start running at %s", controlPlaneConfig.APIServer))
-	if err := WaitForThreeportAPI(apiClient, controlPlaneConfig.APIServer); err != nil {
+	if err := WaitForThreeportAPI(apiClient, controlPlaneConfig.APIServer, cpi.Opts.APIWaitTimeout); err != nil {
 		return fmt.Errorf("threeport API did not become reachable: %w", err)
 	}
 

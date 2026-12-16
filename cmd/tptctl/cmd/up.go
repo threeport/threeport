@@ -303,6 +303,11 @@ func init() {
 		"teardown-on-failure", true,
 		"Tear down control plane resources if the install fails. Pass =false to leave partial state in place for debugging.",
 	)
+	UpCmd.Flags().DurationVar(
+		&cliArgs.APIWaitTimeout,
+		"api-wait-timeout", cli.DefaultAPIWaitTimeout,
+		"How long to wait for the threeport API to answer once the control plane is installed. The API answers only after the database migrations have run, which is slow on a dev tier cluster.",
+	)
 	UpCmd.Flags().BoolVar(
 		&cliArgs.ControlPlaneOnly,
 		"control-plane-only", false, "Deploy the control plane on an existing runtime. Defaults to false.",

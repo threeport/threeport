@@ -69,6 +69,12 @@ as the default Kubernetes runtime for tenant workloads.
 Other `tptctl up` flags you may use include `--debug`, `--teardown-on-failure`,
 and `--force-overwrite-config`. Run `tptctl up --help` for the full list.
 
+Once the control plane is installed, `tptctl up` waits up to 15 minutes for the
+threeport API to answer. The API answers only after the database migrations
+have run, and on a dev tier cluster the first migration takes about six minutes.
+Set a different limit with `--api-wait-timeout`, for example
+`--api-wait-timeout 25m`.
+
 A production control plane, which you ask for with `--tier production`, backs
 its database up to a Cloud Storage bucket in another region. Choose that region with
 `--gcp-backup-region`. See
