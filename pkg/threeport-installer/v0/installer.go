@@ -1,6 +1,8 @@
 package v0
 
 import (
+	"time"
+
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 )
 
@@ -208,6 +210,10 @@ type Options struct {
 
 	// Automatically tear down control plane resources if an error is encountered.
 	TeardownOnFailure bool
+
+	// How long to wait for the threeport API to answer after install.  Zero
+	// uses the default.
+	APIWaitTimeout time.Duration
 
 	// NamespacePresence records whether the control plane namespace was
 	// already in the cluster when this install started. A teardown that

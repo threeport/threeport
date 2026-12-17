@@ -134,6 +134,9 @@ type GenesisControlPlaneCLIArgs struct {
 	// database node.  Empty uses the tier's.
 	MessageBrokerStorageSize string
 	DatabaseStorageSize      string
+
+	// How long to wait for the threeport API to answer after install
+	APIWaitTimeout time.Duration
 }
 
 // Uninstaller contains the necessary information to uninstall a control plane
@@ -251,6 +254,7 @@ func (a *GenesisControlPlaneCLIArgs) CreateInstaller() (*threeport.ControlPlaneI
 	cpi.Opts.InfraOnly = a.InfraOnly
 	cpi.Opts.RestApiLoadBalancer = true
 	cpi.Opts.TeardownOnFailure = a.TeardownOnFailure
+	cpi.Opts.APIWaitTimeout = a.APIWaitTimeout
 	cpi.Opts.LocalRegistry = a.LocalRegistry
 	cpi.Opts.KindPortMappings = a.KindPortMappings
 	cpi.Opts.K8sApiAllowedCidrs = a.K8sApiAllowedCidrs
@@ -898,8 +902,8 @@ func CreateGenesisControlPlane(customInstaller *threeport.ControlPlaneInstaller)
 
 	// wait for API server to start running
 	Info(fmt.Sprintf("Waiting for threeport API to start running at %s", threeportAPIEndpoint))
-	if err := WaitForThreeportAPI(apiClient, threeportAPIEndpoint); err != nil {
-		return uninstaller.cleanOnCreateError("threeport API did not become reachable", err)
+	if err := WaitForThreeportAPI(apiClient, threeportAPIEndpoint, cpi.Opts.APIWaitTimeout); err != nil {
+		return uninstaller.cleanOnCreateError("threeport API did not become reachable; give it longer with --api-wait-timeout", err)
 	}
 	Info("Threeport API is running")
 
@@ -2017,27 +2021,64 @@ func ensureBootstrapKubernetesRuntime(
 	return def, inst, nil
 }
 
+// DefaultAPIWaitTimeout is how long an install waits for the threeport API to
+// answer.  The API answers only once the database migrations have run, and on
+// a dev tier cluster, where the database is held to half a CPU, the first
+// migration alone takes about six minutes.
+const DefaultAPIWaitTimeout = 15 * time.Minute
+
+// apiWaitInterval is the pause between version requests.
+const apiWaitInterval = 5 * time.Second
+
+// apiWaitNow and apiWaitSleep are the clock the wait reads and sleeps on.
+var (
+	apiWaitNow   = time.Now
+	apiWaitSleep = time.Sleep
+)
+
 // WaitForThreeportAPI retries a version request until the api answers with a
 // version.  A ready rest-api deployment does not mean that endpoint answers.
-func WaitForThreeportAPI(apiClient *http.Client, apiEndpoint string) error {
-	// retry the version request for up to five minutes
-	attemptsMax := 60
-	waitDurationSeconds := 5
-	if err := util.Retry(attemptsMax, waitDurationSeconds, func() error {
-		if _, err := client.GetRestApiVersion(apiClient, apiEndpoint); err != nil {
-			Info(fmt.Sprintf("Connection attempt result: %s", err))
-			return fmt.Errorf("failed to get threeport API version: %w", err)
-		}
-		return nil
-	}); err != nil {
-		return fmt.Errorf(
-			"timed out after %d seconds waiting for 200 response from threeport API: %w",
-			attemptsMax*waitDurationSeconds,
-			err,
-		)
-	}
+// A timeout of zero or less waits DefaultAPIWaitTimeout.
+func WaitForThreeportAPI(apiClient *http.Client, apiEndpoint string, timeout time.Duration) error {
+	return waitForThreeportAPI(timeout, func() error {
+		_, err := client.GetRestApiVersion(apiClient, apiEndpoint)
+		return err
+	})
+}
 
-	return nil
+// apiWaitTimeout returns the timeout, or the default for zero or less.
+func apiWaitTimeout(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return DefaultAPIWaitTimeout
+	}
+	return timeout
+}
+
+// waitForThreeportAPI retries getVersion until it succeeds or the timeout
+// has passed.  The timeout counts the time the requests take as well as the
+// pauses between them, so a request that hangs does not stretch the wait.
+// No request starts after the deadline.
+func waitForThreeportAPI(timeout time.Duration, getVersion func() error) error {
+	timeout = apiWaitTimeout(timeout)
+	deadline := apiWaitNow().Add(timeout)
+	for {
+		err := getVersion()
+		if err == nil {
+			return nil
+		}
+		Info(fmt.Sprintf("Connection attempt result: %s", err))
+
+		// stop once the deadline has passed, and never pause past it
+		remaining := deadline.Sub(apiWaitNow())
+		if remaining <= 0 {
+			return fmt.Errorf(
+				"timed out after %s waiting for 200 response from threeport API: failed to get threeport API version: %w",
+				timeout,
+				err,
+			)
+		}
+		apiWaitSleep(min(apiWaitInterval, remaining))
+	}
 }
 
 // EnsureBootstrapObjects registers the kubernetes runtime and control plane
@@ -2063,7 +2104,7 @@ func EnsureBootstrapObjects(cpi *threeport.ControlPlaneInstaller) error {
 
 	// wait until the api answers
 	Info(fmt.Sprintf("Waiting for threeport API to start running at %s", controlPlaneConfig.APIServer))
-	if err := WaitForThreeportAPI(apiClient, controlPlaneConfig.APIServer); err != nil {
+	if err := WaitForThreeportAPI(apiClient, controlPlaneConfig.APIServer, cpi.Opts.APIWaitTimeout); err != nil {
 		return fmt.Errorf("threeport API did not become reachable: %w", err)
 	}
 
