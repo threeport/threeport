@@ -24,7 +24,8 @@ module's install hooks, which the SDK config names under `Installer.Hooks`. It i
 copied to `pkg/installer/v0/hooks/` before generation, so compiling the module
 checks that the generated installer and the hooks interface fit together. The
 hooks also give the module an install config, which the tests under
-`testdata/installer/` run through the generated installer.
+`testdata/installer/` run through the generated installer. The hooks require a
+token, so `testdata/install-config.yaml` supplies one to `mage test:moduleInstall`.
 
 Everything else is generated, including the API types, which
 `threeport-sdk create` scaffolds from `sdk-config.yaml`. A checked-in copy would

@@ -1164,12 +1164,20 @@ func (Test) ModuleInstall() error {
 		return fmt.Errorf("failed to install tptctl: %w", err)
 	}
 
+	// the test module's hooks require an install config, so give it one. The path
+	// is absolute because the plugin runs as a subprocess of tptctl
+	installConfig, err := filepath.Abs(filepath.Join(moduleTestPath, "testdata", "install-config.yaml"))
+	if err != nil {
+		return fmt.Errorf("failed to find the test module's install config: %w", err)
+	}
+
 	// install the module with the same registry and imagePullPolicy Always
 	if err := util.RunCommandStreamOutputInDir(
 		moduleTestPath,
 		filepath.Join(installDir(), "tptctl"),
 		moduleTestBinary, "install", "--debug",
 		"-r", installer.DevImageNamespace,
+		"--install-config", installConfig,
 	); err != nil {
 		return fmt.Errorf("failed to install the module: %w", err)
 	}
