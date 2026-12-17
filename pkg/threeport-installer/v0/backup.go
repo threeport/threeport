@@ -91,6 +91,11 @@ func databaseBackupStatements(bucket, namespace string, moduleDatabases []string
 	}
 	uri := DatabaseBackupURI(bucket, namespace)
 	statements := []string{fmt.Sprintf("BACKUP DATABASE %s INTO '%s';", targets, uri)}
+
+	// a backup of the control plane database alone leaves the schedule as it
+	// is: the backup may go to another bucket than the schedule's, and a
+	// control plane may have no schedule at all.  A restore sets the schedule
+	// to the databases it restores, in the schedule's own bucket
 	if len(moduleDatabases) == 0 {
 		return statements, nil
 	}

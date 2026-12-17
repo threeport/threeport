@@ -918,3 +918,39 @@ func TestScaleStatefulSetsToZeroStopsOnlyRunningStatefulSets(t *testing.T) {
 	replicas, _, _ := unstructured.NestedInt64(deployment.Object, "spec", "replicas")
 	assert.Equal(t, int64(1), replicas)
 }
+
+// TestARestoreWithNoModuleDatabaseSetsTheScheduleToTheControlPlanes covers a
+// restore whose source recorded no module database, as every source does now:
+// it points the schedule, in the schedule's bucket, at the control plane's
+// database alone, which drops a module database an earlier version added.
+func TestARestoreWithNoModuleDatabaseSetsTheScheduleToTheControlPlanes(t *testing.T) {
+	core, err := DatabaseRestoreStatements(
+		DatabaseName,
+		"threeport",
+		DatabaseBackupURI("source-bucket", "primary-02"),
+		DatabaseBackupURI("schedule-bucket", "primary-03"),
+		LatestBackup,
+	)
+	require.NoError(t, err)
+	phases, err := withModuleDatabaseRestores(
+		core,
+		[]string{},
+		"threeport",
+		"source-bucket",
+		"primary-02",
+		"schedule-bucket",
+		"primary-03",
+		LatestBackup,
+	)
+	require.NoError(t, err)
+
+	assert.Equal(
+		t,
+		[]string{
+			"BACKUP DATABASE threeport_api INTO 'gs://schedule-bucket/primary-03/threeport_api?AUTH=implicit'",
+			"DROP SCHEDULES WITH x AS (SHOW SCHEDULES) SELECT id FROM x WHERE label = 'threeport_api_backup';",
+			"CREATE SCHEDULE threeport_api_backup FOR BACKUP DATABASE threeport_api INTO 'gs://schedule-bucket/primary-03/threeport_api?AUTH=implicit' RECURRING '@hourly' FULL BACKUP '@daily' WITH SCHEDULE OPTIONS ignore_existing_backups;",
+		},
+		phases.Backup,
+	)
+}

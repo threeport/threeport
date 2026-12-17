@@ -250,7 +250,8 @@ func TestDatabaseBackupStatementsIncludesEachModuleDatabase(t *testing.T) {
 		"CREATE SCHEDULE threeport_api_backup FOR BACKUP DATABASE threeport_api, threeport_acme_api INTO 'gs://bucket/primary-02/threeport_api?AUTH=implicit' RECURRING '@hourly' FULL BACKUP '@daily' WITH SCHEDULE OPTIONS ignore_existing_backups;",
 	}, got)
 
-	// a backup with no module database leaves the schedule unchanged
+	// a backup with no module database leaves the schedule alone: it may go
+	// to another bucket, and the control plane may have no schedule
 	coreOnly, err := databaseBackupStatements("bucket", "primary-02", nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{
