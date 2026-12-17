@@ -1,6 +1,7 @@
 package installer
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -231,22 +232,64 @@ func TestTheInstallerGivesItsHooksWhatItHas(t *testing.T) {
 	}
 }
 
+// captureStdout returns what fn prints to standard output, which is where the
+// generator reports to the developer.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+	original := os.Stdout
+	os.Stdout = writer
+	defer func() { os.Stdout = original }()
+
+	fn()
+
+	require.NoError(t, writer.Close())
+	out, err := io.ReadAll(reader)
+	require.NoError(t, err)
+
+	return string(out)
+}
+
+// generateExcludedInstaller runs the installer generator for a module that
+// excludes installer_gen.go, with the given hooks, and returns what it printed.
+func generateExcludedInstaller(t *testing.T, hooks *sdk.InstallHooks) string {
+	t.Helper()
+
+	t.Chdir(t.TempDir())
+
+	return captureStdout(t, func() {
+		require.NoError(t, GenInstaller(
+			&gen.Generator{Module: true, ModulePath: "example.com/widget-module"},
+			&sdk.SdkConfig{
+				ModuleName:   "Widget",
+				ApiNamespace: "widget.example.com",
+				ExcludeFiles: []string{installerFilepath},
+				Installer:    sdk.InstallerConfig{Hooks: hooks},
+			},
+		))
+	})
+}
+
 // TestHooksOnAnExcludedInstallerAreReported checks a module that excludes the
 // installer is told its hooks never run, and that no installer is written.
 func TestHooksOnAnExcludedInstallerAreReported(t *testing.T) {
-	t.Chdir(t.TempDir())
-	require.NoError(t, GenInstaller(
-		&gen.Generator{Module: true, ModulePath: "example.com/widget-module"},
-		&sdk.SdkConfig{
-			ModuleName:   "Widget",
-			ApiNamespace: "widget.example.com",
-			ExcludeFiles: []string{installerFilepath},
-			Installer: sdk.InstallerConfig{Hooks: &sdk.InstallHooks{
-				PackagePath: "example.com/widget-module/pkg/installer/v0/hooks",
-				FuncName:    "NewInstallHooks",
-			}},
-		},
-	))
+	output := generateExcludedInstaller(t, &sdk.InstallHooks{
+		PackagePath: "example.com/widget-module/pkg/installer/v0/hooks",
+		FuncName:    "NewInstallHooks",
+	})
 
 	assert.NoFileExists(t, installerFilepath)
+	assert.Contains(t, output, "warning: Installer.Hooks is set but "+installerFilepath+" is excluded, so the hooks never run")
+}
+
+// TestAnExcludedInstallerWithoutHooksIsNotWarnedAbout checks the warning is
+// only for a module that configured hooks.
+func TestAnExcludedInstallerWithoutHooksIsNotWarnedAbout(t *testing.T) {
+	output := generateExcludedInstaller(t, nil)
+
+	assert.NoFileExists(t, installerFilepath)
+	assert.Contains(t, output, "source code generation skipped for "+installerFilepath)
+	assert.NotContains(t, output, "hooks never run")
 }
