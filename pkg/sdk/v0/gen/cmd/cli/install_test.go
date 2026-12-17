@@ -531,18 +531,23 @@ func TestInstallCmdSharesItsHooksWithTheInstaller(t *testing.T) {
 	assert.Contains(t, text, "inst.InstallConfig = installConfig")
 }
 
-// TestInstallCmdRefusesAnInstallConfigItCannotDelegate covers an install on
-// another control plane, which doesn't pass the install config to the install
-// job yet.  It is refused before anything is recorded, and the check is made
-// only when there is something to refuse.
-func TestInstallCmdRefusesAnInstallConfigItCannotDelegate(t *testing.T) {
+// TestInstallCmdCarriesTheInstallConfigToAChild covers an install on another
+// control plane: the command hands the install config to the call that stores it
+// in the child's namespace, with whether the user supplied a file or a flag, and
+// no longer refuses either.
+func TestInstallCmdCarriesTheInstallConfigToAChild(t *testing.T) {
 	text := generatedInstallCmd(t, false)
 
-	check := strings.Index(text, "cli.InstallDelegates(")
-	require.NotEqual(t, -1, check)
-	assert.Less(t, check, strings.Index(text, "cli.InstallThroughController("), "the check must come before the install is recorded")
-	assert.Regexp(t, `if installConfigFile != "" \|\| moduleFlags\.Changed\(\) \{`, text)
-	assert.Contains(t, text, "can't be used with --control-plane-name yet")
+	assert.NotContains(t, text, "cli.InstallDelegates(")
+	assert.NotContains(t, text, "can't be used with --control-plane-name")
+	assert.Contains(t, text, "cli.InstallThroughControllerWithInputs(")
+	assert.Regexp(t, `(?s)installInputs := &cli\.ModuleInstallInputs\{.*Config:\s+installConfig,`, text)
+	assert.Regexp(t, `Supplied:\s+installConfigFile != "" \|\| moduleFlags\.Changed\(\),`, text)
+	assert.Less(t,
+		strings.Index(text, "installInputs := "),
+		strings.Index(text, "cli.InstallThroughControllerWithInputs("),
+		"the inputs are built before the install is recorded",
+	)
 }
 
 // TestInstallCmdOfAnExcludedInstallerTakesNoHooks covers a module that keeps its

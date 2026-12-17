@@ -337,42 +337,22 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			hookOutput(excludesInstaller, Id("_").Op("=").Id("installConfig")),
 			Line(),
 
-			Comment("a delegated install doesn't carry the install config to the control plane's"),
-			Comment("install job, so refuse it before anything is recorded and not drop it"),
-			If(Id("installConfigFile").Op("!=").Lit("").Op("||").Id("moduleFlags").Dot("Changed").Call()).Block(
-				List(Id("delegates"), Err()).Op(":=").Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"InstallDelegates",
-				).Call(
-					Id("apiClient"), Id("apiEndpoint"), Id("installControlPlaneName"),
-				),
-				If(Err().Op("!=").Nil()).Block(
-					Qual(
-						"github.com/threeport/threeport/pkg/cli/v0",
-						"Error",
-					).Call(Lit("failed to install module"), Id("err")),
-					Qual("os", "Exit").Call(Lit(1)),
-				),
-				If(Id("delegates")).Block(
-					Qual(
-						"github.com/threeport/threeport/pkg/cli/v0",
-						"Error",
-					).Call(
-						Lit("failed to install module"),
-						Qual("errors", "New").Call(Lit(
-							"--"+installer.ModuleInputsFlag+" and module install flags can't be used with --control-plane-name yet: "+
-								"the install config isn't passed to the control plane's install job",
-						)),
-					),
-					Qual("os", "Exit").Call(Lit(1)),
-				),
-			),
+			Comment("a delegated install stores the install config in the child's control plane"),
+			Comment("namespace, where the control plane's install job reads it"),
+			Id("installInputs").Op(":=").Op("&").Qual(
+				"github.com/threeport/threeport/pkg/cli/v0",
+				"ModuleInstallInputs",
+			).Values(Dict{
+				Id("Config"): Id("installConfig"),
+				Id("Supplied"): Id("installConfigFile").Op("!=").Lit("").Op("||").
+					Id("moduleFlags").Dot("Changed").Call(),
+			}),
 			Line(),
 
 			Comment("record the install on a child when this command is pointed at a parent"),
 			List(Id("delegated"), Err()).Op(":=").Qual(
 				"github.com/threeport/threeport/pkg/cli/v0",
-				"InstallThroughController",
+				"InstallThroughControllerWithInputs",
 			).Call(
 				Line().Id("apiClient"),
 				Line().Id("apiEndpoint"),
@@ -381,6 +361,7 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				Line().Lit(moduleAPIName),
 				Line().Id("controlPlaneImageRepo"),
 				Line().Id("controlPlaneImageTag"),
+				Line().Id("installInputs"),
 				Line().Id("moduleNamespace"),
 				Line(),
 			),

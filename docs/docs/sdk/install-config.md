@@ -120,7 +120,28 @@ Control who can read Secrets in the control plane's namespace accordingly.
 
 ## Install on a Child Control Plane
 
-The install config isn't passed to an install the control plane runs for a child
-yet. `--install-config` and module flags are refused together with
-`--control-plane-name`, so a config is never silently dropped. Install on the
-child control plane directly, with the Threeport config pointing at the child.
+An install on a child, with `--control-plane-name`, is run by the parent's
+control plane in an install job in the child's namespace. `--install-config` and
+module flags work with it:
+
+1. The command writes the install config into the child's control plane
+   namespace, in the same Secret a direct install uses, before it records the
+   install request. A request refused because another install is pending writes
+   nothing.
+2. The install job mounts the Secret and runs the plugin with `--install-config`
+   pointing at it. A module with no stored install config gets a job with the
+   same arguments as before, so plugins built before install configs still run.
+
+Without a file or flags, the install uses the config the child already has. A
+child with none gets the module's defaults, which the module's `Validate` hook
+may refuse. The install job, not the command, reports that, so check the job's
+logs if a delegated install fails.
+
+The Secret stays after the install, so repairing a module's install on the
+child, which runs the install job again, starts from it. A blue-green upgrade of
+a child copies each module's install config Secret into the new control plane
+namespace.
+
+A plugin built before install configs doesn't have `--install-config`. If the
+child has a stored config and that module is rolled back to such a plugin, the
+install job fails on the unknown flag.

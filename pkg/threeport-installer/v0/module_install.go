@@ -88,6 +88,12 @@ const (
 	moduleInstallConfigPath     = "/root/.threeport/config.yaml"
 	moduleWorkloadPrefix        = "threeport-"
 	moduleInstallServiceAccount = "module-install"
+
+	// moduleInputsMountPath is the directory the stored install config is
+	// mounted at.  It is a directory, not a subPath, so the pod sees the
+	// Secret's current contents.
+	moduleInputsMountPath = "/etc/threeport/install-config"
+	moduleInputsVolume    = "install-config"
 )
 
 // moduleInstallBindingName returns the cluster role binding name for one control plane.
@@ -504,8 +510,12 @@ func EnsureModuleInstallJob(
 	); err != nil {
 		return false, err
 	}
+	hasInputs, err := ModuleInputsStored(kubeClient, namespace, kebab)
+	if err != nil {
+		return false, err
+	}
 	_, err = kube.CreateResource(
-		moduleInstallJob(namespace, kebab, module, moduleNamespace, attempts), kubeClient, *mapper,
+		moduleInstallJob(namespace, kebab, module, moduleNamespace, attempts, hasInputs), kubeClient, *mapper,
 	)
 	if err != nil {
 		return false, fmt.Errorf("failed to create module install job %s: %w", name, err)
@@ -883,12 +893,33 @@ func moduleInstallConfig(
 	return yaml.Marshal(config)
 }
 
-// moduleInstallJob returns the job that runs one module install.
+// ModuleInputsStored reports whether the control plane namespace holds the
+// module's stored install config.  A module that was never given one, or whose
+// plugin predates install configs, has none, and its job runs without it.
+func ModuleInputsStored(kubeClient dynamic.Interface, namespace, kebab string) (bool, error) {
+	name := ModuleInputsSecretName(kebab)
+	_, err := kubeClient.Resource(schema.GroupVersionResource{
+		Version: "v1", Resource: "secrets",
+	}).Namespace(namespace).Get(context.TODO(), name, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to get module install config %s: %w", name, err)
+	}
+
+	return true, nil
+}
+
+// moduleInstallJob returns the job that runs one module install.  When the
+// module has a stored install config, the job mounts it and passes it to the
+// plugin with --install-config.
 func moduleInstallJob(
 	namespace, kebab string,
 	module *api.ModuleApi,
 	moduleNamespace string,
 	attempts int64,
+	hasInputs bool,
 ) *unstructured.Unstructured {
 	// pass a module namespace only when the request named one
 	args := []interface{}{
@@ -900,6 +931,38 @@ func moduleInstallJob(
 	}
 	if moduleNamespace != "" {
 		args = append(args, "--"+ModuleNamespaceFlag, moduleNamespace)
+	}
+
+	// mount the stored install config and name it, so a plugin that predates
+	// install configs is never given a flag it doesn't have
+	volumeMounts := []interface{}{
+		map[string]interface{}{
+			"name":      "config",
+			"mountPath": moduleInstallConfigPath,
+			"subPath":   moduleInstallConfigKey,
+		},
+	}
+	volumes := []interface{}{
+		map[string]interface{}{
+			"name": "config",
+			"secret": map[string]interface{}{
+				"secretName": moduleInstallSecretName(kebab, namespace),
+			},
+		},
+	}
+	if hasInputs {
+		args = append(args, "--"+ModuleInputsFlag, moduleInputsMountPath+"/"+ModuleInputsKey)
+		volumeMounts = append(volumeMounts, map[string]interface{}{
+			"name":      moduleInputsVolume,
+			"mountPath": moduleInputsMountPath,
+			"readOnly":  true,
+		})
+		volumes = append(volumes, map[string]interface{}{
+			"name": moduleInputsVolume,
+			"secret": map[string]interface{}{
+				"secretName": ModuleInputsSecretName(kebab),
+			},
+		})
 	}
 
 	// label the pod the database admits, mount the config, and run the install
@@ -941,23 +1004,10 @@ func moduleInstallJob(
 								map[string]interface{}{"name": "HOME", "value": "/root"},
 								map[string]interface{}{"name": ModuleInstallJobEnv, "value": "true"},
 							},
-							"volumeMounts": []interface{}{
-								map[string]interface{}{
-									"name":      "config",
-									"mountPath": moduleInstallConfigPath,
-									"subPath":   moduleInstallConfigKey,
-								},
-							},
+							"volumeMounts": volumeMounts,
 						},
 					},
-					"volumes": []interface{}{
-						map[string]interface{}{
-							"name": "config",
-							"secret": map[string]interface{}{
-								"secretName": moduleInstallSecretName(kebab, namespace),
-							},
-						},
-					},
+					"volumes": volumes,
 				},
 			},
 		},

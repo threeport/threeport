@@ -369,3 +369,80 @@ func TestReinstallingReplacesTheStoredInstallConfig(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, decoded, "two")
 }
+
+// TestModuleInputsStoredReportsTheSecret checks the install job's question: is
+// there a stored install config for this module in this namespace.
+func TestModuleInputsStoredReportsTheSecret(t *testing.T) {
+	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+
+	stored, err := ModuleInputsStored(kubeClient, "ns", "widget")
+	require.NoError(t, err)
+	assert.False(t, stored)
+
+	require.NoError(t, StoreModuleInstallInputs(
+		kubeClient, inputsSecretMapper(), "ns", "widget", &widgetInputs{Region: "one"},
+	))
+
+	stored, err = ModuleInputsStored(kubeClient, "ns", "widget")
+	require.NoError(t, err)
+	assert.True(t, stored)
+
+	stored, err = ModuleInputsStored(kubeClient, "ns", "gadget")
+	require.NoError(t, err)
+	assert.False(t, stored, "another module's config is not this module's")
+
+	stored, err = ModuleInputsStored(kubeClient, "other", "widget")
+	require.NoError(t, err)
+	assert.False(t, stored, "another namespace's config is not this one's")
+}
+
+// TestModuleInstallInputsAreCopiedToTheReplacementNamespace checks a blue-green
+// upgrade carries each module's install config, and only those, into the new
+// control plane's namespace.
+func TestModuleInstallInputsAreCopiedToTheReplacementNamespace(t *testing.T) {
+	kubeClient := newSecretListingClient()
+	mapper := inputsSecretMapper()
+	require.NoError(t, StoreModuleInstallInputs(kubeClient, mapper, "old", "widget", &widgetInputs{Region: "one"}))
+	require.NoError(t, StoreModuleInstallInputs(kubeClient, mapper, "old", "gadget", &widgetInputs{Region: "two"}))
+	unrelated := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata":   map[string]interface{}{"name": "encryption-key", "namespace": "old"},
+		"data":       map[string]interface{}{"key": util.Base64Encode("value")},
+	}}
+	_, err := kubeClient.Resource(secretsResource).Namespace("old").Create(context.TODO(), unrelated, metav1.CreateOptions{})
+	require.NoError(t, err)
+
+	require.NoError(t, CopyModuleInstallInputs(kubeClient, mapper, "old", "new"))
+
+	for name, region := range map[string]string{"widget": "one", "gadget": "two"} {
+		secret, err := kubeClient.Resource(secretsResource).Namespace("new").
+			Get(context.TODO(), ModuleInputsSecretName(name), metav1.GetOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, name, secret.GetLabels()[moduleInputsLabel], "the label that marks a stored config is kept")
+		data, _, _ := unstructured.NestedString(secret.Object, "data", ModuleInputsKey)
+		decoded, err := util.Base64Decode(data)
+		require.NoError(t, err)
+		assert.Contains(t, decoded, region)
+	}
+	_, err = kubeClient.Resource(secretsResource).Namespace("new").
+		Get(context.TODO(), "encryption-key", metav1.GetOptions{})
+	assert.Error(t, err, "only the install configs are copied")
+}
+
+// TestCopyingInstallInputsFromANamespaceWithNoneIsNotAnError covers a control
+// plane none of whose modules has an install config.
+func TestCopyingInstallInputsFromANamespaceWithNoneIsNotAnError(t *testing.T) {
+	kubeClient := newSecretListingClient()
+
+	require.NoError(t, CopyModuleInstallInputs(kubeClient, inputsSecretMapper(), "old", "new"))
+}
+
+// newSecretListingClient returns a fake cluster that can list Secrets, which the
+// fake dynamic client needs told about.
+func newSecretListingClient() *dynamicfake.FakeDynamicClient {
+	return dynamicfake.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{secretsResource: "SecretList"},
+	)
+}

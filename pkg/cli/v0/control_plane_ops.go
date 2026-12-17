@@ -140,6 +140,19 @@ func (target *ControlPlaneTarget) clusterClient(
 	return nil
 }
 
+// ModuleInstallInputs is the install config a delegated install carries to the
+// child.  The child's install job can't read the CLI's file or flags, so the
+// config is stored in the child's control plane namespace, where the job finds it.
+type ModuleInstallInputs struct {
+	// Config is the module's install config, filled from its defaults, the
+	// install config file and its flags.
+	Config any
+
+	// Supplied is true when the user gave a file or a flag.  A config the user
+	// didn't supply replaces the one already stored only when none is.
+	Supplied bool
+}
+
 // InstallModule records a module install for the parent controller.
 // The controller creates the job. The plugin install creates the module API row.
 func InstallModule(
@@ -151,6 +164,42 @@ func InstallModule(
 	imageNamespace string,
 	imageTag string,
 	moduleNamespace ...string,
+) error {
+	// keep a module namespace when one was passed
+	namespace := ""
+	if len(moduleNamespace) > 0 {
+		namespace = moduleNamespace[0]
+	}
+
+	return InstallModuleWithInputs(
+		currentClient,
+		currentEndpoint,
+		encryptionKey,
+		controlPlaneName,
+		moduleName,
+		imageNamespace,
+		imageTag,
+		nil,
+		namespace,
+	)
+}
+
+// InstallModuleWithInputs records a module install for the parent controller,
+// after it stores the module's install config in the child's control plane
+// namespace.  The controller's install job mounts the config when it is there.
+// The config is stored after the check for a pending request, so a refused
+// request leaves the config a running install uses as it was, and before the
+// request is recorded, so the job never starts without it.
+func InstallModuleWithInputs(
+	currentClient *http.Client,
+	currentEndpoint string,
+	encryptionKey string,
+	controlPlaneName string,
+	moduleName string,
+	imageNamespace string,
+	imageTag string,
+	inputs *ModuleInstallInputs,
+	moduleNamespace string,
 ) error {
 	// resolve the control plane the parent controller reconciles
 	target, err := resolveControlPlane(currentClient, currentEndpoint, controlPlaneName, false)
@@ -170,17 +219,71 @@ func InstallModule(
 		ImageTag:       &imageTag,
 	}
 
-	// keep a module namespace when one was passed
-	namespace := ""
-	if len(moduleNamespace) > 0 {
-		namespace = moduleNamespace[0]
+	// store the install config where the child's install job reads it
+	if inputs != nil && inputs.Config != nil {
+		if err := storeDelegatedInputs(
+			target, currentClient, currentEndpoint, encryptionKey, module, inputs,
+		); err != nil {
+			return err
+		}
 	}
-	request := installer.ModuleInstallRequest(module, namespace)
+
+	request := installer.ModuleInstallRequest(module, moduleNamespace)
 	target.Instance.ModuleInstall = &request
 	if _, err := client.UpdateControlPlaneInstance(currentClient, currentEndpoint, target.Instance); err != nil {
 		return fmt.Errorf("failed to record module install: %w", err)
 	}
 	return nil
+}
+
+// storeDelegatedInputs writes a module's install config into the child's
+// control plane namespace.  A config the user didn't supply is written only
+// when the child has none, so the one a later install starts from, or a
+// repair uses, isn't replaced by the module's defaults.
+func storeDelegatedInputs(
+	target *ControlPlaneTarget,
+	currentClient *http.Client,
+	currentEndpoint string,
+	encryptionKey string,
+	module *api.ModuleApi,
+	inputs *ModuleInstallInputs,
+) error {
+	// reach the child's cluster
+	namespace := util.DerefString(target.Instance.Namespace)
+	if namespace == "" {
+		return fmt.Errorf("failed to store install config: control plane %s has no namespace", util.DerefString(target.Instance.Name))
+	}
+	if err := target.clusterClient(currentClient, currentEndpoint, encryptionKey); err != nil {
+		return fmt.Errorf("failed to store install config: %w", err)
+	}
+	kebab := installer.ModuleInputsKebab(util.DerefString(module.Name))
+	if kebab == "" {
+		return fmt.Errorf("failed to store install config: %q is not a module API name", util.DerefString(module.Name))
+	}
+
+	return writeDelegatedInputs(target.Kube, *target.Mapper, namespace, kebab, inputs)
+}
+
+// writeDelegatedInputs stores the install config unless the user gave none and
+// the namespace already holds one.
+func writeDelegatedInputs(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	namespace, kebab string,
+	inputs *ModuleInstallInputs,
+) error {
+	// leave a stored config the user gave nothing to replace
+	if !inputs.Supplied {
+		stored, err := installer.ModuleInputsStored(kubeClient, namespace, kebab)
+		if err != nil {
+			return err
+		}
+		if stored {
+			return nil
+		}
+	}
+
+	return installer.StoreModuleInstallInputs(kubeClient, mapper, namespace, kebab, inputs.Config)
 }
 
 // InstallThroughController records a module install when tptctl is pointed at a root
@@ -196,11 +299,13 @@ func InstallThroughController(
 	imageTag string,
 	moduleNamespace ...string,
 ) (bool, error) {
-	delegate, err := InstallDelegates(currentClient, currentEndpoint, controlPlaneName)
-	if err != nil || !delegate {
-		return false, err
+	// keep a module namespace when one was passed
+	namespace := ""
+	if len(moduleNamespace) > 0 {
+		namespace = moduleNamespace[0]
 	}
-	if err := InstallModule(
+
+	return InstallThroughControllerWithInputs(
 		currentClient,
 		currentEndpoint,
 		encryptionKey,
@@ -208,7 +313,38 @@ func InstallThroughController(
 		moduleName,
 		imageNamespace,
 		imageTag,
-		moduleNamespace...,
+		nil,
+		namespace,
+	)
+}
+
+// InstallThroughControllerWithInputs is InstallThroughController for a module
+// with an install config, which it carries to the child's install job.
+func InstallThroughControllerWithInputs(
+	currentClient *http.Client,
+	currentEndpoint string,
+	encryptionKey string,
+	controlPlaneName string,
+	moduleName string,
+	imageNamespace string,
+	imageTag string,
+	inputs *ModuleInstallInputs,
+	moduleNamespace string,
+) (bool, error) {
+	delegate, err := InstallDelegates(currentClient, currentEndpoint, controlPlaneName)
+	if err != nil || !delegate {
+		return false, err
+	}
+	if err := InstallModuleWithInputs(
+		currentClient,
+		currentEndpoint,
+		encryptionKey,
+		controlPlaneName,
+		moduleName,
+		imageNamespace,
+		imageTag,
+		inputs,
+		moduleNamespace,
 	); err != nil {
 		return false, err
 	}
@@ -217,8 +353,7 @@ func InstallThroughController(
 
 // InstallDelegates reports whether InstallThroughController would record an
 // install for the parent's controller to run, instead of installing here.  It
-// changes nothing, so a caller can refuse input a delegated install can't carry
-// before anything is recorded.
+// changes nothing, so a caller can check before anything is recorded.
 func InstallDelegates(
 	currentClient *http.Client,
 	currentEndpoint string,
