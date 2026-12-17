@@ -171,6 +171,48 @@ func TestInstallCmdUsesTheClusterAddressInTheInstallJob(t *testing.T) {
 	)
 }
 
+// TestInstallCmdGivesTheInstallerWhatHooksNeed covers the values the module's
+// install hooks get from the install command: the Threeport config, the name
+// of the control plane it is connected to and the control plane's Kubernetes
+// runtime instance.
+func TestInstallCmdGivesTheInstallerWhatHooksNeed(t *testing.T) {
+	generateInstallCmd(t)
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	text := string(src)
+
+	assert.Contains(t, text, "inst.ThreeportConfig = threeportConfig")
+	assert.Contains(t, text, "inst.ControlPlaneName = requestedControlPlane")
+	assert.Contains(t, text, "inst.KubernetesRuntimeInstance = &kubeRuntimes[0]")
+}
+
+// TestInstallCmdLeavesAnExcludedInstallerAlone covers a module that keeps its
+// own installer by excluding installer_gen.go. Its installer has none of the
+// fields the install hooks are given, so the generated command must not assign
+// them, or the plugin stops compiling when the module regenerates.
+func TestInstallCmdLeavesAnExcludedInstallerAlone(t *testing.T) {
+	t.Chdir(t.TempDir())
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{filepath.Join("pkg", "installer", "v0", "installer_gen.go")},
+	}
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	text := string(src)
+
+	for _, field := range []string{"ThreeportConfig", "ControlPlaneName", "KubernetesRuntimeInstance"} {
+		assert.NotContains(t, text, "inst."+field)
+	}
+
+	// the fields every installer has had since before hooks are still set
+	assert.Contains(t, text, "inst.ApiClient = apiClient")
+	assert.Contains(t, text, "inst.ImagePullSecretFile = imagePullSecretFile")
+}
+
 // TestInstallCmdIsRegeneratedOverEdits covers boilerplate semantics: a run of
 // the generator replaces whatever is in install_gen.go.
 func TestInstallCmdIsRegeneratedOverEdits(t *testing.T) {

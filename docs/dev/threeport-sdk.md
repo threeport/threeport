@@ -53,6 +53,11 @@ This document covers three distinct things:
 > generated a `root_gen.go` before it excluded `root.go`, delete it: it defines
 > the same `rootCmd` and `Execute`, and the SDK reports it.  To move to the
 > generated command, remove that entry and delete `root.go`.
+>
+> A module's generated installer, `pkg/installer/v0/installer_gen.go`, is
+> boilerplate too.  A module adds install steps with install hooks, named under
+> `Installer.Hooks` in the SDK config (see `docs/docs/sdk/install-hooks.md`),
+> and never excludes the installer.
 
 ## SDK Config
 
