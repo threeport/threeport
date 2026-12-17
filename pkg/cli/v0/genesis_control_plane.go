@@ -723,7 +723,15 @@ func CreateGenesisControlPlane(customInstaller *threeport.ControlPlaneInstaller)
 		case cpi.Opts.CACertFile != "":
 			Info("Loading certificate authority from file")
 		default:
-			Info("Generating certificate authority for threeport API")
+			hasCA, err := cpi.NamespaceHasCA(dynamicKubeClient)
+			if err != nil {
+				return uninstaller.cleanOnCreateError("failed to get auth config", err)
+			}
+			if hasCA {
+				Info("Reusing the certificate authority an earlier install left in namespace " + cpi.Opts.Namespace)
+			} else {
+				Info("Generating certificate authority for threeport API")
+			}
 		}
 		authConfig, err = cpi.AuthConfigForInstall(dynamicKubeClient, mapper)
 		if err != nil {
