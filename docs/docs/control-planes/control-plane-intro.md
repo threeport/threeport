@@ -91,6 +91,8 @@ tptctl upgrade control-plane blue-green \
 Either blue-green command runs preflight checks before it stops anything.  The
 checks confirm the source exists, the new name is free, no upgrade is pending,
 and the images exist in their registry.  Add `--dry-run` to run only the checks.
+Once the new address is stored, the command renames a saved source entry in
+the local config to the new name and address, and sets that entry as current.
 
 ```bash
 tptctl upgrade control-plane blue-green \
@@ -136,7 +138,9 @@ The old control plane stays until the install succeeds, so a failed install
 leaves it to fall back to.  If the install fails three times, the controller records a
 `ModuleInstallFailed` event and keeps the old control plane.  Reinstall the module
 on the child with the corrected image to finish, and the old control plane is
-removed when that install succeeds.
+removed when that install succeeds.  Once the new address is stored, the
+command renames a saved source entry in the local config and sets that entry
+as current.
 
 ```bash
 tptctl upgrade module blue-green \

@@ -550,7 +550,7 @@ func runBlueGreen(
 		return fmt.Errorf("control plane %s: %w", util.DerefString(self.Name), err)
 	}
 	if rejectChild && sourceName != "" && sourceName != util.DerefString(self.Name) {
-		return delegateBlueGreen(local, currentClient, currentEndpoint, sourceName, newName, childTag, imageNamespace, imageTag, moduleInstall)
+		return delegateBlueGreen(threeportConfig, local, currentClient, currentEndpoint, sourceName, newName, childTag, imageNamespace, imageTag, moduleInstall)
 	}
 
 	// the connected control plane is the source
@@ -563,7 +563,7 @@ func runBlueGreen(
 	}
 	newNamespace := newName
 	if rejectChild && source.Instance.ParentControlPlaneInstanceID != nil {
-		return delegateBlueGreen(local, currentClient, currentEndpoint, sourceName, newName, childTag, imageNamespace, imageTag, moduleInstall)
+		return delegateBlueGreen(threeportConfig, local, currentClient, currentEndpoint, sourceName, newName, childTag, imageNamespace, imageTag, moduleInstall)
 	}
 	namespace := util.DerefString(source.Instance.FromNamespace)
 	if namespace == "" {
@@ -830,10 +830,11 @@ func runBlueGreen(
 		return fmt.Errorf("failed to install restored control plane, source writers resumed: %w", installErr)
 	}
 
-	// record the new control plane once its API answers
+	// rename the current config entry once the new API answers
 	if apiUp && updateConfig {
-		if err := UpdateThreeportConfig(
+		if err := replaceThreeportConfig(
 			threeportConfig,
+			local.Name,
 			blueGreenControlPlane(local, newName, created.Opts.ExternalApiEndpoint),
 		); err != nil {
 			if installErr != nil {
@@ -899,8 +900,9 @@ func runBlueGreen(
 }
 
 // delegateBlueGreen records a child blue-green for the control plane controller.
-// The new name is the deployment namespace, and the image namespace already stored is left as it is.
+// A saved client entry takes the new name and address when the controller finishes.
 func delegateBlueGreen(
+	threeportConfig *ThreeportConfig,
 	local *ControlPlane,
 	currentClient *http.Client,
 	currentEndpoint string,
@@ -911,6 +913,15 @@ func delegateBlueGreen(
 	imageTag string,
 	moduleInstall string,
 ) error {
+	// read a saved entry when one exists
+	if threeportConfig == nil {
+		return fmt.Errorf("control plane config is unset")
+	}
+	entry, err := localBlueGreenEntry(threeportConfig, sourceName)
+	if err != nil {
+		return err
+	}
+
 	// load the child from the API this command is connected to
 	inst, err := client.GetControlPlaneInstanceByName(currentClient, currentEndpoint, sourceName)
 	if err != nil {
@@ -983,7 +994,31 @@ func delegateBlueGreen(
 		return fmt.Errorf("failed to record control plane %s: %w", newName, err)
 	}
 	fmt.Printf("Info: recorded blue-green request for %s\n", newName)
-	return waitForChildBlueGreen(currentClient, currentEndpoint, *inst.ID, util.DerefString(inst.Name))
+	if err := waitForChildBlueGreen(
+		currentClient,
+		currentEndpoint,
+		*inst.ID,
+		util.DerefString(inst.Name),
+		childPreviousEndpoint(entry, inst),
+	); err != nil {
+		return err
+	}
+
+	// leave the local file unchanged when the source was not saved
+	if entry == nil {
+		return nil
+	}
+
+	// record the name and address the controller stored
+	finished, err := client.GetControlPlaneInstanceByID(currentClient, currentEndpoint, *inst.ID)
+	if err != nil {
+		return fmt.Errorf("failed to get control plane %s: %w", sourceName, err)
+	}
+	updated, err := finishedChildConfig(entry, finished)
+	if err != nil {
+		return err
+	}
+	return replaceThreeportConfig(threeportConfig, sourceName, updated)
 }
 
 // refuseSameChildName rejects a replacement that keeps the child's current name.
@@ -1023,13 +1058,95 @@ func decryptedProviderCredentials(key string, stored *string) (string, error) {
 	return decrypted, nil
 }
 
+// localBlueGreenEntry returns the saved client entry for a control plane name.
+// A missing entry leaves the upgrade to run and the local file unchanged.
+func localBlueGreenEntry(
+	threeportConfig *ThreeportConfig,
+	sourceName string,
+) (*ControlPlane, error) {
+	// a missing name is not an error
+	stored, err := threeportConfig.GetControlPlaneConfig(sourceName)
+	if errors.Is(err, errControlPlaneConfigNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// copy the saved entry
+	copied := *stored
+	return &copied, nil
+}
+
+// childPreviousEndpoint is the host the wait treats as still old.
+// A saved entry supplies it, and the instance address supplies it otherwise.
+func childPreviousEndpoint(entry *ControlPlane, inst *api.ControlPlaneInstance) string {
+	// prefer the address the operator last saved
+	if entry != nil &&
+		entry.APIServer != "" {
+		return entry.APIServer
+	}
+	return util.DerefString(inst.ApiServerEndpoint)
+}
+
 // childBlueGreenWait matches how long the controller keeps retrying one reconcile.
 const childBlueGreenWait = time.Hour
 
-// waitForChildBlueGreen returns when the controller clears the recorded request.
+// childAddressReady reports the new deployment's address is stored.
+func childAddressReady(previousEndpoint string, inst *api.ControlPlaneInstance) bool {
+	// return while the deployment name is still the old one
+	if inst == nil {
+		return false
+	}
+	name := util.DerefString(inst.Name)
+	namespace := util.DerefString(inst.Namespace)
+	if name == "" ||
+		name != namespace {
+		return false
+	}
+
+	// return while the address is still the old host
+	endpoint := util.DerefString(inst.ApiServerEndpoint)
+	if endpoint == "" {
+		return false
+	}
+	if previousEndpoint == "" {
+		return true
+	}
+	return apiHost(endpoint) != apiHost(previousEndpoint)
+}
+
+// finishedChildConfig copies the client entry onto the finished name and address.
+func finishedChildConfig(entry *ControlPlane, finished *api.ControlPlaneInstance) (*ControlPlane, error) {
+	// read the deployment name and load balancer address
+	if entry == nil {
+		return nil, errors.New("control plane config must be set")
+	}
+	if finished == nil {
+		return nil, errors.New("control plane instance must be set")
+	}
+	name := util.DerefString(finished.Name)
+	if name == "" {
+		name = util.DerefString(finished.Namespace)
+	}
+	endpoint := util.DerefString(finished.ApiServerEndpoint)
+	if name == "" ||
+		endpoint == "" {
+		return nil, fmt.Errorf("control plane %s has no name or api address", name)
+	}
+	return blueGreenControlPlane(entry, name, endpoint), nil
+}
+
+// waitForChildBlueGreen returns when the new API address is stored.
 // It returns an error when the wait passes an hour.
-func waitForChildBlueGreen(apiClient *http.Client, apiEndpoint string, id uint, name string) error {
-	// the controller clears FromNamespace after the new namespace is up
+func waitForChildBlueGreen(
+	apiClient *http.Client,
+	apiEndpoint string,
+	id uint,
+	name string,
+	previousEndpoint string,
+) error {
+	// wait until the stored address is the new load balancer
 	deadline := time.Now().Add(childBlueGreenWait)
 	for {
 		inst, err := client.GetControlPlaneInstanceByID(apiClient, apiEndpoint, id)
@@ -1041,7 +1158,7 @@ func waitForChildBlueGreen(apiClient *http.Client, apiEndpoint string, id uint, 
 			time.Sleep(5 * time.Second)
 			continue
 		}
-		if inst.FromNamespace == nil || *inst.FromNamespace == "" {
+		if childAddressReady(previousEndpoint, inst) {
 			return nil
 		}
 		if time.Now().After(deadline) {

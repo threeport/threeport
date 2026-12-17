@@ -60,6 +60,118 @@ func TestModuleInstallRequestComesFromTheSavedRecord(t *testing.T) {
 	require.Error(t, err)
 }
 
+// TestFinishedChildConfigRecordsTheNewAddress covers the client entry a child upgrade writes.
+// The source entry keeps its old name and address.
+func TestFinishedChildConfigRecordsTheNewAddress(t *testing.T) {
+	// copy the entry onto the finished name and address
+	entry := &ControlPlane{
+		Name:      "primary-12",
+		APIServer: "10.0.0.1:443",
+		Credentials: []Credential{
+			{Name: "primary-12", ClientCert: "cert"},
+		},
+	}
+	updated, err := finishedChildConfig(entry, &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-13")},
+		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
+	})
+	require.NoError(t, err)
+	require.Equal(t, "primary-13", updated.Name)
+	require.Equal(t, "10.0.0.2:443", updated.APIServer)
+	require.Equal(t, "primary-13", updated.Credentials[0].Name)
+	require.Equal(t, "primary-12", entry.Name)
+	require.Equal(t, "10.0.0.1:443", entry.APIServer)
+
+	// assert an instance with no address is refused
+	_, err = finishedChildConfig(entry, &api.ControlPlaneInstance{
+		Instance: api.Instance{Name: util.Ptr("primary-13")},
+	})
+	require.Error(t, err)
+}
+
+// TestLocalBlueGreenEntryAllowsAMissingName covers an unsaved source.
+func TestLocalBlueGreenEntryAllowsAMissingName(t *testing.T) {
+	// assert a saved name is copied
+	config := &ThreeportConfig{
+		ControlPlanes: []ControlPlane{{
+			Name:      "primary-12",
+			APIServer: "10.0.0.1:443",
+		}},
+	}
+	entry, err := localBlueGreenEntry(config, "primary-12")
+	require.NoError(t, err)
+	require.Equal(t, "primary-12", entry.Name)
+	require.Equal(t, "10.0.0.1:443", entry.APIServer)
+
+	// assert the copy does not change the saved entry
+	entry.Name = "changed"
+	require.Equal(t, "primary-12", config.ControlPlanes[0].Name)
+
+	// assert a missing name is not an error
+	missing, err := localBlueGreenEntry(config, "primary-18")
+	require.NoError(t, err)
+	require.Nil(t, missing)
+}
+
+// TestChildPreviousEndpointUsesTheSavedAddress covers the compared host.
+func TestChildPreviousEndpointUsesTheSavedAddress(t *testing.T) {
+	// assert a saved address wins
+	inst := &api.ControlPlaneInstance{ApiServerEndpoint: util.Ptr("10.0.0.2:443")}
+	require.Equal(
+		t,
+		"10.0.0.1:443",
+		childPreviousEndpoint(&ControlPlane{APIServer: "10.0.0.1:443"}, inst),
+	)
+
+	// assert the instance address is used when nothing is saved
+	require.Equal(t, "10.0.0.2:443", childPreviousEndpoint(nil, inst))
+	require.Equal(t, "10.0.0.2:443", childPreviousEndpoint(&ControlPlane{}, inst))
+}
+
+// TestChildAddressReadyWaitsForTheNewAddress covers the wait for a moved address.
+func TestChildAddressReadyWaitsForTheNewAddress(t *testing.T) {
+	// assert a pending name is not finished
+	old := "10.0.0.1:443"
+	pending := &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-12")},
+		Namespace:         util.Ptr("primary-13"),
+		FromNamespace:     util.Ptr("primary-12"),
+		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
+	}
+	require.False(t, childAddressReady(old, pending))
+
+	// assert the previous host is not finished
+	same := &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-13")},
+		Namespace:         util.Ptr("primary-13"),
+		ApiServerEndpoint: util.Ptr(old),
+	}
+	require.False(t, childAddressReady(old, same))
+
+	// assert a different host is finished
+	moved := &api.ControlPlaneInstance{
+		Instance:          api.Instance{Name: util.Ptr("primary-13")},
+		Namespace:         util.Ptr("primary-13"),
+		FromNamespace:     util.Ptr("primary-12"),
+		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
+	}
+	require.True(t, childAddressReady(old, moved))
+	require.True(t, childAddressReady("", moved))
+
+	// assert a deployment with no address is not finished
+	require.False(t, childAddressReady(old, nil))
+	unnamed := &api.ControlPlaneInstance{
+		Namespace:         util.Ptr("primary-13"),
+		ApiServerEndpoint: util.Ptr("10.0.0.2:443"),
+	}
+	require.False(t, childAddressReady(old, unnamed))
+	noAddress := &api.ControlPlaneInstance{
+		Instance:  api.Instance{Name: util.Ptr("primary-13")},
+		Namespace: util.Ptr("primary-13"),
+	}
+	require.False(t, childAddressReady(old, noAddress))
+}
+
 // TestChildBlueGreenUpdateStoresTheNewName covers the patch a child blue-green records.
 func TestChildBlueGreenUpdateStoresTheNewName(t *testing.T) {
 	// the new name is the deployment namespace, and the tag is this tptctl version
