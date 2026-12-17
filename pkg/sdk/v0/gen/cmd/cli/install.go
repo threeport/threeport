@@ -133,6 +133,48 @@ func reportScaffoldedInstallCmd(sdkConfig *sdk.SdkConfig) error {
 	return nil
 }
 
+// staleGeneratedInstallCmdWarning is the message for an install_gen.go left over
+// from before a module excluded install.go from generation. The module keeps its
+// own install command in install.go, which defines the same identifiers.
+func staleGeneratedInstallCmdWarning(path string, sdkConfig *sdk.SdkConfig) string {
+	return fmt.Sprintf(
+		"%s is a stale generated install command that conflicts with the module's own %s, "+
+			"which is kept because it is in ExcludeFiles: both define installCmd. "+
+			"Delete %s",
+		path,
+		scaffoldedInstallCmdFilepath(sdkConfig),
+		path,
+	)
+}
+
+// reportStaleGeneratedInstallCmd warns about an install_gen.go that is still on
+// disk beside an install.go that defines installCmd. The module excludes
+// install.go from generation, so the SDK writes no new install_gen.go, but one
+// from an earlier run clashes with install.go and the module does not compile
+// until it is deleted. An install_gen.go the module maintains itself is listed in
+// ExcludeFiles and never reaches here.
+func reportStaleGeneratedInstallCmd(sdkConfig *sdk.SdkConfig) error {
+	genPath := installCmdFilepath(sdkConfig)
+	if _, err := os.Stat(genPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("failed to check for %s: %w", genPath, err)
+	}
+
+	// only an install.go that defines the same identifier clashes
+	path, err := findScaffoldedInstallCmd(sdkConfig)
+	if err != nil {
+		return err
+	}
+	if path == "" {
+		return nil
+	}
+	cli.Warning(staleGeneratedInstallCmdWarning(genPath, sdkConfig))
+
+	return nil
+}
+
 // GenPluginInstallCmd generates the install command for an extension module's tptctl
 // plugin. The command is boilerplate: it is regenerated on every run so fixes to
 // it reach every module. It is written to install_gen.go. A scaffolded
@@ -452,6 +494,13 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		// the module opted out of generating its install command before it was
 		// boilerplate, so keep its own command and generate no second one
 		cli.Info(legacyInstallCmdExclusionMessage(sdkConfig))
+
+		// an install_gen.go from before the exclusion still clashes with
+		// install.go. Tell the developer, as the build fails on it otherwise with
+		// no hint why
+		if err := reportStaleGeneratedInstallCmd(sdkConfig); err != nil {
+			cli.Warning(err.Error())
+		}
 	default:
 		if _, err := util.WriteCodeToFile(f, genFilepath, true); err != nil {
 			return fmt.Errorf("failed to write generated code to file %s: %w", genFilepath, err)

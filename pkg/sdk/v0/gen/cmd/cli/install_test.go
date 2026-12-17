@@ -19,7 +19,7 @@ import (
 // TestGenPluginInstallCmd_PreRunUsesLocalFunc is a regression test for a bug
 // where the generated install command's PreRun was wired to the imported
 // threeport/cmd/tptctl/cmd package's CommandPreRunFunc instead of the
-// module's own local one (defined in the module's generated root.go).
+// module's own local one (defined in the module's generated root_gen.go).
 //
 // The imported function reads from that package's own, never-populated
 // package-level cliArgs, since an extension module's plugin binary runs as
@@ -383,6 +383,60 @@ func TestInstallCmdHonorsAnInstallGoExclusion(t *testing.T) {
 	assert.Contains(t, output, "skipped for "+installGenPath)
 	assert.Contains(t, output, "remove "+installPath+" from ExcludeFiles", "the developer must be told how to migrate")
 	assert.NotContains(t, output, "conflicts with the generated", "install.go is the module's only install command")
+}
+
+// TestInstallCmdExclusionWithAStaleInstallGenWarns covers a module that
+// generated install_gen.go, then listed install.go in ExcludeFiles to keep its
+// own install command without deleting the old install_gen.go. The two define
+// installCmd, so the module does not compile, and the generator must say why and
+// what to delete. It leaves the file for the developer.
+func TestInstallCmdExclusionWithAStaleInstallGenWarns(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
+	require.NoError(t, os.WriteFile(installPath, []byte(ownInstallCmd), 0600))
+	stale := "package cmd\n\nvar installCmd = struct{}{} // generated earlier\n"
+	require.NoError(t, os.WriteFile(installGenPath, []byte(stale), 0600))
+
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{installPath},
+	}
+	output := captureStdout(t, func() {
+		require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	})
+
+	assert.Contains(t, output, "stale generated install command", "the developer must be told install_gen.go is stale")
+	assert.Contains(t, output, "Delete "+installGenPath)
+	assert.Contains(t, output, installPath, "the message must name the install.go it clashes with")
+
+	got, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	assert.Equal(t, stale, string(got), "install_gen.go must be neither regenerated nor deleted")
+	got, err = os.ReadFile(installPath)
+	require.NoError(t, err)
+	assert.Equal(t, ownInstallCmd, string(got))
+}
+
+// TestInstallCmdExclusionWithANonClashingInstallGoDoesNotWarnAboutInstallGen
+// covers the same exclusion when the module's install.go does not define
+// installCmd. The files do not clash, so there is nothing to report.
+func TestInstallCmdExclusionWithANonClashingInstallGoDoesNotWarnAboutInstallGen(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(installPath), 0755))
+	require.NoError(t, os.WriteFile(installPath, []byte("package cmd\n\nvar other = 1\n"), 0600))
+	require.NoError(t, os.WriteFile(installGenPath, []byte("package cmd\n\nvar installCmd = 1\n"), 0600))
+
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{installPath},
+	}
+	output := captureStdout(t, func() {
+		require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+	})
+
+	assert.NotContains(t, output, "stale generated install command")
 }
 
 // TestInstallCmdExcludedFromGenerationDoesNotWarn covers a module that excludes

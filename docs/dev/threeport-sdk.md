@@ -30,7 +30,29 @@ This document covers three distinct things:
 >
 > A module that lists `cmd/<module>/cmd/install.go` in `ExcludeFiles` keeps its
 > own install command: the SDK generates no `install_gen.go` for it and says so.
-> To move to the generated command, remove that entry and delete `install.go`.
+> If the module generated an `install_gen.go` before it excluded `install.go`,
+> delete it: it defines the same `installCmd`, and the SDK reports it.  To move
+> to the generated command, remove that entry and delete `install.go`.
+>
+> A module's `tptctl` plugin root command is boilerplate:
+> `cmd/<module>/cmd/root_gen.go`.  It holds `rootCmd`, the `--threeport-config`
+> and `--provider-config` flags, `CommandPreRunFunc` and `Execute()`.
+> `Execute()` calls `kube.AuthenticateToGkeAsOperator()`, so a plugin run by a
+> person acts on a GKE cluster as that person, unless the
+> `THREEPORT_MODULE_INSTALL_JOB` environment variable is set, as it is in the
+> install job, which runs as the control plane's controller.  Each of the
+> module's commands registers itself on `rootCmd` in its own file.  Earlier SDK
+> versions scaffolded the root command as `root.go`.  When `threeport-sdk gen`
+> finds a `root.go` that defines `rootCmd` or `Execute`, it reports it because it
+> conflicts with the generated command.  Move any module code that is not the
+> root command into other files and delete `root.go`.
+>
+> A module that lists `cmd/<module>/cmd/root.go` in `ExcludeFiles` keeps its own
+> root command: the SDK generates no `root_gen.go` for it and says so.  That root
+> command must call `kube.AuthenticateToGkeAsOperator()` itself.  If the module
+> generated a `root_gen.go` before it excluded `root.go`, delete it: it defines
+> the same `rootCmd` and `Execute`, and the SDK reports it.  To move to the
+> generated command, remove that entry and delete `root.go`.
 >
 > A module's generated installer, `pkg/installer/v0/installer_gen.go`, is
 > boilerplate too.  A module adds install steps with install hooks, named under
