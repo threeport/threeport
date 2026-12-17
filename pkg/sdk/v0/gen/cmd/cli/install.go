@@ -19,6 +19,21 @@ import (
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
 )
 
+// installerFilepath is the module's generated installer.  A module can exclude
+// it to keep its own.
+var installerFilepath = filepath.Join("pkg", "installer", "v0", "installer_gen.go")
+
+// hookInput returns a statement that gives the installer something a module's
+// install hooks need, or nothing when the module's installer is excluded from
+// generation: its own copy has no field for it, and its hooks never run.
+func hookInput(excludesInstaller bool, statement Code) Code {
+	if excludesInstaller {
+		return Null()
+	}
+
+	return statement
+}
+
 // installCmdFilepath returns the path of the generated install command for a
 // module, relative to the module's root.
 func installCmdFilepath(sdkConfig *sdk.SdkConfig) string {
@@ -127,6 +142,11 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	f.HeaderComment(sdk.HeaderCommentGenNoEdit)
 
 	installerPkg := fmt.Sprintf("%s/pkg/installer/v0", gen.ModulePath)
+
+	// a module that excludes the generated installer keeps its own copy, which
+	// has none of the fields the install hooks are given, and its hooks never
+	// run.  Leave those assignments out so its plugin keeps compiling.
+	excludesInstaller := slices.Contains(sdkConfig.ExcludeFiles, installerFilepath)
 	moduleAPIName := fmt.Sprintf(
 		"%s/%s-module-api",
 		sdkConfig.ApiNamespace,
@@ -308,10 +328,10 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Id("inst").Dot("ApiClient").Op("=").Id("apiClient"),
 			Id("inst").Dot("ApiEndpoint").Op("=").Id("apiEndpoint"),
 			Id("inst").Dot("ImagePullSecretFile").Op("=").Id("imagePullSecretFile"),
-			Comment("what the module's install hooks are given"),
-			Id("inst").Dot("ThreeportConfig").Op("=").Id("threeportConfig"),
-			Id("inst").Dot("ControlPlaneName").Op("=").Id("requestedControlPlane"),
-			Id("inst").Dot("KubernetesRuntimeInstance").Op("=").Op("&").Id("kubeRuntimes").Index(Lit(0)),
+			hookInput(excludesInstaller, Comment("what the module's install hooks are given")),
+			hookInput(excludesInstaller, Id("inst").Dot("ThreeportConfig").Op("=").Id("threeportConfig")),
+			hookInput(excludesInstaller, Id("inst").Dot("ControlPlaneName").Op("=").Id("requestedControlPlane")),
+			hookInput(excludesInstaller, Id("inst").Dot("KubernetesRuntimeInstance").Op("=").Op("&").Id("kubeRuntimes").Index(Lit(0))),
 			Comment("use a module namespace when the flag names one"),
 			If(Id("moduleNamespace").Op("!=").Lit("")).Block(
 				Id("inst").Dot("ModuleNamespace").Op("=").Id("moduleNamespace"),
