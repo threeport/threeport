@@ -67,6 +67,7 @@ nav:
     - 'SDK Install': 'sdk/install.md'
     - 'API Object Struct Tags': 'sdk/struct-tags.md'
     - 'SDK Tutorial': 'sdk/tutorial.md'
+    - 'Install Hooks': 'sdk/install-hooks.md'
     #- 'Workload Abstraction': 'sdk/workload-abstraction.md'
     #- 'Config Tool Abstraction': 'sdk/config-abstraction.md'
     #- 'Advanced Application Abstraction': 'sdk/advanced-app-abstraction.md'

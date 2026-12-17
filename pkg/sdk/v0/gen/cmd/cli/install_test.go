@@ -171,6 +171,22 @@ func TestInstallCmdUsesTheClusterAddressInTheInstallJob(t *testing.T) {
 	)
 }
 
+// TestInstallCmdGivesTheInstallerWhatHooksNeed covers the values the module's
+// install hooks get from the install command: the Threeport config, the name
+// of the control plane it is connected to and the control plane's Kubernetes
+// runtime instance.
+func TestInstallCmdGivesTheInstallerWhatHooksNeed(t *testing.T) {
+	generateInstallCmd(t)
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	text := string(src)
+
+	assert.Contains(t, text, "inst.ThreeportConfig = threeportConfig")
+	assert.Contains(t, text, "inst.ControlPlaneName = requestedControlPlane")
+	assert.Contains(t, text, "inst.KubernetesRuntimeInstance = &kubeRuntimes[0]")
+}
+
 // TestInstallCmdIsRegeneratedOverEdits covers boilerplate semantics: a run of
 // the generator replaces whatever is in install_gen.go.
 func TestInstallCmdIsRegeneratedOverEdits(t *testing.T) {

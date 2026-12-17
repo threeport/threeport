@@ -2,6 +2,7 @@ package v0
 
 import (
 	"fmt"
+	"go/token"
 	"os"
 	"strings"
 
@@ -35,8 +36,33 @@ type SdkConfig struct {
 	// The configuration of API objects used in the module.
 	ApiObjectConfig
 
+	// Installer configures the module's generated installer.
+	Installer InstallerConfig
+
 	// The filepaths to files that should be excluded from code generation.
 	ExcludeFiles []string
+}
+
+// InstallerConfig configures the generated module installer.
+type InstallerConfig struct {
+	// Hooks, if set, names the module's install hooks.  The generated
+	// installer calls them at fixed points of the install.  Without it the
+	// installer uses no-op hooks.
+	Hooks *InstallHooks
+}
+
+// InstallHooks names the constructor of a module's install hooks.  The
+// constructor has the signature
+// `func() github.com/threeport/threeport/pkg/threeport-installer/v0.ModuleInstallHooks`
+// and typically returns a type that embeds ModuleInstallHooksBase.  The package
+// must not import the module's pkg/installer/v0, which imports it.
+type InstallHooks struct {
+	// PackagePath is the fully-qualified Go import path of the package
+	// containing FuncName.
+	PackagePath string
+
+	// FuncName is the name of the exported constructor function.
+	FuncName string
 }
 
 // ApiDocs contains the information displayed on the documentation page served
@@ -208,6 +234,10 @@ func ValidateSdkConfig(sdkConfig *SdkConfig) error {
 		return fmt.Errorf("ApiNamespace is a required field")
 	}
 
+	if err := validateInstallHooks(sdkConfig.Installer.Hooks); err != nil {
+		return err
+	}
+
 	// check to make sure that defined instance objects have matching values for
 	// the `DefinedInstance` field.  If they don't the API object definitions
 	// will be incompatible.
@@ -247,6 +277,28 @@ func ValidateSdkConfig(sdkConfig *SdkConfig) error {
 				}
 			}
 		}
+	}
+
+	return nil
+}
+
+// validateInstallHooks checks the install hooks config names a function the
+// generated installer can call.
+func validateInstallHooks(hooks *InstallHooks) error {
+	if hooks == nil {
+		return nil
+	}
+	if hooks.PackagePath == "" {
+		return fmt.Errorf("Installer.Hooks.PackagePath is required when Installer.Hooks is set")
+	}
+	if hooks.FuncName == "" {
+		return fmt.Errorf("Installer.Hooks.FuncName is required when Installer.Hooks is set")
+	}
+	if !token.IsExported(hooks.FuncName) || !token.IsIdentifier(hooks.FuncName) {
+		return fmt.Errorf(
+			"Installer.Hooks.FuncName %q must be an exported Go function name",
+			hooks.FuncName,
+		)
 	}
 
 	return nil

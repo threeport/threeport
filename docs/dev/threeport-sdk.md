@@ -31,6 +31,11 @@ This document covers three distinct things:
 > A module that lists `cmd/<module>/cmd/install.go` in `ExcludeFiles` keeps its
 > own install command: the SDK generates no `install_gen.go` for it and says so.
 > To move to the generated command, remove that entry and delete `install.go`.
+>
+> A module's generated installer, `pkg/installer/v0/installer_gen.go`, is
+> boilerplate too.  A module adds install steps with install hooks, named under
+> `Installer.Hooks` in the SDK config (see `docs/docs/sdk/install-hooks.md`),
+> and never excludes the installer.
 
 ## SDK Config
 

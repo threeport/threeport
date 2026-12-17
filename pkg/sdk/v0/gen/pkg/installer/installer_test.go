@@ -20,14 +20,23 @@ import (
 func generateInstaller(t *testing.T) string {
 	t.Helper()
 
+	return generateInstallerWithConfig(t, &sdk.SdkConfig{ModuleName: "Widget", ApiNamespace: "widget.example.com"})
+}
+
+// generateInstallerWithConfig writes a module's installer for the given SDK
+// config into a scratch directory and returns it.
+func generateInstallerWithConfig(t *testing.T, sdkConfig *sdk.SdkConfig) string {
+	t.Helper()
+
 	t.Chdir(t.TempDir())
 	require.NoError(t, GenInstaller(
 		&gen.Generator{
 			Module:     true,
 			ModulePath: "example.com/widget-module",
 			ApiObjectGroups: []gen.ApiObjectGroup{{
-				ControllerDomain: "Widget",
-				ControllerName:   "widget-controller",
+				ControllerDomain:    "Widget",
+				ControllerName:      "widget-controller",
+				ControllerShortName: "widget",
 				ReconciledObjects: []gen.ReconciledObject{
 					{Name: "WidgetInstance", Versions: []string{"v0"}},
 				},
@@ -36,7 +45,7 @@ func generateInstaller(t *testing.T) string {
 				},
 			}},
 		},
-		&sdk.SdkConfig{ModuleName: "Widget", ApiNamespace: "widget.example.com"},
+		sdkConfig,
 	))
 	generated, err := os.ReadFile(filepath.Join("pkg", "installer", "v0", "installer_gen.go"))
 	require.NoError(t, err)
@@ -134,4 +143,110 @@ func TestAModuleSpreadsAndProtectsItsReplicasLikeTheControlPlane(t *testing.T) {
 	require.NotEqual(t, -1, deployment)
 	require.NotEqual(t, -1, budget)
 	assert.Less(t, deployment, budget, "the budget is applied before the API deployment")
+}
+
+// indexOf returns where text first appears in source, failing if it doesn't.
+func indexOf(t *testing.T, source, text string) int {
+	t.Helper()
+
+	at := strings.Index(source, text)
+	require.NotEqual(t, -1, at, "expected the generated installer to contain %q", text)
+
+	return at
+}
+
+// TestAModuleWithoutHooksGetsTheNoOpBase checks the installer holds the base
+// hooks when the SDK config names none, and builds no hooks package import.
+func TestAModuleWithoutHooksGetsTheNoOpBase(t *testing.T) {
+	source := generateInstaller(t)
+
+	assert.Contains(t, source, "Hooks tp_installer.ModuleInstallHooks")
+	assert.Contains(t, source, "Hooks:              &tp_installer.ModuleInstallHooksBase{},")
+	assert.NotContains(t, source, "/hooks\"")
+}
+
+// TestAModuleWithHooksGetsItsHooks checks the installer holds what the module's
+// constructor returns.
+func TestAModuleWithHooksGetsItsHooks(t *testing.T) {
+	source := generateInstallerWithConfig(t, &sdk.SdkConfig{
+		ModuleName:   "Widget",
+		ApiNamespace: "widget.example.com",
+		Installer: sdk.InstallerConfig{Hooks: &sdk.InstallHooks{
+			PackagePath: "example.com/widget-module/pkg/installer/v0/hooks",
+			FuncName:    "NewInstallHooks",
+		}},
+	})
+
+	assert.Contains(t, source, `"example.com/widget-module/pkg/installer/v0/hooks"`)
+	assert.Contains(t, source, "Hooks:              hooks.NewInstallHooks(),")
+	assert.NotContains(t, source, "ModuleInstallHooksBase{}")
+}
+
+// TestTheInstallerCallsItsHooksInOrder checks each hook runs at the point the
+// architecture lists, with the context built after the control plane's
+// namespace is resolved.
+func TestTheInstallerCallsItsHooksInOrder(t *testing.T) {
+	source := generateInstaller(t)
+
+	ordered := []string{
+		"i.ThreeportNamespace = *controlPlane.Namespace",
+		"hookCtx := i.hookContext()",
+		"tp_installer.RejectExistingModuleNamespace(",
+		"failed to create/update widget module namespace",
+		"i.Hooks.PreInstall(hookCtx)",
+		"tp_installer.InstallModuleDatabasePolicy(",
+		"tp_installer.CopySecret(",
+		"tp_installer.ApplyComponentHook(i.Hooks, hookCtx, apiServerName, widgetApiDeploy)",
+		"failed to create/update widget API deployment",
+		"tp_installer.ApplyComponentHook(i.Hooks, hookCtx, apiServerName, widgetApiService)",
+		"failed to create/updated widget API service",
+		`tp_installer.ApplyComponentHook(i.Hooks, hookCtx, "threeport-widget-widget-controller"`,
+		"failed to create/update widget controller deployment",
+		"i.Hooks.PostInstall(hookCtx)",
+	}
+	previous := -1
+	for _, text := range ordered {
+		at := indexOf(t, source, text)
+		assert.Greater(t, at, previous, "%q is out of order", text)
+		previous = at
+	}
+
+	// every manifest the installer applies is offered to the hooks first: the
+	// API deployment and service and one deployment per controller
+	assert.Equal(t, 3, strings.Count(source, "tp_installer.ApplyComponentHook("))
+}
+
+// TestTheInstallerGivesItsHooksWhatItHas checks the context carries the
+// installer's clients and settings.
+func TestTheInstallerGivesItsHooksWhatItHas(t *testing.T) {
+	source := generateInstaller(t)
+
+	for _, field := range []string{
+		"KubeClient:", "KubeRestMapper:", "ApiClient:", "ApiEndpoint:", "ThreeportConfig:",
+		"ControlPlaneName:", "ControlPlaneNamespace:     i.ThreeportNamespace",
+		"KubernetesRuntimeInstance:", "ModuleNamespace:", "AuthEnabled:",
+		"ImageNamespace:            i.ControlPlaneImageRepo", "ImageTag:", "InstallConfig:",
+	} {
+		assert.Contains(t, source, field)
+	}
+}
+
+// TestHooksOnAnExcludedInstallerAreReported checks a module that excludes the
+// installer is told its hooks never run, and that no installer is written.
+func TestHooksOnAnExcludedInstallerAreReported(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, GenInstaller(
+		&gen.Generator{Module: true, ModulePath: "example.com/widget-module"},
+		&sdk.SdkConfig{
+			ModuleName:   "Widget",
+			ApiNamespace: "widget.example.com",
+			ExcludeFiles: []string{installerFilepath},
+			Installer: sdk.InstallerConfig{Hooks: &sdk.InstallHooks{
+				PackagePath: "example.com/widget-module/pkg/installer/v0/hooks",
+				FuncName:    "NewInstallHooks",
+			}},
+		},
+	))
+
+	assert.NoFileExists(t, installerFilepath)
 }

@@ -308,6 +308,10 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Id("inst").Dot("ApiClient").Op("=").Id("apiClient"),
 			Id("inst").Dot("ApiEndpoint").Op("=").Id("apiEndpoint"),
 			Id("inst").Dot("ImagePullSecretFile").Op("=").Id("imagePullSecretFile"),
+			Comment("what the module's install hooks are given"),
+			Id("inst").Dot("ThreeportConfig").Op("=").Id("threeportConfig"),
+			Id("inst").Dot("ControlPlaneName").Op("=").Id("requestedControlPlane"),
+			Id("inst").Dot("KubernetesRuntimeInstance").Op("=").Op("&").Id("kubeRuntimes").Index(Lit(0)),
 			Comment("use a module namespace when the flag names one"),
 			If(Id("moduleNamespace").Op("!=").Lit("")).Block(
 				Id("inst").Dot("ModuleNamespace").Op("=").Id("moduleNamespace"),
