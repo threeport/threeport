@@ -17,10 +17,14 @@ that caused it.
 ## What is tracked
 
 `sdk-config.yaml`, this file, and `testdata/`. The tests under `testdata/` are
-copied into the generated module. `testdata/install_hooks/hooks.go` is the
+copied into the generated module: the ones directly under `testdata/` into the config
+package, and the ones under `testdata/installer/` into the installer package.
+`testdata/install_hooks/hooks.go` is the
 module's install hooks, which the SDK config names under `Installer.Hooks`. It is
 copied to `pkg/installer/v0/hooks/` before generation, so compiling the module
-checks that the generated installer and the hooks interface fit together.
+checks that the generated installer and the hooks interface fit together. The
+hooks also give the module an install config, which the tests under
+`testdata/installer/` run through the generated installer.
 
 Everything else is generated, including the API types, which
 `threeport-sdk create` scaffolds from `sdk-config.yaml`. A checked-in copy would

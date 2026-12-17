@@ -1430,27 +1430,33 @@ func copyModuleInstallHooks() error {
 }
 
 // copyModuleTestFiles copies the tests tracked under the module test's testdata
-// directory into the generated config package.
+// directory into the generated packages they test.  Tests beside testdata's
+// top level go in the config package, and those under testdata/installer go in
+// the installer package.
 func copyModuleTestFiles() error {
 	testdata := filepath.Join(moduleTestPath, "testdata")
-	entries, err := os.ReadDir(testdata)
-	if err != nil {
-		return fmt.Errorf("failed to read module test testdata directory: %w", err)
-	}
-
-	destination := filepath.Join(moduleTestPath, moduleTestConfigPackage)
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
-		}
-		contents, err := os.ReadFile(filepath.Join(testdata, entry.Name()))
+	for source, destination := range map[string]string{
+		testdata:                             filepath.Join(moduleTestPath, moduleTestConfigPackage),
+		filepath.Join(testdata, "installer"): filepath.Join(moduleTestPath, moduleTestInstallerPackage),
+	} {
+		entries, err := os.ReadDir(source)
 		if err != nil {
-			return fmt.Errorf("failed to read module test file %s: %w", entry.Name(), err)
+			return fmt.Errorf("failed to read module test directory %s: %w", source, err)
 		}
-		if err := os.WriteFile(
-			filepath.Join(destination, entry.Name()), contents, 0644,
-		); err != nil {
-			return fmt.Errorf("failed to copy module test file %s: %w", entry.Name(), err)
+
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") {
+				continue
+			}
+			contents, err := os.ReadFile(filepath.Join(source, entry.Name()))
+			if err != nil {
+				return fmt.Errorf("failed to read module test file %s: %w", entry.Name(), err)
+			}
+			if err := os.WriteFile(
+				filepath.Join(destination, entry.Name()), contents, 0644,
+			); err != nil {
+				return fmt.Errorf("failed to copy module test file %s: %w", entry.Name(), err)
+			}
 		}
 	}
 

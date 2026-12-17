@@ -162,7 +162,8 @@ func TestAModuleWithoutHooksGetsTheNoOpBase(t *testing.T) {
 	source := generateInstaller(t)
 
 	assert.Contains(t, source, "Hooks tp_installer.ModuleInstallHooks")
-	assert.Contains(t, source, "Hooks:              &tp_installer.ModuleInstallHooksBase{},")
+	assert.Regexp(t, `func NewHooks\(\) tp_installer.ModuleInstallHooks \{\s+return &tp_installer.ModuleInstallHooksBase\{\}`, source)
+	assert.Contains(t, source, "Hooks:              NewHooks(),")
 	assert.NotContains(t, source, "/hooks\"")
 }
 
@@ -179,7 +180,8 @@ func TestAModuleWithHooksGetsItsHooks(t *testing.T) {
 	})
 
 	assert.Contains(t, source, `"example.com/widget-module/pkg/installer/v0/hooks"`)
-	assert.Contains(t, source, "Hooks:              hooks.NewInstallHooks(),")
+	assert.Regexp(t, `func NewHooks\(\) tp_installer.ModuleInstallHooks \{\s+return hooks.NewInstallHooks\(\)`, source)
+	assert.Contains(t, source, "Hooks:              NewHooks(),")
 	assert.NotContains(t, source, "ModuleInstallHooksBase{}")
 }
 
@@ -192,6 +194,7 @@ func TestTheInstallerCallsItsHooksInOrder(t *testing.T) {
 	ordered := []string{
 		"i.ThreeportNamespace = *controlPlane.Namespace",
 		"hookCtx := i.hookContext()",
+		"i.Hooks.Validate(hookCtx)",
 		"tp_installer.RejectExistingModuleNamespace(",
 		"failed to create/update widget module namespace",
 		"i.Hooks.PreInstall(hookCtx)",
@@ -204,6 +207,7 @@ func TestTheInstallerCallsItsHooksInOrder(t *testing.T) {
 		`tp_installer.ApplyComponentHook(i.Hooks, hookCtx, "threeport-widget-widget-controller"`,
 		"failed to create/update widget controller deployment",
 		"i.Hooks.PostInstall(hookCtx)",
+		"tp_installer.StoreModuleInstallInputs(",
 	}
 	previous := -1
 	for _, text := range ordered {
@@ -292,4 +296,31 @@ func TestAnExcludedInstallerWithoutHooksIsNotWarnedAbout(t *testing.T) {
 	assert.NoFileExists(t, installerFilepath)
 	assert.Contains(t, output, "source code generation skipped for "+installerFilepath)
 	assert.NotContains(t, output, "hooks never run")
+}
+
+// TestTheInstallerValidatesBeforeItChangesTheCluster checks a failed Validate
+// stops the install before the first write: the namespace check and the
+// namespace's creation come after it, and nothing the installer does earlier
+// writes.
+func TestTheInstallerValidatesBeforeItChangesTheCluster(t *testing.T) {
+	source := generateInstaller(t)
+
+	validate := indexOf(t, source, "i.Hooks.Validate(hookCtx)")
+	for _, write := range []string{
+		"tp_installer.RejectExistingModuleNamespace(",
+		"kube.CreateOrUpdateResource(",
+		"tp_installer.CopySecret(",
+	} {
+		assert.Less(t, validate, indexOf(t, source, write), "Validate must run before %s", write)
+	}
+	assert.Equal(t, 1, strings.Count(source, "i.Hooks.Validate(hookCtx)"))
+}
+
+// TestTheInstallerStoresTheInstallConfigInTheControlPlanesNamespace checks the
+// install config goes to the control plane's namespace under the module's name,
+// and only when the module has one.
+func TestTheInstallerStoresTheInstallConfigInTheControlPlanesNamespace(t *testing.T) {
+	source := generateInstaller(t)
+
+	assert.Regexp(t, `if i\.InstallConfig != nil \{\s+if err := tp_installer\.StoreModuleInstallInputs\(\s+i\.KubeClient,\s+\*i\.KubeRestMapper,\s+i\.ThreeportNamespace,\s+"widget",\s+i\.InstallConfig,`, source)
 }

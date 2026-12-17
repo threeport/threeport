@@ -196,17 +196,7 @@ func InstallThroughController(
 	imageTag string,
 	moduleNamespace ...string,
 ) (bool, error) {
-	// install on the connected control plane when the controller's install job runs this
-	if os.Getenv(installer.ModuleInstallJobEnv) != "" {
-		return false, nil
-	}
-
-	// the connected control plane decides which install runs
-	self, err := client.GetSelfControlPlaneInstance(currentClient, currentEndpoint)
-	if err != nil {
-		return false, fmt.Errorf("failed to get control plane instance: %w", err)
-	}
-	delegate, err := moduleInstallDelegates(self, controlPlaneName)
+	delegate, err := InstallDelegates(currentClient, currentEndpoint, controlPlaneName)
 	if err != nil || !delegate {
 		return false, err
 	}
@@ -223,6 +213,29 @@ func InstallThroughController(
 		return false, err
 	}
 	return true, nil
+}
+
+// InstallDelegates reports whether InstallThroughController would record an
+// install for the parent's controller to run, instead of installing here.  It
+// changes nothing, so a caller can refuse input a delegated install can't carry
+// before anything is recorded.
+func InstallDelegates(
+	currentClient *http.Client,
+	currentEndpoint string,
+	controlPlaneName string,
+) (bool, error) {
+	// install on the connected control plane when the controller's install job runs this
+	if os.Getenv(installer.ModuleInstallJobEnv) != "" {
+		return false, nil
+	}
+
+	// the connected control plane decides which install runs
+	self, err := client.GetSelfControlPlaneInstance(currentClient, currentEndpoint)
+	if err != nil {
+		return false, fmt.Errorf("failed to get control plane instance: %w", err)
+	}
+
+	return moduleInstallDelegates(self, controlPlaneName)
 }
 
 // moduleInstallDelegates reports that a root named another control plane.

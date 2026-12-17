@@ -1,0 +1,221 @@
+package v0
+
+import (
+	"fmt"
+	"os"
+	"reflect"
+
+	"github.com/spf13/pflag"
+	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
+	"sigs.k8s.io/yaml"
+
+	kube "github.com/threeport/threeport/pkg/kube/v0"
+	util "github.com/threeport/threeport/pkg/util/v0"
+)
+
+// The names here avoid "install config", which module_install.go already uses
+// for the CLI config an install job mounts.  A module's inputs are its install
+// config, and the code is named for what it holds: the module's inputs.
+
+// ModuleInputsFlag is the install flag that names the module's install config
+// file.
+const ModuleInputsFlag = "install-config"
+
+// ModuleInputsKey is the key the install config is stored under in its Secret.
+const ModuleInputsKey = "config.yaml"
+
+// moduleInputsLabel marks a Secret that holds a module's install config.  It is
+// not moduleInstallLabel: cleanup after an install job removes every Secret
+// with that one, and this Secret has to outlive the job.
+const moduleInputsLabel = "threeport.io/module-install-config"
+
+// ModuleInputsSecretName returns the name of the Secret that holds a module's
+// install config.  The module name is in kebab case.
+func ModuleInputsSecretName(moduleKebab string) string {
+	return fmt.Sprintf("threeport-%s-install-config", moduleKebab)
+}
+
+// recordingValue passes everything to the flag value it wraps and records the
+// strings it was set to.
+type recordingValue struct {
+	pflag.Value
+	sets []string
+}
+
+// Set sets the wrapped value and, if that works, records the string.
+func (r *recordingValue) Set(s string) error {
+	if err := r.Value.Set(s); err != nil {
+		return err
+	}
+	r.sets = append(r.sets, s)
+
+	return nil
+}
+
+// ModuleFlags is the set of flags a module's Flags hook added to the install
+// command.  It remembers what the user set them to, so the values can be put
+// back after the install config file is read: a flag overrides the file.
+type ModuleFlags struct {
+	values []*recordingValue
+}
+
+// AddModuleFlags calls the module's Flags hook and adds the flags it defines to
+// flags, the install command's flag set.  It returns an error when a module
+// flag has the name or shorthand of a flag the install command already has.
+func AddModuleFlags(hooks ModuleInstallHooks, flags *pflag.FlagSet) (*ModuleFlags, error) {
+	// the hook writes to a scratch set so a clash is an error and not a panic
+	// from pflag
+	scratch := pflag.NewFlagSet("module", pflag.ContinueOnError)
+	hooks.Flags(scratch)
+
+	moduleFlags := &ModuleFlags{}
+	var clash error
+	scratch.VisitAll(func(flag *pflag.Flag) {
+		if clash != nil {
+			return
+		}
+		if flags.Lookup(flag.Name) != nil {
+			clash = fmt.Errorf("module install flag --%s is already an install command flag", flag.Name)
+
+			return
+		}
+		if len(flag.Shorthand) == 1 && flags.ShorthandLookup(flag.Shorthand) != nil {
+			clash = fmt.Errorf(
+				"module install flag --%s uses shorthand -%s, which is already an install command flag",
+				flag.Name, flag.Shorthand,
+			)
+
+			return
+		}
+
+		recorder := &recordingValue{Value: flag.Value}
+		flag.Value = recorder
+		moduleFlags.values = append(moduleFlags.values, recorder)
+		flags.AddFlag(flag)
+	})
+	if clash != nil {
+		return nil, clash
+	}
+
+	return moduleFlags, nil
+}
+
+// Changed reports whether the user set any module flag.
+func (m *ModuleFlags) Changed() bool {
+	if m == nil {
+		return false
+	}
+	for _, value := range m.values {
+		if len(value.sets) > 0 {
+			return true
+		}
+	}
+
+	return false
+}
+
+// reapply sets each module flag the user set to what they set it to again.  A
+// flag writes to the install config when it is parsed, and reading the file
+// after that overwrites it.
+//
+// A list flag adds to the list the file gave, because pflag adds to a list
+// that was already set.
+func (m *ModuleFlags) reapply() error {
+	if m == nil {
+		return nil
+	}
+	for _, value := range m.values {
+		for _, set := range value.sets {
+			if err := value.Value.Set(set); err != nil {
+				return fmt.Errorf("failed to set module install flag: %w", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+// LoadModuleInstallInputs fills the module's install config and returns it.
+// Values come from the module's defaults, which the Config hook's struct holds,
+// then from the file at path if there is one, then from the module's flags.
+// It returns nil when the module has no install config.
+//
+// It doesn't call the Validate hook.  The installer does that before it
+// changes anything in the cluster.
+func LoadModuleInstallInputs(hooks ModuleInstallHooks, path string, flags *ModuleFlags) (any, error) {
+	config := hooks.Config()
+	if config == nil {
+		if path != "" {
+			return nil, fmt.Errorf("--%s was given, but this module has no install config", ModuleInputsFlag)
+		}
+		if flags.Changed() {
+			return nil, fmt.Errorf("module install flags were given, but this module has no install config")
+		}
+
+		return nil, nil
+	}
+	value := reflect.ValueOf(config)
+	if value.Kind() != reflect.Ptr || value.IsNil() || value.Elem().Kind() != reflect.Struct {
+		return nil, fmt.Errorf(
+			"the module's Config hook returned a %T, and it must return a non-nil pointer to a struct", config,
+		)
+	}
+
+	if path != "" {
+		contents, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read install config file: %w", err)
+		}
+		// the field names are the struct's json tags.  A key the struct doesn't
+		// have is most often a typo, so it is an error
+		if err := yaml.UnmarshalStrict(contents, config); err != nil {
+			return nil, fmt.Errorf("failed to read install config file %s: %w", path, err)
+		}
+
+		// the flags were parsed before the file was read, so the file has
+		// overwritten them.  Without a file there is nothing to put back
+		if err := flags.reapply(); err != nil {
+			return nil, err
+		}
+	}
+
+	return config, nil
+}
+
+// StoreModuleInstallInputs writes a module's install config to the Secret the
+// control plane keeps it in, under ModuleInputsKey.  The namespace is the
+// control plane's.  The module name is in kebab case.
+func StoreModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	namespace string,
+	moduleKebab string,
+	config any,
+) error {
+	contents, err := yaml.Marshal(config)
+	if err != nil {
+		return fmt.Errorf("failed to encode install config: %w", err)
+	}
+
+	secret := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata": map[string]interface{}{
+			"name":      ModuleInputsSecretName(moduleKebab),
+			"namespace": namespace,
+			"labels": map[string]interface{}{
+				moduleInputsLabel: moduleKebab,
+			},
+		},
+		"data": map[string]interface{}{
+			ModuleInputsKey: util.Base64Encode(string(contents)),
+		},
+	}}
+	if _, err := kube.CreateOrUpdateResource(secret, kubeClient, mapper); err != nil {
+		return fmt.Errorf("failed to store install config: %w", err)
+	}
+
+	return nil
+}

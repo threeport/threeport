@@ -23,15 +23,22 @@ import (
 // to it, with no-op implementations in ModuleInstallHooksBase, and are not
 // changed or removed without a major version.
 type ModuleInstallHooks interface {
-	// Config returns a pointer to the module's install config, which the
-	// install command fills from --install-config and module flags.
+	// Config returns a pointer to the module's install config, a struct whose
+	// fields hold the module's defaults and have json tags, which are the
+	// field names in the install config file.  The install command fills it
+	// from the module's defaults, then --install-config, then the module's
+	// flags.  It returns the same pointer every time it is called, so the
+	// flags and the installer see one config.  A module with no install config
+	// returns nil, and its install command rejects --install-config.
 	Config() any
 
 	// Flags adds module flags to the install command.  Each flag sets a field
-	// of the install config.
+	// of the struct Config returns.  A flag the user sets overrides the
+	// install config file, and one they don't set leaves the file's value.
 	Flags(flags *pflag.FlagSet)
 
-	// Validate checks the install config before anything is changed.
+	// Validate checks the install config, ctx.InstallConfig, before anything
+	// in the cluster is changed.  An error stops the install.
 	Validate(ctx *ModuleInstallContext) error
 
 	// PreInstall runs after the module namespace exists and before the
@@ -105,7 +112,9 @@ type ModuleInstallContext struct {
 	ImageTag string
 
 	// InstallConfig is the module's install config, the value its Config hook
-	// returned once filled in.  It is nil until the install command loads it.
+	// returned once filled in from the module's defaults, the install config
+	// file and the module's flags.  It is nil when the module has no install
+	// config.
 	InstallConfig any
 }
 

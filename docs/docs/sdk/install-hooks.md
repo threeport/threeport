@@ -94,6 +94,9 @@ install.
 
 | Hook | When it runs |
 |---|---|
+| `Config` | When the install command starts, to get the module's [install config](install-config.md). |
+| `Flags` | When the install command is set up, to add the module's flags. |
+| `Validate` | Before the installer changes anything in the cluster. A returned error stops the install. |
 | `PreInstall` | After the module namespace exists, before the module's components are deployed. |
 | `Component` | On each component manifest, before the installer applies it. |
 | `PostInstall` | After the module API answers through the Threeport API. |
@@ -113,9 +116,11 @@ tell them apart.
 a controller named `widget`, they are `threeport-widget-api-server` and
 `threeport-widget-widget-controller`.
 
-The interface also defines `Config`, `Flags`, `Validate`, `PreUninstall` and
-`PostUninstall`. The installer doesn't call them yet. Implement them as the base
-does, and they will take effect when they are wired up.
+`Config`, `Flags` and `Validate` give the module an [install config](install-config.md).
+
+The interface also defines `PreUninstall` and `PostUninstall`. The installer
+doesn't call them yet. Implement them as the base does, and they will take
+effect when they are wired up.
 
 ### What a Hook Gets
 
@@ -132,7 +137,7 @@ Each hook receives a `ModuleInstallContext`:
 | `ModuleNamespace` | The Kubernetes namespace of the module. |
 | `AuthEnabled` | Whether auth is enabled on the Threeport API. |
 | `ImageNamespace`, `ImageTag` | Where the module's images come from. |
-| `InstallConfig` | The module's install config. Nil until install config loading is supported. |
+| `InstallConfig` | The module's [install config](install-config.md), the struct `Config` returned, filled in. Nil when the module has none. |
 
 ## Rules for Hooks
 

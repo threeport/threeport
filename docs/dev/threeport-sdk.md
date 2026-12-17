@@ -58,6 +58,12 @@ This document covers three distinct things:
 > boilerplate too.  A module adds install steps with install hooks, named under
 > `Installer.Hooks` in the SDK config (see `docs/docs/sdk/install-hooks.md`),
 > and never excludes the installer.
+>
+> A module's install inputs are its install config: a struct the `Config` hook
+> returns, filled from its defaults, then `--install-config`, then the module's
+> flags (see `docs/docs/sdk/install-config.md`).  The generated install command
+> and installer share one set of hooks, which `NewHooks()` in `installer_gen.go`
+> returns.
 
 ## SDK Config
 

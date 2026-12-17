@@ -175,14 +175,25 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			"KubernetesRuntimeInstance",
 		),
 
-		Line().Comment("The module's install config, given to hooks.  Nil until the"),
-		Comment("install command loads it."),
+		Line().Comment("The module's install config, which the install command fills from the"),
+		Comment("module's defaults, the install config file and the module's flags.  Hooks"),
+		Comment("get it, and the installer stores it after the install.  Nil when the"),
+		Comment("module has no install config."),
 		Id("InstallConfig").Any(),
 	)
 
 	// emit getImagePullPolicy() helper on Installer so the per-deployment
 	// codegen below can call i.getImagePullPolicy() rather than hardcode
 	// a literal. Debug=true returns "Always", anything else "IfNotPresent".
+	f.Comment("NewHooks returns the module's install hooks, or no-op hooks when the module")
+	f.Comment("has none.  The install command registers the hooks' flags and fills their")
+	f.Comment("install config, and the installer it builds must hold the same hooks, so the")
+	f.Comment("command takes them from here and gives them to the installer.")
+	f.Func().Id("NewHooks").Params().Qual(libPath, "ModuleInstallHooks").Block(
+		Return(newHooks),
+	)
+	f.Line()
+
 	f.Comment("getImagePullPolicy returns Always when Debug is true so a moving")
 	f.Comment("dev tag is re-pulled on every pod restart, IfNotPresent otherwise.")
 	f.Func().Params(Id("i").Op("*").Id("Installer")).Id("getImagePullPolicy").Params().String().Block(
@@ -206,7 +217,7 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Id("KubeRestMapper"):     Id("restMapper"),
 			Id("ModuleNamespace"):    Id("defaultNamespace"),
 			Id("ThreeportNamespace"): Id("defaultThreeportNamespace"),
-			Id("Hooks"):              newHooks,
+			Id("Hooks"):              Id("NewHooks").Call(),
 		}),
 		Line(),
 
@@ -288,6 +299,16 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		g.Comment("the context for the module's hooks, with the control plane namespace")
 		g.Comment("the install resolved")
 		g.Id("hookCtx").Op(":=").Id("i").Dot("hookContext").Call()
+		g.Line()
+
+		g.Comment("validate the install config before anything in the cluster changes.  What")
+		g.Comment("ran above only reads from it")
+		g.If(Err().Op(":=").Id("i").Dot("Hooks").Dot("Validate").Call(Id("hookCtx")), Err().Op("!=").Nil()).Block(
+			Return(Qual("fmt", "Errorf").Call(
+				Lit("invalid install config: %w"),
+				Err(),
+			)),
+		)
 		g.Line()
 
 		g.Comment("refuse a namespace another control plane owns")
@@ -1228,6 +1249,22 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 				Lit("post-install hook failed: %w"),
 				Err(),
 			)),
+		)
+		g.Line()
+
+		g.Comment("keep the install config in the control plane's namespace, so a later install")
+		g.Comment("of this module can start from it")
+		g.If(Id("i").Dot("InstallConfig").Op("!=").Nil()).Block(
+			If(Err().Op(":=").Qual(libPath, "StoreModuleInstallInputs").Call(
+				Line().Id("i").Dot("KubeClient"),
+				Line().Op("*").Id("i").Dot("KubeRestMapper"),
+				Line().Id("i").Dot("ThreeportNamespace"),
+				Line().Lit(moduleNameKebab),
+				Line().Id("i").Dot("InstallConfig"),
+				Line(),
+			), Err().Op("!=").Nil()).Block(
+				Return(Err()),
+			),
 		)
 		g.Line()
 
