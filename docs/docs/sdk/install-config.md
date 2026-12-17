@@ -100,7 +100,13 @@ A flag overrides the file whenever it is passed, even if it is passed with its
 default value. A field that neither the file nor a flag sets keeps its default,
 so flag defaults in `Flags` should be the field's own value, as above.
 
-A list flag adds to the list the file gives. It doesn't replace it.
+A flag's value is what the operator passed, and it isn't combined with the
+file's. A list flag such as `--tags a --tags b` gives `[a, b]` and replaces the
+file's list, and `-vvv` on a count flag gives 3 even when the file sets 5.
+
+The flags are written into the config after the file is read, so a value a flag
+can't hold, such as `--replicas many`, is reported when the config is loaded.
+That is before the installer changes anything in the cluster.
 
 ## Where the Install Config Is Kept
 

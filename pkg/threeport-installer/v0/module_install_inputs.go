@@ -37,28 +37,30 @@ func ModuleInputsSecretName(moduleKebab string) string {
 	return fmt.Sprintf("threeport-%s-install-config", moduleKebab)
 }
 
-// recordingValue passes everything to the flag value it wraps and records the
-// strings it was set to.
+// recordingValue wraps a module flag's value.  Parsing the flag only records the
+// string, and apply writes it to the wrapped value later.  The wrapped value
+// has to see the user's strings once, after the install config file is read,
+// because it can't be set again without changing what it means: a count flag
+// adds one each time, and a list flag adds to a list that was already set.
 type recordingValue struct {
 	pflag.Value
+	name string
 	sets []string
 }
 
-// Set sets the wrapped value and, if that works, records the string.
+// Set records the string.
 func (r *recordingValue) Set(s string) error {
-	if err := r.Value.Set(s); err != nil {
-		return err
-	}
 	r.sets = append(r.sets, s)
 
 	return nil
 }
 
 // ModuleFlags is the set of flags a module's Flags hook added to the install
-// command.  It remembers what the user set them to, so the values can be put
-// back after the install config file is read: a flag overrides the file.
+// command.  It holds what the user set them to until the install config file
+// is read, and then writes it over the file's values: a flag overrides the file.
 type ModuleFlags struct {
-	values []*recordingValue
+	values  []*recordingValue
+	applied bool
 }
 
 // AddModuleFlags calls the module's Flags hook and adds the flags it defines to
@@ -90,7 +92,7 @@ func AddModuleFlags(hooks ModuleInstallHooks, flags *pflag.FlagSet) (*ModuleFlag
 			return
 		}
 
-		recorder := &recordingValue{Value: flag.Value}
+		recorder := &recordingValue{Value: flag.Value, name: flag.Name}
 		flag.Value = recorder
 		moduleFlags.values = append(moduleFlags.values, recorder)
 		flags.AddFlag(flag)
@@ -116,20 +118,32 @@ func (m *ModuleFlags) Changed() bool {
 	return false
 }
 
-// reapply sets each module flag the user set to what they set it to again.  A
-// flag writes to the install config when it is parsed, and reading the file
-// after that overwrites it.
-//
-// A list flag adds to the list the file gave, because pflag adds to a list
-// that was already set.
-func (m *ModuleFlags) reapply() error {
-	if m == nil {
+// apply writes what the user set each module flag to into the install config,
+// over what the file gave.  The flags only recorded their strings when they
+// were parsed, so each wrapped value is set here for the first time, and a
+// list flag replaces the file's list and a count flag counts from zero.  It
+// does nothing the second time it is called.
+func (m *ModuleFlags) apply() error {
+	if m == nil || m.applied {
 		return nil
 	}
+	m.applied = true
+
 	for _, value := range m.values {
+		if len(value.sets) == 0 {
+			continue
+		}
+
+		// -vvv is three, whatever the file says.  A count flag adds one to
+		// the value it has, which is the file's
+		if value.Value.Type() == "count" {
+			if err := value.Value.Set("0"); err != nil {
+				return fmt.Errorf("failed to reset module install flag --%s: %w", value.name, err)
+			}
+		}
 		for _, set := range value.sets {
 			if err := value.Value.Set(set); err != nil {
-				return fmt.Errorf("failed to set module install flag: %w", err)
+				return fmt.Errorf("invalid value %q for module install flag --%s: %w", set, value.name, err)
 			}
 		}
 	}
@@ -173,12 +187,11 @@ func LoadModuleInstallInputs(hooks ModuleInstallHooks, path string, flags *Modul
 		if err := yaml.UnmarshalStrict(contents, config); err != nil {
 			return nil, fmt.Errorf("failed to read install config file %s: %w", path, err)
 		}
+	}
 
-		// the flags were parsed before the file was read, so the file has
-		// overwritten them.  Without a file there is nothing to put back
-		if err := flags.reapply(); err != nil {
-			return nil, err
-		}
+	// the flags are written last, so they override the file
+	if err := flags.apply(); err != nil {
+		return nil, err
 	}
 
 	return config, nil

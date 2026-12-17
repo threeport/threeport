@@ -25,6 +25,7 @@ type widgetInputs struct {
 	Region   string   `json:"region"`
 	Replicas int      `json:"replicas"`
 	Tags     []string `json:"tags"`
+	Verbose  int      `json:"verbose"`
 }
 
 // widgetInputsHooks give the module a config with defaults and two flags.
@@ -46,6 +47,8 @@ func (h *widgetInputsHooks) Config() any { return h.config }
 func (h *widgetInputsHooks) Flags(flags *pflag.FlagSet) {
 	flags.StringVarP(&h.config.Region, "region", h.shortRegion, "us-east-1", "region")
 	flags.IntVar(&h.config.Replicas, "replicas", 2, "replicas")
+	flags.StringSliceVar(&h.config.Tags, "tags", h.config.Tags, "tags")
+	flags.CountVarP(&h.config.Verbose, "verbose", "v", "verbosity")
 }
 
 // loadWidgetInputs runs the flags and the file the way the install command
@@ -118,6 +121,91 @@ func TestInstallInputsFlagsWorkWithoutAFile(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "ap-south-1", config.Region)
+}
+
+// TestACountFlagIsTheUsersCountWhateverTheFileSays covers a count flag, which
+// adds one to the value it has each time it is set.  The flag's value is the
+// count of the flags the user passed, and not that added to the file's value or
+// to itself.
+func TestACountFlagIsTheUsersCountWhateverTheFileSays(t *testing.T) {
+	withFive := writeInputsFile(t, "verbose: 5\n")
+	without := writeInputsFile(t, "region: eu-west-1\n")
+
+	for name, tc := range map[string]struct {
+		file string
+		args []string
+		want int
+	}{
+		"flag, no file":                {"", []string{"--verbose"}, 1},
+		"flag, file omits it":          {without, []string{"--verbose"}, 1},
+		"flag, file sets it":           {withFive, []string{"--verbose"}, 1},
+		"repeated flag, file sets it":  {withFive, []string{"-vvv"}, 3},
+		"explicit value, file sets it": {withFive, []string{"--verbose=2"}, 2},
+		"no flag, file sets it":        {withFive, nil, 5},
+		"no flag, no file":             {"", nil, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			config, err := loadWidgetInputs(t, newWidgetInputsHooks(), tc.file, tc.args...)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, config.Verbose)
+		})
+	}
+}
+
+// TestAListFlagReplacesTheFilesList covers a list flag, which adds to a list
+// that was already set.  The flag's list is the user's, and not added to the
+// file's or to itself.
+func TestAListFlagReplacesTheFilesList(t *testing.T) {
+	withTags := writeInputsFile(t, "tags: [x, z]\n")
+	without := writeInputsFile(t, "region: eu-west-1\n")
+
+	for name, tc := range map[string]struct {
+		file string
+		args []string
+		want []string
+	}{
+		"flag, no file":         {"", []string{"--tags", "a"}, []string{"a"}},
+		"flag, file omits it":   {without, []string{"--tags", "a"}, []string{"a"}},
+		"flag, file sets it":    {withTags, []string{"--tags", "a"}, []string{"a"}},
+		"repeated flag":         {withTags, []string{"--tags", "a", "--tags", "b,c"}, []string{"a", "b", "c"}},
+		"no flag, file sets it": {withTags, nil, []string{"x", "z"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			config, err := loadWidgetInputs(t, newWidgetInputsHooks(), tc.file, tc.args...)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, config.Tags)
+		})
+	}
+}
+
+// TestAnInvalidFlagValueIsReportedWhenTheConfigIsLoaded covers a value the flag
+// can't hold.  Parsing only records it, so the error comes from loading, before
+// the install changes anything.
+func TestAnInvalidFlagValueIsReportedWhenTheConfigIsLoaded(t *testing.T) {
+	_, err := loadWidgetInputs(t, newWidgetInputsHooks(), "", "--replicas", "many")
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "--replicas")
+	assert.Contains(t, err.Error(), "many")
+}
+
+// TestLoadingTwiceDoesNotApplyTheFlagsTwice covers a caller that loads again:
+// a flag's list is the same as after the first load.
+func TestLoadingTwiceDoesNotApplyTheFlagsTwice(t *testing.T) {
+	hooks := newWidgetInputsHooks()
+	flags := pflag.NewFlagSet("install", pflag.ContinueOnError)
+	moduleFlags, err := AddModuleFlags(hooks, flags)
+	require.NoError(t, err)
+	require.NoError(t, flags.Parse([]string{"--tags", "a", "-v"}))
+
+	for range 2 {
+		config, err := LoadModuleInstallInputs(hooks, "", moduleFlags)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"a"}, config.(*widgetInputs).Tags)
+		assert.Equal(t, 1, config.(*widgetInputs).Verbose)
+	}
 }
 
 func TestAnUnknownFieldInTheFileIsAnError(t *testing.T) {
