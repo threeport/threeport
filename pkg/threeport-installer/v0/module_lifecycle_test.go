@@ -116,9 +116,9 @@ func TestModuleInstallJobMountsAStoredInstallConfig(t *testing.T) {
 }
 
 // TestModuleInstallJobMountsTheSecretItIsGiven covers the install config one
-// request carries: the job mounts the Secret it is given, whatever it is named.
+// attempt staged: the job mounts the Secret it is given, whatever it is named.
 func TestModuleInstallJobMountsTheSecretItIsGiven(t *testing.T) {
-	staged := ModuleInstallInputsSecretName("example", "primary-test", "m.io/example-module-api registry.example abc")
+	staged := ModuleInstallInputsSecretName("example", "primary-test", "attempt-1")
 
 	pod, container := moduleInstallPod(t, "example", "abc", staged)
 
@@ -129,21 +129,22 @@ func TestModuleInstallJobMountsTheSecretItIsGiven(t *testing.T) {
 	})
 }
 
-// TestModuleInstallInputsSecretNamesAreUniquePerRequest covers two installs of
-// one module on one control plane: each request has its own Secret, a request
-// for another namespace or image does too, and a long module name still fits.
-func TestModuleInstallInputsSecretNamesAreUniquePerRequest(t *testing.T) {
-	one := ModuleInstallInputsSecretName("example", "primary-a", "m.io/example-module-api reg one")
-	require.Equal(t, one, ModuleInstallInputsSecretName("example", "primary-a", "m.io/example-module-api reg one"), "the name is stable")
-	require.NotEqual(t, one, ModuleInstallInputsSecretName("example", "primary-a", "m.io/example-module-api reg two"))
-	require.NotEqual(t, one, ModuleInstallInputsSecretName("example", "primary-b", "m.io/example-module-api reg one"))
+// TestModuleInstallInputsSecretNamesAreUniquePerAttempt covers two installs of
+// one module on one control plane: each attempt has its own Secret, whatever the
+// image, a control plane in another namespace does too, and a long module name
+// still fits.
+func TestModuleInstallInputsSecretNamesAreUniquePerAttempt(t *testing.T) {
+	one := ModuleInstallInputsSecretName("example", "primary-a", "attempt-1")
+	require.Equal(t, one, ModuleInstallInputsSecretName("example", "primary-a", "attempt-1"), "the name is stable")
+	require.NotEqual(t, one, ModuleInstallInputsSecretName("example", "primary-a", "attempt-2"))
+	require.NotEqual(t, one, ModuleInstallInputsSecretName("example", "primary-b", "attempt-1"))
 
 	// neither the stored config nor the job's credentials share its name
 	require.NotEqual(t, ModuleInputsSecretName("example"), one)
 	require.NotEqual(t, moduleInstallSecretName("example", "primary-a"), one)
 
 	// a long module name and the default namespace stay within the limit
-	long := ModuleInstallInputsSecretName(strings.Repeat("a", 60), "threeport-control-plane", "m.io/x reg tag")
+	long := ModuleInstallInputsSecretName(strings.Repeat("a", 60), "threeport-control-plane", "0123456789abcdef")
 	require.LessOrEqual(t, len(long), moduleInstallNameLimit)
 	require.Equal(t, len(moduleInstallSecretSuffix), len(moduleInstallInputsSuffix),
 		"the name budget is the credentials secret's, so the two suffixes must be the same length")

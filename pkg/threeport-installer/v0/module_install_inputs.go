@@ -225,10 +225,11 @@ func StoreModuleInstallInputs(
 	)
 }
 
-// StageModuleInstallInputs writes the install config one install request carries
-// to a Secret of its own, which the install job for that request mounts.  The
-// request is the string stored on the control plane instance.  It doesn't touch
-// the module's stored install config: the install does that once it succeeds.
+// StageModuleInstallInputs writes the install config one install attempt carries
+// to a Secret of its own, which the install job for that attempt's request
+// mounts.  The ID is the one the request carries, from NewModuleInstallInputsID.
+// It doesn't touch the module's stored install config: the install does that
+// once it succeeds.
 //
 // The Secret has moduleInstallLabel, not moduleInputsLabel: the controller
 // removes it when the request ends, and deleting a child removes it with the
@@ -238,25 +239,25 @@ func StageModuleInstallInputs(
 	mapper meta.RESTMapper,
 	namespace string,
 	moduleKebab string,
-	request string,
+	inputsID string,
 	config any,
 ) error {
 	return writeInputsSecret(
-		kubeClient, mapper, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, request),
+		kubeClient, mapper, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, inputsID),
 		map[string]interface{}{moduleInstallLabel: "true"},
 		config,
 	)
 }
 
-// DeleteStagedModuleInstallInputs removes the install config a request staged.
+// DeleteStagedModuleInstallInputs removes the install config an attempt staged.
 // A Secret already gone is not an error.
 func DeleteStagedModuleInstallInputs(
 	kubeClient dynamic.Interface,
 	namespace string,
 	moduleKebab string,
-	request string,
+	inputsID string,
 ) error {
-	return deleteModuleInstallConfig(kubeClient, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, request))
+	return deleteModuleInstallConfig(kubeClient, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, inputsID))
 }
 
 // writeInputsSecret writes a module's install config to a Secret.

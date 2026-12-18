@@ -190,12 +190,14 @@ func InstallModule(
 // after it stages the module's install config in the child's control plane
 // namespace.  The controller's install job mounts the config when it is there.
 //
-// The config goes in a Secret named for the request, not the module's stored
-// config, and it is written before the request is recorded, so the job never
-// starts without it.  Two installs of one module can both pass the check for a
-// pending request and then race for the request.  Each stages its own Secret,
-// so the one the API server refuses can't change the config of the one it
-// accepts, and the refused call removes its Secret.
+// The config goes in a Secret of its own, not the module's stored config, and it
+// is written before the request is recorded, so the job never starts without it.
+// The Secret is named for an ID that is new to each attempt, and the request
+// carries that ID.  So the job mounts a config only if the API recorded its
+// request: two installs that race for the request each stage their own, and the
+// one the API server refuses can't change the config of the one it accepts, and a
+// config an attempt staged and never recorded, because the CLI was interrupted
+// or the update didn't reach the server, can't be mounted by a later request.
 func InstallModuleWithInputs(
 	currentClient *http.Client,
 	currentEndpoint string,
@@ -225,22 +227,33 @@ func InstallModuleWithInputs(
 		ImageTag:       &imageTag,
 	}
 
-	// stage the install config where the child's install job reads it
-	request := installer.ModuleInstallRequest(module, moduleNamespace)
+	// stage the install config where the child's install job reads it.  The request names
+	// it only when there is one: a request with none starts from the module's stored config
+	inputsID := ""
 	discard := func() {}
 	if inputs != nil && inputs.Config != nil {
-		discard, err = stageDelegatedInputs(
-			target, currentClient, currentEndpoint, encryptionKey, module, request, inputs,
+		id, err := installer.NewModuleInstallInputsID()
+		if err != nil {
+			return err
+		}
+		staged, discardStaged, err := stageDelegatedInputs(
+			target, currentClient, currentEndpoint, encryptionKey, module, id, inputs,
 		)
 		if err != nil {
 			return err
 		}
+		discard = discardStaged
+		if staged {
+			inputsID = id
+		}
 	}
+	request := installer.ModuleInstallRequestWithInputs(module, moduleNamespace, inputsID)
 
 	target.Instance.ModuleInstall = &request
 	if _, err := client.UpdateControlPlaneInstance(currentClient, currentEndpoint, target.Instance); err != nil {
 		// a refusal means another request holds the row, and this one's config is no use.
-		// Any other failure may have recorded the request, which needs its config
+		// Any other failure may have recorded the request, which needs its config, so it
+		// stays.  If the request wasn't recorded no request carries its ID, so it is never mounted
 		if errors.Is(err, client_lib.ErrConflict) {
 			discard()
 			return fmt.Errorf("%w: %w", api.ErrModuleInstallPending, err)
@@ -250,55 +263,55 @@ func InstallModuleWithInputs(
 	return nil
 }
 
-// stageDelegatedInputs stages a module's install config for one install request
-// in the child's control plane namespace.  It returns a function that removes
-// what it staged, which is nothing when the install starts from the stored
-// config.
+// stageDelegatedInputs stages a module's install config for one install attempt
+// in the child's control plane namespace, under the attempt's ID.  It reports
+// whether it staged one, which it doesn't when the install starts from the
+// stored config, and it returns a function that removes what it staged.
 func stageDelegatedInputs(
 	target *ControlPlaneTarget,
 	currentClient *http.Client,
 	currentEndpoint string,
 	encryptionKey string,
 	module *api.ModuleApi,
-	request string,
+	inputsID string,
 	inputs *ModuleInstallInputs,
-) (func(), error) {
+) (bool, func(), error) {
 	// reach the child's cluster
 	namespace := util.DerefString(target.Instance.Namespace)
 	if namespace == "" {
-		return nil, fmt.Errorf("failed to store install config: control plane %s has no namespace", util.DerefString(target.Instance.Name))
+		return false, nil, fmt.Errorf("failed to store install config: control plane %s has no namespace", util.DerefString(target.Instance.Name))
 	}
 	if target.Kube == nil {
 		if err := target.clusterClient(currentClient, currentEndpoint, encryptionKey); err != nil {
-			return nil, fmt.Errorf("failed to store install config: %w", err)
+			return false, nil, fmt.Errorf("failed to store install config: %w", err)
 		}
 	}
 	kebab := installer.ModuleInputsKebab(util.DerefString(module.Name))
 	if kebab == "" {
-		return nil, fmt.Errorf("failed to store install config: %q is not a module API name", util.DerefString(module.Name))
+		return false, nil, fmt.Errorf("failed to store install config: %q is not a module API name", util.DerefString(module.Name))
 	}
 
-	staged, err := writeDelegatedInputs(target.Kube, *target.Mapper, namespace, kebab, request, inputs)
+	staged, err := writeDelegatedInputs(target.Kube, *target.Mapper, namespace, kebab, inputsID, inputs)
 	if err != nil || !staged {
-		return func() {}, err
+		return false, func() {}, err
 	}
 
-	return func() {
+	return true, func() {
 		// best effort: the controller removes the Secret with the other install objects
 		// when the control plane is deleted
-		if err := installer.DeleteStagedModuleInstallInputs(target.Kube, namespace, kebab, request); err != nil {
+		if err := installer.DeleteStagedModuleInstallInputs(target.Kube, namespace, kebab, inputsID); err != nil {
 			fmt.Printf("Warning: failed to remove the install config this request staged: %v\n", err)
 		}
 	}, nil
 }
 
-// writeDelegatedInputs stages the install config for a request.  It stages
+// writeDelegatedInputs stages the install config for an attempt.  It stages
 // nothing when the user supplied none and the module already has a stored
 // config, which the install job uses.  It reports whether it staged one.
 func writeDelegatedInputs(
 	kubeClient dynamic.Interface,
 	mapper meta.RESTMapper,
-	namespace, kebab, request string,
+	namespace, kebab, inputsID string,
 	inputs *ModuleInstallInputs,
 ) (bool, error) {
 	// start from the stored config when the user gave nothing to replace it
@@ -312,7 +325,7 @@ func writeDelegatedInputs(
 		}
 	}
 
-	if err := installer.StageModuleInstallInputs(kubeClient, mapper, namespace, kebab, request, inputs.Config); err != nil {
+	if err := installer.StageModuleInstallInputs(kubeClient, mapper, namespace, kebab, inputsID, inputs.Config); err != nil {
 		return false, err
 	}
 

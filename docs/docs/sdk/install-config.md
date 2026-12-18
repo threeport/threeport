@@ -125,10 +125,12 @@ control plane in an install job in the child's namespace. `--install-config` and
 module flags work with it:
 
 1. The command stages the install config in the child's control plane namespace,
-   in a Secret of its own for this install request, before it records the
-   request. A request refused because another install is pending stages nothing.
+   in a Secret of its own, before it records the request. The Secret is named
+   for an ID that is new to each attempt, and the request carries the ID as a
+   trailing `inputs=<id>` token. A request refused because another install is
+   pending stages nothing.
 2. The install job mounts the config and runs the plugin with `--install-config`
-   pointing at it. A job uses the config its own request staged, or else the
+   pointing at it. A job uses the config the ID in its request names, or else the
    config the module last installed with, which is the Secret a direct install
    writes. A module with neither gets a job with the same arguments as before, so
    plugins built before install configs still run.
@@ -142,9 +144,13 @@ doesn't complete a request that staged a config. Each job records which staged
 config it mounted, so the control plane replaces a job that ran another config
 and runs the request.
 
-The staged Secret is named for the request, so two installs of the same module
-that race for the child can't mix their configs: the API server accepts one, and
-the one it refuses removes its own staged config.
+Because the ID is new to each attempt and the request the API records carries
+it, a job mounts a staged config only if the API recorded its request. Two
+installs of the same module that race for the child can't mix their configs: the
+API server accepts one, and the one it refuses removes its own staged config. A
+config an attempt staged and never recorded, because the command was interrupted
+or its update didn't reach the server, has an ID no request carries, so no later
+install mounts it. It stays until the child is deleted.
 
 Without a file or flags, the install starts from the config the module already
 has. A module with none gets the module's defaults, which the module's `Validate`
