@@ -691,3 +691,159 @@ func resourceInstance(t *testing.T, object *unstructured.Unstructured) api.Kuber
 
 	return api.KubernetesWorkloadResourceInstance{JSONDefinition: &jsonDefinition}
 }
+
+// proposalWithDefinition returns a document that defines the Widget kind with the
+// given scope, and holds a Widget and a ConfigMap.  An empty scope leaves the
+// definition's scope out.
+func proposalWithDefinition(scope string) string {
+	scopeLine := ""
+	if scope != "" {
+		scopeLine = "  scope: " + scope + "\n"
+	}
+
+	return `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com
+spec:
+  group: example.com
+` + scopeLine + `  names: {kind: Widget, plural: widgets}
+  versions: [{name: v1, served: true, storage: true}]
+---
+apiVersion: example.com/v1
+kind: Widget
+metadata:
+  name: app
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+`
+}
+
+// clusterWithoutWidgets answers the way cluster discovery does before a
+// proposal that defines the Widget kind is applied: it serves the kinds it ships
+// with and has no group version for Widget.  asked records the kinds it was asked about.
+func clusterWithoutWidgets(asked *[]string) func(string) (bool, error) {
+	return func(jsonDef string) (bool, error) {
+		object := &unstructured.Unstructured{}
+		if err := object.UnmarshalJSON([]byte(jsonDef)); err != nil {
+			return false, err
+		}
+		*asked = append(*asked, object.GetKind())
+		switch object.GetKind() {
+		case "ConfigMap":
+			return true, nil
+		case customResourceDefinitionKind:
+			return false, nil
+		}
+
+		return false, fmt.Errorf("failed to get API resource from Kubernetes: %s is not served", object.GroupVersionKind())
+	}
+}
+
+// objectByKind returns the proposed object of one kind.
+func objectByKind(t *testing.T, objects []*unstructured.Unstructured, kind string) *unstructured.Unstructured {
+	t.Helper()
+
+	for _, object := range objects {
+		if object.GetKind() == kind {
+			return object
+		}
+	}
+	require.FailNow(t, "no proposed object of kind "+kind)
+
+	return nil
+}
+
+// TestProposedWorkloadObjects_PlacesAProposedNamespacedKindByItsDefinition covers a
+// proposal that adds a custom resource definition and an object of its kind.  The
+// cluster doesn't serve the kind yet, so the object is placed by the definition's
+// scope instead of failing on a discovery request that can't be answered.
+func TestProposedWorkloadObjects_PlacesAProposedNamespacedKindByItsDefinition(t *testing.T) {
+	document := proposalWithDefinition("Namespaced")
+	var asked []string
+
+	objects, err := proposedWorkloadObjects(&document, diffInstance(), diffDefinition(), nil, clusterWithoutWidgets(&asked))
+	require.NoError(t, err)
+
+	// the object lands in the namespace the workload's other namespaced objects do
+	managed := objectByKind(t, objects, "ConfigMap").GetNamespace()
+	require.NotEmpty(t, managed)
+	require.Equal(t, managed, objectByKind(t, objects, "Widget").GetNamespace())
+
+	// the cluster was never asked about the kind it doesn't serve
+	require.NotContains(t, asked, "Widget")
+}
+
+// TestProposedWorkloadObjects_LeavesAProposedClusterScopedKindUnplaced covers a
+// definition whose scope is Cluster: its objects take no namespace.
+func TestProposedWorkloadObjects_LeavesAProposedClusterScopedKindUnplaced(t *testing.T) {
+	document := proposalWithDefinition("Cluster")
+	var asked []string
+
+	objects, err := proposedWorkloadObjects(&document, diffInstance(), diffDefinition(), nil, clusterWithoutWidgets(&asked))
+	require.NoError(t, err)
+
+	require.Empty(t, objectByKind(t, objects, "Widget").GetNamespace())
+	require.NotEmpty(t, objectByKind(t, objects, "ConfigMap").GetNamespace(), "the kinds the cluster serves are still placed")
+}
+
+// TestProposedWorkloadObjects_AsksTheClusterAboutAKindNoDefinitionIntroduces covers
+// a kind the proposal doesn't define: the cluster's answer, an error here, still
+// stops the diff, so a typo in a kind is reported and not placed by a guess.
+func TestProposedWorkloadObjects_AsksTheClusterAboutAKindNoDefinitionIntroduces(t *testing.T) {
+	// the document keeps the Widget and drops its definition
+	document := strings.SplitN(proposalWithDefinition("Namespaced"), "---\n", 2)[1]
+	var asked []string
+
+	_, err := proposedWorkloadObjects(&document, diffInstance(), diffDefinition(), nil, clusterWithoutWidgets(&asked))
+
+	require.ErrorContains(t, err, "is not served")
+	require.Contains(t, asked, "Widget")
+}
+
+// TestProposedWorkloadObjects_AsksTheClusterWhenADefinitionHasNoScope covers a
+// definition that doesn't name a valid scope: the kind goes to the cluster, as it
+// did before, instead of being placed by a guess.
+func TestProposedWorkloadObjects_AsksTheClusterWhenADefinitionHasNoScope(t *testing.T) {
+	document := proposalWithDefinition("")
+	var asked []string
+
+	_, err := proposedWorkloadObjects(&document, diffInstance(), diffDefinition(), nil, clusterWithoutWidgets(&asked))
+
+	require.ErrorContains(t, err, "is not served")
+	require.Contains(t, asked, "Widget")
+}
+
+// TestProposedCustomResourceScopes_ReadsEachDefinitionsScope covers the scopes
+// read from the definitions in a proposal: the two valid ones, and none for a
+// definition without a scope, with an unknown scope or without a kind, or for an
+// object that isn't a definition.
+func TestProposedCustomResourceScopes_ReadsEachDefinitionsScope(t *testing.T) {
+	withScope := func(kind, scope string) *unstructured.Unstructured {
+		definition := customResourceDefinition("example.com", kind, "v1")
+		if scope != "" {
+			require.NoError(t, unstructured.SetNestedField(definition.Object, scope, "spec", "scope"))
+		}
+
+		return definition
+	}
+	noKind := withScope("Nameless", "Namespaced")
+	unstructured.RemoveNestedField(noKind.Object, "spec", "names", "kind")
+
+	scopes := proposedCustomResourceScopes([]*unstructured.Unstructured{
+		withScope("Namespacedthing", "Namespaced"),
+		withScope("Clusterthing", "Cluster"),
+		withScope("Unscoped", ""),
+		withScope("Odd", "Everywhere"),
+		noKind,
+		customResource("example.com", "v1", "Namespacedthing", "app"),
+	})
+
+	require.Equal(t, map[schema.GroupKind]bool{
+		{Group: "example.com", Kind: "Namespacedthing"}: true,
+		{Group: "example.com", Kind: "Clusterthing"}:    false,
+	}, scopes)
+}
