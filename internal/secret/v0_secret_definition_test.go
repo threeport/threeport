@@ -124,3 +124,34 @@ func TestSecretDefinitionCreatedPushesALiveDefinitionFromTheNotification(t *test
 	assert.Equal(t, []string{"/v0/secret-definitions/7", "/v0/aws-providers/3"}, api.paths(),
 		"a live definition is pushed")
 }
+
+func TestSecretDefinitionDeletedSkipsADefinitionThatIsGone(t *testing.T) {
+	// a replayed delete: the definition was removed after its secret was, and
+	// a secret under the same name may have been created since
+	api, r := newFakeAPI(t, http.StatusNotFound, nil)
+
+	log := logr.Discard()
+	requeueDelay, err := v0SecretDefinitionDeleted(r, notificationSnapshot(), &log)
+
+	require.NoError(t, err)
+	assert.Equal(t, controller.Done, requeueDelay)
+	assert.Equal(t, []string{"/v0/secret-definitions/7"}, api.paths(),
+		"a definition that is gone has nothing left to delete, so its provider is never looked up")
+}
+
+func TestSecretDefinitionDeletedDeletesTheSecretOfADefinitionThatStillExists(t *testing.T) {
+	// the first delivery: the definition is scheduled for deletion and still there
+	current := notificationSnapshot()
+	current.Data = nil
+	current.DeletionScheduled = util.Ptr(time.Now())
+	api, r := newFakeAPI(t, http.StatusOK, current)
+
+	log := logr.Discard()
+	_, err := v0SecretDefinitionDeleted(r, notificationSnapshot(), &log)
+
+	// the delete goes on to look up the provider, which the fake API does not have
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "failed to delete secret")
+	assert.Equal(t, []string{"/v0/secret-definitions/7", "/v0/aws-providers/3"}, api.paths(),
+		"a definition that still exists has its secret deleted")
+}

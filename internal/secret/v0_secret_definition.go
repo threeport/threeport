@@ -72,6 +72,20 @@ func v0SecretDefinitionDeleted(
 	secretDefinition *v0.SecretDefinition,
 	log *logr.Logger,
 ) (int64, error) {
+	// the notification is a snapshot, and a delete can reach here long after it
+	// was sent: it is redelivered when the API could not mark it published. The
+	// secret is deleted from the provider by its name, so a delete replayed
+	// after this definition was removed would delete a secret created since
+	// under the same name. The definition is only removed once its secret is
+	// deleted, so a definition that is gone has had that done already.
+	if _, err := client.GetSecretDefinitionByID(r.APIClient, r.APIServer, *secretDefinition.ID); err != nil {
+		if errors.Is(err, client_lib.ErrObjectNotFound) {
+			log.Info("secret definition no longer exists - skipping delete")
+			return controller.Complete()
+		}
+		return controller.Retry(fmt.Errorf("failed to get the current secret definition: %w", err))
+	}
+
 	// configure secret definition config
 	secretDefinitionConfig := &SecretDefinitionConfig{
 		r:                r,
@@ -79,7 +93,7 @@ func v0SecretDefinitionDeleted(
 		log:              log,
 	}
 
-	// push secret
+	// delete secret
 	if err := secretDefinitionConfig.DeleteSecret(); err != nil {
 		return controller.Retry(fmt.Errorf("failed to delete secret: %w", err))
 	}
