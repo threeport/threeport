@@ -218,6 +218,55 @@ func StoreModuleInstallInputs(
 	moduleKebab string,
 	config any,
 ) error {
+	return writeInputsSecret(
+		kubeClient, mapper, namespace, ModuleInputsSecretName(moduleKebab),
+		map[string]interface{}{moduleInputsLabel: moduleKebab},
+		config,
+	)
+}
+
+// StageModuleInstallInputs writes the install config one install request carries
+// to a Secret of its own, which the install job for that request mounts.  The
+// request is the string stored on the control plane instance.  It doesn't touch
+// the module's stored install config: the install does that once it succeeds.
+//
+// The Secret has moduleInstallLabel, not moduleInputsLabel: the controller
+// removes it when the request ends, and deleting a child removes it with the
+// other install objects, and a blue-green upgrade doesn't copy it.
+func StageModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	namespace string,
+	moduleKebab string,
+	request string,
+	config any,
+) error {
+	return writeInputsSecret(
+		kubeClient, mapper, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, request),
+		map[string]interface{}{moduleInstallLabel: "true"},
+		config,
+	)
+}
+
+// DeleteStagedModuleInstallInputs removes the install config a request staged.
+// A Secret already gone is not an error.
+func DeleteStagedModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	namespace string,
+	moduleKebab string,
+	request string,
+) error {
+	return deleteModuleInstallConfig(kubeClient, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, request))
+}
+
+// writeInputsSecret writes a module's install config to a Secret.
+func writeInputsSecret(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	namespace, name string,
+	labels map[string]interface{},
+	config any,
+) error {
 	contents, err := yaml.Marshal(config)
 	if err != nil {
 		return fmt.Errorf("failed to encode install config: %w", err)
@@ -227,11 +276,9 @@ func StoreModuleInstallInputs(
 		"apiVersion": "v1",
 		"kind":       "Secret",
 		"metadata": map[string]interface{}{
-			"name":      ModuleInputsSecretName(moduleKebab),
+			"name":      name,
 			"namespace": namespace,
-			"labels": map[string]interface{}{
-				moduleInputsLabel: moduleKebab,
-			},
+			"labels":    labels,
 		},
 		"data": map[string]interface{}{
 			ModuleInputsKey: util.Base64Encode(string(contents)),

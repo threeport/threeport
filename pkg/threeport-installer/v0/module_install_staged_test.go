@@ -1,0 +1,301 @@
+package v0
+
+import (
+	"context"
+	"encoding/base64"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+
+	v0 "github.com/threeport/threeport/pkg/api/v0"
+	"github.com/threeport/threeport/pkg/encryption/v0"
+	util "github.com/threeport/threeport/pkg/util/v0"
+)
+
+// stagedInstall is an install of the example module on a fake control plane.
+type stagedInstall struct {
+	t          *testing.T
+	kubeClient *dynamicfake.FakeDynamicClient
+	// request is the install request the control plane instance stores
+	request string
+}
+
+// examplePluginRequest returns the install request of the example module for a tag.
+func examplePluginRequest(tag string) string {
+	return ModuleInstallRequest(&v0.ModuleApi{
+		Name:           util.Ptr("example.com/example-module-api"),
+		ImageNamespace: util.Ptr("registry.example"),
+		ImageTag:       util.Ptr(tag),
+	})
+}
+
+func newStagedInstall(t *testing.T, tag string) *stagedInstall {
+	t.Helper()
+
+	keySecret := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata": map[string]interface{}{
+			"name":      EncryptionKeySecret,
+			"namespace": installControlPlaneNamespace,
+		},
+		"data": map[string]interface{}{
+			encryption.KeyEnvVar: base64.StdEncoding.EncodeToString([]byte("example-key")),
+		},
+	}}
+
+	return &stagedInstall{
+		t:          t,
+		kubeClient: dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), keySecret),
+		request:    examplePluginRequest(tag),
+	}
+}
+
+// stage writes the install config a request carries, the way a delegated install does.
+func (s *stagedInstall) stage(request, region string) {
+	s.t.Helper()
+
+	require.NoError(s.t, StageModuleInstallInputs(
+		s.kubeClient, inputsSecretMapper(), installControlPlaneNamespace, "example", request, &widgetInputs{Region: region},
+	))
+}
+
+// store writes the install config the module last installed with.
+func (s *stagedInstall) store(region string) {
+	s.t.Helper()
+
+	require.NoError(s.t, StoreModuleInstallInputs(
+		s.kubeClient, inputsSecretMapper(), installControlPlaneNamespace, "example", &widgetInputs{Region: region},
+	))
+}
+
+// run drives the controller once for the stored request.
+func (s *stagedInstall) run() (bool, error) {
+	s.t.Helper()
+
+	mapper := WorkloadRESTMapper()
+	name := installControlPlaneNamespace
+	namespace := installControlPlaneNamespace
+	endpoint := "https://api.example"
+
+	return InstallRequestedModule(
+		s.kubeClient,
+		&mapper,
+		&v0.ControlPlaneInstance{
+			Name:              &name,
+			Namespace:         &namespace,
+			ApiServerEndpoint: &endpoint,
+			ModuleInstall:     &s.request,
+		},
+		NewInstaller(Namespace(namespace)),
+	)
+}
+
+// installJob returns the job the controller created.
+func (s *stagedInstall) installJob() *unstructured.Unstructured {
+	s.t.Helper()
+
+	job, err := s.kubeClient.Resource(schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}).
+		Namespace(installControlPlaneNamespace).Get(context.Background(), installJobName, metav1.GetOptions{})
+	require.NoError(s.t, err)
+
+	return job
+}
+
+// mountedInputs returns the name of the Secret the job mounts as the install
+// config, or an empty string when it mounts none.
+func (s *stagedInstall) mountedInputs() string {
+	s.t.Helper()
+
+	job := s.installJob()
+	volumes, _, err := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "volumes")
+	require.NoError(s.t, err)
+	for _, raw := range volumes {
+		volume := raw.(map[string]interface{})
+		if volume["name"] == "install-config" {
+			return volume["secret"].(map[string]interface{})["secretName"].(string)
+		}
+	}
+	assert.NotContains(s.t, installContainerArgs(s.t, job), "--install-config", "a job with no install config volume must not name one")
+
+	return ""
+}
+
+// TestInstallJobMountsTheConfigItsRequestStaged covers the order the job looks in:
+// the config its own request staged, then the config the module last installed
+// with, and then none, which is a job as it was before install configs.
+func TestInstallJobMountsTheConfigItsRequestStaged(t *testing.T) {
+	staged := func(request string) string {
+		return ModuleInstallInputsSecretName("example", installControlPlaneNamespace, request)
+	}
+
+	t.Run("the request's own config wins over the stored one", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+		s.store("stored")
+		s.stage(s.request, "staged")
+
+		_, err := s.run()
+		require.NoError(t, err)
+
+		assert.Equal(t, staged(s.request), s.mountedInputs())
+	})
+
+	t.Run("a request with none starts from the stored one", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+		s.store("stored")
+
+		_, err := s.run()
+		require.NoError(t, err)
+
+		assert.Equal(t, ModuleInputsSecretName("example"), s.mountedInputs())
+	})
+
+	t.Run("a module with neither gets a job without one", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+
+		_, err := s.run()
+		require.NoError(t, err)
+
+		assert.Empty(t, s.mountedInputs())
+	})
+}
+
+// TestInstallJobNeverMountsAnotherRequestsConfig covers two installs of one
+// module that name different images.  The server accepted one, and the other
+// staged its config before it was refused.  The accepted request's job must not
+// mount the refused one's settings or token, whether or not it has config of its own.
+func TestInstallJobNeverMountsAnotherRequestsConfig(t *testing.T) {
+	refused := examplePluginRequest("refused")
+
+	t.Run("the accepted request staged its own", func(t *testing.T) {
+		s := newStagedInstall(t, "accepted")
+		s.stage(refused, "refused-token")
+		s.stage(s.request, "accepted-token")
+
+		_, err := s.run()
+		require.NoError(t, err)
+
+		assert.Equal(t, ModuleInstallInputsSecretName("example", installControlPlaneNamespace, s.request), s.mountedInputs())
+	})
+
+	t.Run("the accepted request staged none", func(t *testing.T) {
+		s := newStagedInstall(t, "accepted")
+		s.store("stored")
+		s.stage(refused, "refused-token")
+
+		_, err := s.run()
+		require.NoError(t, err)
+
+		assert.Equal(t, ModuleInputsSecretName("example"), s.mountedInputs())
+	})
+}
+
+// TestTheStagedConfigGoesWhenTheRequestEnds covers the Secret a request staged:
+// the job's retries keep using it, it is removed when the install succeeds or
+// the controller gives up, and the module's stored config stays either way.
+func TestTheStagedConfigGoesWhenTheRequestEnds(t *testing.T) {
+	jobs := func(s *stagedInstall) dynamicJobs { return dynamicJobs{s} }
+	stagedName := func(s *stagedInstall) string {
+		return ModuleInstallInputsSecretName("example", installControlPlaneNamespace, s.request)
+	}
+	exists := func(s *stagedInstall, name string) bool {
+		return resourceExists(t, s.kubeClient, secretsResource, installControlPlaneNamespace, name)
+	}
+
+	t.Run("a failed attempt keeps it for the retry", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+		s.stage(s.request, "staged")
+		_, err := s.run()
+		require.NoError(t, err)
+
+		jobs(s).setFailed()
+		_, err = s.run()
+		require.NoError(t, err)
+
+		assert.True(t, exists(s, stagedName(s)), "the retry needs the config")
+		assert.Equal(t, stagedName(s), s.mountedInputs(), "the retry mounts it")
+	})
+
+	t.Run("success removes it and keeps the stored config", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+		s.store("stored")
+		s.stage(s.request, "staged")
+		_, err := s.run()
+		require.NoError(t, err)
+
+		jobs(s).setSucceeded()
+		finished, err := s.run()
+		require.NoError(t, err)
+		require.True(t, finished)
+
+		assert.False(t, exists(s, stagedName(s)), "the staged config was kept")
+		assert.True(t, exists(s, ModuleInputsSecretName("example")), "the stored config must stay")
+	})
+
+	t.Run("giving up removes it and keeps the stored config", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+		s.store("stored")
+		s.stage(s.request, "staged")
+		_, err := s.run()
+		require.NoError(t, err)
+		for i := 0; i < moduleInstallMaxAttempts-1; i++ {
+			jobs(s).setFailed()
+			_, err = s.run()
+			require.NoError(t, err)
+		}
+
+		jobs(s).setFailed()
+		_, err = s.run()
+		require.ErrorIs(t, err, ErrModuleInstallFailed)
+
+		assert.False(t, exists(s, stagedName(s)), "the staged config was kept")
+		assert.True(t, exists(s, ModuleInputsSecretName("example")), "the stored config must stay")
+	})
+
+	t.Run("another request's staged config is left alone", func(t *testing.T) {
+		s := newStagedInstall(t, "abc")
+		other := examplePluginRequest("other")
+		s.stage(other, "other")
+		s.stage(s.request, "staged")
+		_, err := s.run()
+		require.NoError(t, err)
+
+		jobs(s).setSucceeded()
+		_, err = s.run()
+		require.NoError(t, err)
+
+		assert.True(t, exists(s, ModuleInstallInputsSecretName("example", installControlPlaneNamespace, other)))
+	})
+}
+
+// dynamicJobs sets the status of the example install job.
+type dynamicJobs struct{ s *stagedInstall }
+
+func (d dynamicJobs) update(set func(job *unstructured.Unstructured)) {
+	d.s.t.Helper()
+
+	jobs := d.s.kubeClient.Resource(schema.GroupVersionResource{Group: "batch", Version: "v1", Resource: "jobs"}).
+		Namespace(installControlPlaneNamespace)
+	job := d.s.installJob()
+	set(job)
+	_, err := jobs.Update(context.Background(), job, metav1.UpdateOptions{})
+	require.NoError(d.s.t, err)
+}
+
+func (d dynamicJobs) setFailed() {
+	d.update(func(job *unstructured.Unstructured) {
+		require.NoError(d.s.t, unstructured.SetNestedSlice(job.Object, failedConditions(), "status", "conditions"))
+	})
+}
+
+func (d dynamicJobs) setSucceeded() {
+	d.update(func(job *unstructured.Unstructured) {
+		require.NoError(d.s.t, unstructured.SetNestedField(job.Object, int64(1), "status", "succeeded"))
+	})
+}

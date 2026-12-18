@@ -124,24 +124,34 @@ An install on a child, with `--control-plane-name`, is run by the parent's
 control plane in an install job in the child's namespace. `--install-config` and
 module flags work with it:
 
-1. The command writes the install config into the child's control plane
-   namespace, in the same Secret a direct install uses, before it records the
-   install request. A request refused because another install is pending writes
-   nothing.
-2. The install job mounts the Secret and runs the plugin with `--install-config`
-   pointing at it. A module with no stored install config gets a job with the
-   same arguments as before, so plugins built before install configs still run.
+1. The command stages the install config in the child's control plane namespace,
+   in a Secret of its own for this install request, before it records the
+   request. A request refused because another install is pending stages nothing.
+2. The install job mounts the config and runs the plugin with `--install-config`
+   pointing at it. A job uses the config its own request staged, or else the
+   config the module last installed with, which is the Secret a direct install
+   writes. A module with neither gets a job with the same arguments as before, so
+   plugins built before install configs still run.
+3. When the install succeeds, the plugin stores the config as the module's install
+   config, and the control plane removes the staged Secret. If the controller
+   gives up on the install, it removes the staged Secret and the module's install
+   config stays as it was.
 
-Without a file or flags, the install uses the config the child already has. A
-child with none gets the module's defaults, which the module's `Validate` hook
-may refuse. The install job, not the command, reports that, so check the job's
-logs if a delegated install fails.
+The staged Secret is named for the request, so two installs of the same module
+that race for the child can't mix their configs: the API server accepts one, and
+the one it refuses removes its own staged config.
 
-The Secret stays after the install, so repairing a module's install on the
-child, which runs the install job again, starts from it. A blue-green upgrade of
-a child copies each module's install config Secret into the new control plane
-namespace.
+Without a file or flags, the install starts from the config the module already
+has. A module with none gets the module's defaults, which the module's `Validate`
+hook may refuse. The install job, not the command, reports that, so check the
+job's logs if a delegated install fails.
 
-A plugin built before install configs doesn't have `--install-config`. If the
-child has a stored config and that module is rolled back to such a plugin, the
-install job fails on the unknown flag.
+The module's install config stays after the install, so repairing a module's
+install on the child, which runs the install job again, starts from it. A
+blue-green upgrade of a child copies each module's install config Secret into the
+new control plane namespace. It doesn't copy a staged Secret, which only lives
+while its request does.
+
+A plugin built before install configs doesn't have `--install-config`. If a child
+has a stored config and that module is rolled back to such a plugin, the install
+job fails on the unknown flag.

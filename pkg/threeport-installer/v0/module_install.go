@@ -67,6 +67,11 @@ const (
 	// moduleInstallSecretSuffix is appended to the job name for its config secret.
 	moduleInstallSecretSuffix = "-config"
 
+	// moduleInstallInputsSuffix is appended to the job name for the secret that
+	// holds the install config one request carries.  It is as long as
+	// moduleInstallSecretSuffix, so both fit in the name limit the same way.
+	moduleInstallInputsSuffix = "-inputs"
+
 	// moduleInstallNameLimit is the Kubernetes limit for a Job or Secret name.
 	// The secret name is the job name plus moduleInstallSecretSuffix, so the job
 	// name stops short of the limit by that many characters.
@@ -417,6 +422,7 @@ func EnsureModuleInstallJob(
 	namespace := controlPlaneNamespace(inst, cpi)
 	name := moduleInstallJobName(kebab, namespace)
 	secretName := moduleInstallSecretName(kebab, namespace)
+	stagedName := ModuleInstallInputsSecretName(kebab, namespace, ModuleInstallRequest(module, moduleNamespace))
 	wanted := modulePluginImage(
 		util.DerefString(module.ImageNamespace),
 		kebab,
@@ -440,8 +446,8 @@ func EnsureModuleInstallJob(
 		case !jobFinished(existing):
 			return false, nil
 		case jobSucceeded(existing) && image == wanted:
-			// remove the credentials first, so a failed delete leaves the finished job
-			if err := deleteModuleInstallConfig(kubeClient, namespace, secretName); err != nil {
+			// remove the credentials and the request's install config first, so a failed delete leaves the finished job
+			if err := deleteModuleInstallSecrets(kubeClient, namespace, secretName, stagedName); err != nil {
 				return false, err
 			}
 			if err := deleteModuleInstallJob(kubeClient, namespace, name); err != nil {
@@ -454,7 +460,7 @@ func EnsureModuleInstallJob(
 				Version: "v1", Resource: "secrets",
 			}).Namespace(namespace).Get(context.TODO(), secretName, metav1.GetOptions{})
 			if secretErr == nil {
-				if err := deleteModuleInstallConfig(kubeClient, namespace, secretName); err != nil {
+				if err := deleteModuleInstallSecrets(kubeClient, namespace, secretName, stagedName); err != nil {
 					return false, err
 				}
 				return false, fmt.Errorf("%w: job %s failed %d times", ErrModuleInstallFailed, name, jobAttempts(existing))
@@ -475,7 +481,7 @@ func EnsureModuleInstallJob(
 				if err := abandonModuleInstallJob(kubeClient, namespace, existing); err != nil {
 					return false, err
 				}
-				if err := deleteModuleInstallConfig(kubeClient, namespace, secretName); err != nil {
+				if err := deleteModuleInstallSecrets(kubeClient, namespace, secretName, stagedName); err != nil {
 					return false, err
 				}
 				return false, fmt.Errorf("%w: job %s failed %d times", ErrModuleInstallFailed, name, previous)
@@ -510,12 +516,12 @@ func EnsureModuleInstallJob(
 	); err != nil {
 		return false, err
 	}
-	hasInputs, err := ModuleInputsStored(kubeClient, namespace, kebab)
+	inputsSecret, err := moduleInstallInputsSecret(kubeClient, namespace, stagedName, ModuleInputsSecretName(kebab))
 	if err != nil {
 		return false, err
 	}
 	_, err = kube.CreateResource(
-		moduleInstallJob(namespace, kebab, module, moduleNamespace, attempts, hasInputs), kubeClient, *mapper,
+		moduleInstallJob(namespace, kebab, module, moduleNamespace, attempts, inputsSecret), kubeClient, *mapper,
 	)
 	if err != nil {
 		return false, fmt.Errorf("failed to create module install job %s: %w", name, err)
@@ -628,7 +634,14 @@ func moduleWorkloadNamespace(module *api.ModuleApi) string {
 // The name keeps a short hash of both inputs and stays short enough that the
 // config secret, which appends moduleInstallSecretSuffix, still fits in 63 characters.
 func moduleInstallJobName(kebab, namespace string) string {
-	sum := sha256.Sum256([]byte(kebab + "\n" + namespace))
+	return moduleInstallObjectName(kebab, kebab+"\n"+namespace)
+}
+
+// moduleInstallObjectName returns a readable module name and a short hash of the
+// given input, short enough that a suffix of moduleInstallSecretSuffix's length
+// still fits in 63 characters.
+func moduleInstallObjectName(kebab, hashInput string) string {
+	sum := sha256.Sum256([]byte(hashInput))
 	hash := hex.EncodeToString(sum[:4])
 	room := moduleInstallNameLimit - len(moduleInstallSecretSuffix) - len(moduleInstallNamePrefix) - 1 - len(hash)
 	readable := kebab
@@ -645,6 +658,16 @@ func moduleInstallJobName(kebab, namespace string) string {
 // moduleInstallSecretName returns the config secret name for one module on one control plane.
 func moduleInstallSecretName(kebab, namespace string) string {
 	return moduleInstallJobName(kebab, namespace) + moduleInstallSecretSuffix
+}
+
+// ModuleInstallInputsSecretName returns the name of the Secret that holds the
+// install config one install request carries.  The request is the string stored
+// on the control plane instance.  Each request has a Secret of its own, so a
+// request the API server refuses leaves the config of the one it accepted alone.
+// The name keeps a short hash of the module, the control plane's namespace, and
+// the request.  The module name is in kebab case.
+func ModuleInstallInputsSecretName(moduleKebab, namespace, request string) string {
+	return moduleInstallObjectName(moduleKebab, moduleKebab+"\n"+namespace+"\n"+request) + moduleInstallInputsSuffix
 }
 
 // modulePluginCommand returns the path of the plugin binary in the image.
@@ -895,9 +918,13 @@ func moduleInstallConfig(
 
 // ModuleInputsStored reports whether the control plane namespace holds the
 // module's stored install config.  A module that was never given one, or whose
-// plugin predates install configs, has none, and its job runs without it.
+// plugin predates install configs, has none.
 func ModuleInputsStored(kubeClient dynamic.Interface, namespace, kebab string) (bool, error) {
-	name := ModuleInputsSecretName(kebab)
+	return secretExists(kubeClient, namespace, ModuleInputsSecretName(kebab))
+}
+
+// secretExists reports whether a Secret is in a namespace.
+func secretExists(kubeClient dynamic.Interface, namespace, name string) (bool, error) {
 	_, err := kubeClient.Resource(schema.GroupVersionResource{
 		Version: "v1", Resource: "secrets",
 	}).Namespace(namespace).Get(context.TODO(), name, metav1.GetOptions{})
@@ -911,15 +938,48 @@ func ModuleInputsStored(kubeClient dynamic.Interface, namespace, kebab string) (
 	return true, nil
 }
 
-// moduleInstallJob returns the job that runs one module install.  When the
-// module has a stored install config, the job mounts it and passes it to the
-// plugin with --install-config.
+// moduleInstallInputsSecret returns the Secret the install job mounts as the
+// module's install config, or an empty string when there is none.  The config the
+// request carries comes first, then the one the module last installed with, so a
+// request with no config of its own starts from what the module has.  A module
+// with neither gets a job that runs as it did before install configs.
+func moduleInstallInputsSecret(
+	kubeClient dynamic.Interface,
+	namespace, stagedName, storedName string,
+) (string, error) {
+	for _, name := range []string{stagedName, storedName} {
+		found, err := secretExists(kubeClient, namespace, name)
+		if err != nil {
+			return "", err
+		}
+		if found {
+			return name, nil
+		}
+	}
+
+	return "", nil
+}
+
+// deleteModuleInstallSecrets removes the Secrets one install request leaves: the
+// child's credentials and the install config the request carried.  It tries both
+// and reports what failed, so a retry finds what is left.  The module's stored
+// install config stays, since a later install starts from it.
+func deleteModuleInstallSecrets(kubeClient dynamic.Interface, namespace, secretName, stagedName string) error {
+	return errors.Join(
+		deleteModuleInstallConfig(kubeClient, namespace, secretName),
+		deleteModuleInstallConfig(kubeClient, namespace, stagedName),
+	)
+}
+
+// moduleInstallJob returns the job that runs one module install.  When
+// inputsSecret names a Secret, the job mounts the install config in it and
+// passes it to the plugin with --install-config.
 func moduleInstallJob(
 	namespace, kebab string,
 	module *api.ModuleApi,
 	moduleNamespace string,
 	attempts int64,
-	hasInputs bool,
+	inputsSecret string,
 ) *unstructured.Unstructured {
 	// pass a module namespace only when the request named one
 	args := []interface{}{
@@ -933,7 +993,7 @@ func moduleInstallJob(
 		args = append(args, "--"+ModuleNamespaceFlag, moduleNamespace)
 	}
 
-	// mount the stored install config and name it, so a plugin that predates
+	// mount the install config and name it, so a plugin that predates
 	// install configs is never given a flag it doesn't have
 	volumeMounts := []interface{}{
 		map[string]interface{}{
@@ -950,7 +1010,7 @@ func moduleInstallJob(
 			},
 		},
 	}
-	if hasInputs {
+	if inputsSecret != "" {
 		args = append(args, "--"+ModuleInputsFlag, moduleInputsMountPath+"/"+ModuleInputsKey)
 		volumeMounts = append(volumeMounts, map[string]interface{}{
 			"name":      moduleInputsVolume,
@@ -960,7 +1020,7 @@ func moduleInstallJob(
 		volumes = append(volumes, map[string]interface{}{
 			"name": moduleInputsVolume,
 			"secret": map[string]interface{}{
-				"secretName": ModuleInputsSecretName(kebab),
+				"secretName": inputsSecret,
 			},
 		})
 	}

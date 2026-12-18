@@ -19,6 +19,8 @@ import (
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 
 	api "github.com/threeport/threeport/pkg/api/v0"
+	client_lib "github.com/threeport/threeport/pkg/client/lib/v0"
+	client "github.com/threeport/threeport/pkg/client/v0"
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -71,12 +73,25 @@ func TestInstallThroughControllerSkipsRejectionInInstallJob(t *testing.T) {
 	require.False(t, delegated)
 }
 
-// inputsSecret returns the stored install config Secret of the widget module in ns.
-func inputsSecret(t *testing.T, kubeClient dynamic.Interface, ns string) (string, bool) {
+// stagedSecret returns the install config staged for a request, and whether it is there.
+func stagedSecret(t *testing.T, kubeClient dynamic.Interface, ns, kebab, request string) (string, bool) {
+	t.Helper()
+
+	return secretContents(t, kubeClient, ns, installer.ModuleInstallInputsSecretName(kebab, ns, request))
+}
+
+// storedSecret returns the module's stored install config, and whether it is there.
+func storedSecret(t *testing.T, kubeClient dynamic.Interface, ns, kebab string) (string, bool) {
+	t.Helper()
+
+	return secretContents(t, kubeClient, ns, installer.ModuleInputsSecretName(kebab))
+}
+
+func secretContents(t *testing.T, kubeClient dynamic.Interface, ns, name string) (string, bool) {
 	t.Helper()
 
 	secret, err := kubeClient.Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).
-		Namespace(ns).Get(context.TODO(), installer.ModuleInputsSecretName("widget"), metav1.GetOptions{})
+		Namespace(ns).Get(context.TODO(), name, metav1.GetOptions{})
 	if k8serrors.IsNotFound(err) {
 		return "", false
 	}
@@ -96,52 +111,119 @@ func inputsMapper() meta.RESTMapper {
 	return mapper
 }
 
-// TestADelegatedInstallStoresTheConfigTheUserSupplied covers a file or a flag:
-// the config is written to the child's namespace, over one already there.
-func TestADelegatedInstallStoresTheConfigTheUserSupplied(t *testing.T) {
-	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	type config struct {
-		Region string `json:"region"`
-	}
-	require.NoError(t, installer.StoreModuleInstallInputs(kubeClient, inputsMapper(), "child", "widget", &config{Region: "old"}))
-
-	require.NoError(t, writeDelegatedInputs(
-		kubeClient, inputsMapper(), "child", "widget",
-		&ModuleInstallInputs{Config: &config{Region: "new"}, Supplied: true},
-	))
-
-	stored, found := inputsSecret(t, kubeClient, "child")
-	require.True(t, found)
-	require.Contains(t, stored, "new")
-	require.NotContains(t, stored, "old")
+type regionConfig struct {
+	Region string `json:"region"`
 }
 
-// TestADelegatedInstallKeepsTheStoredConfigWhenTheUserSuppliedNone covers a
-// repeat install with no file or flags: the module's defaults don't replace the
-// config the child has, but a child with none gets them.
-func TestADelegatedInstallKeepsTheStoredConfigWhenTheUserSuppliedNone(t *testing.T) {
+// TestADelegatedInstallStagesTheConfigTheUserSupplied covers a file or a flag:
+// the config is staged for the request, and the module's stored config, which
+// the install replaces once it succeeds, is left as it was.
+func TestADelegatedInstallStagesTheConfigTheUserSupplied(t *testing.T) {
 	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
-	type config struct {
-		Region string `json:"region"`
-	}
+	require.NoError(t, installer.StoreModuleInstallInputs(kubeClient, inputsMapper(), "child", "widget", &regionConfig{Region: "old"}))
 
-	// a child with none gets the defaults
-	require.NoError(t, writeDelegatedInputs(
-		kubeClient, inputsMapper(), "child", "widget",
-		&ModuleInstallInputs{Config: &config{Region: "default"}},
-	))
-	stored, found := inputsSecret(t, kubeClient, "child")
+	staged, err := writeDelegatedInputs(
+		kubeClient, inputsMapper(), "child", "widget", "m.io/widget-module-api ns v1",
+		&ModuleInstallInputs{Config: &regionConfig{Region: "new"}, Supplied: true},
+	)
+
+	require.NoError(t, err)
+	require.True(t, staged)
+	contents, found := stagedSecret(t, kubeClient, "child", "widget", "m.io/widget-module-api ns v1")
 	require.True(t, found)
-	require.Contains(t, stored, "default")
+	require.Contains(t, contents, "new")
+	stored, _ := storedSecret(t, kubeClient, "child", "widget")
+	require.Contains(t, stored, "old", "the stored config changes only when an install succeeds")
+}
 
-	// a child with one keeps it
-	require.NoError(t, installer.StoreModuleInstallInputs(kubeClient, inputsMapper(), "child", "widget", &config{Region: "kept"}))
-	require.NoError(t, writeDelegatedInputs(
-		kubeClient, inputsMapper(), "child", "widget",
-		&ModuleInstallInputs{Config: &config{Region: "default"}},
-	))
-	stored, _ = inputsSecret(t, kubeClient, "child")
-	require.Contains(t, stored, "kept")
+// TestADelegatedInstallStartsFromTheStoredConfigWhenTheUserSuppliedNone covers a
+// repeat install with no file or flags: nothing is staged, so the job uses the
+// config the module has, but a module with none gets the defaults.
+func TestADelegatedInstallStartsFromTheStoredConfigWhenTheUserSuppliedNone(t *testing.T) {
+	const request = "m.io/widget-module-api ns v1"
+	inputs := &ModuleInstallInputs{Config: &regionConfig{Region: "default"}}
+
+	// a module with none gets the defaults
+	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	staged, err := writeDelegatedInputs(kubeClient, inputsMapper(), "child", "widget", request, inputs)
+	require.NoError(t, err)
+	require.True(t, staged)
+	contents, found := stagedSecret(t, kubeClient, "child", "widget", request)
+	require.True(t, found)
+	require.Contains(t, contents, "default")
+
+	// a module with one keeps it
+	kubeClient = dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	require.NoError(t, installer.StoreModuleInstallInputs(kubeClient, inputsMapper(), "child", "widget", &regionConfig{Region: "kept"}))
+	staged, err = writeDelegatedInputs(kubeClient, inputsMapper(), "child", "widget", request, inputs)
+	require.NoError(t, err)
+	require.False(t, staged)
+	_, found = stagedSecret(t, kubeClient, "child", "widget", request)
+	require.False(t, found)
+}
+
+// TestConcurrentDelegatedInstallsStageSeparateConfigs covers two installs of one
+// module that both read an empty request and name different images.  The API
+// server accepts one and refuses the other, but both have written their config
+// by then.  Each wrote to its own Secret, so the refused one's settings and
+// token are not in the accepted one's, and it can remove its own.
+func TestConcurrentDelegatedInstallsStageSeparateConfigs(t *testing.T) {
+	const accepted, refused = "m.io/widget-module-api ns accepted", "m.io/widget-module-api ns refused"
+	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	target := &ControlPlaneTarget{
+		Instance: &api.ControlPlaneInstance{Name: util.Ptr("child"), Namespace: util.Ptr("child")},
+		Kube:     kubeClient,
+		Mapper:   util.Ptr(inputsMapper()),
+	}
+	module := &api.ModuleApi{Name: util.Ptr("m.io/widget-module-api")}
+
+	_, err := stageDelegatedInputsFor(t, target, module, accepted, "accepted-token")
+	require.NoError(t, err)
+	discardRefused, err := stageDelegatedInputsFor(t, target, module, refused, "refused-token")
+	require.NoError(t, err)
+
+	acceptedConfig, found := stagedSecret(t, kubeClient, "child", "widget", accepted)
+	require.True(t, found)
+	require.Contains(t, acceptedConfig, "accepted-token")
+	require.NotContains(t, acceptedConfig, "refused-token")
+
+	// the refused install removes only its own
+	discardRefused()
+	_, found = stagedSecret(t, kubeClient, "child", "widget", refused)
+	require.False(t, found, "the refused install left its config behind")
+	acceptedConfig, found = stagedSecret(t, kubeClient, "child", "widget", accepted)
+	require.True(t, found, "the refused install removed the accepted one's config")
+	require.Contains(t, acceptedConfig, "accepted-token")
+}
+
+func stageDelegatedInputsFor(
+	t *testing.T, target *ControlPlaneTarget, module *api.ModuleApi, request, region string,
+) (func(), error) {
+	t.Helper()
+
+	return stageDelegatedInputs(
+		target, nil, "", "", module, request,
+		&ModuleInstallInputs{Config: &regionConfig{Region: region}, Supplied: true},
+	)
+}
+
+// TestARefusedRequestReachesTheCallerAsAConflict covers the signal a delegated
+// install removes its staged config on: the API server's refusal of a second
+// request comes back as client_lib.ErrConflict.
+func TestARefusedRequestReachesTheCallerAsAConflict(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		fmt.Fprint(w, `{"Status":{"Code":409,"Message":"Conflict","Error":"`+api.ErrModuleInstallPending.Error()+`"}}`)
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := client.UpdateControlPlaneInstance(
+		server.Client(), strings.TrimPrefix(server.URL, "http://"),
+		&api.ControlPlaneInstance{Common: api.Common{ID: util.Ptr(uint(2))}, Name: util.Ptr("child")},
+	)
+
+	require.ErrorIs(t, err, client_lib.ErrConflict)
 }
 
 // TestARefusedDelegatedInstallStoresNothing covers a request made while another
