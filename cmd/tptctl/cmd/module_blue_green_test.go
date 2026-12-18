@@ -9,30 +9,16 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
-// TestModuleImagePrecedesBlueGreen checks the module image is recorded before the backup.
-func TestModuleImagePrecedesBlueGreen(t *testing.T) {
-	var steps []string
-	err := recordModuleThenInstall(
-		func() error {
-			steps = append(steps, "module")
-			return nil
-		},
-		func() error {
-			steps = append(steps, "install")
-			return nil
-		},
-	)
-	require.NoError(t, err)
-	require.Equal(t, []string{"module", "install"}, steps)
-}
+// TestAModuleBlueGreenReplacesAChild covers the control plane a module
+// blue-green replaces: the parent's controller runs the install job that
+// installs the new module, so the command needs a child and refuses the
+// connected control plane.
+func TestAModuleBlueGreenReplacesAChild(t *testing.T) {
+	err := requireModuleBlueGreenChild("")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "--"+upgradeOldControlPlaneFlag+" is required")
 
-// TestAControlPlaneThatIsNotAChildCarriesNoInstallRequest covers the module
-// install request of a blue-green: a control plane that is not a child carries
-// none, and the lookup needs no API client to say so.
-func TestAControlPlaneThatIsNotAChildCarriesNoInstallRequest(t *testing.T) {
-	request, err := moduleBlueGreenInstall(nil, "", "")
-	require.NoError(t, err)
-	require.Empty(t, request)
+	require.NoError(t, requireModuleBlueGreenChild("primary-01"))
 }
 
 // TestModuleBlueGreenKeepsTheRunningControlPlaneImage covers the control plane

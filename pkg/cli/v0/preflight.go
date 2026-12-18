@@ -26,7 +26,10 @@ type BlueGreenPreflight struct {
 	ImageTag       string
 	// The module a module upgrade installs, with the image coordinates the
 	// command was given. Empty for a control plane upgrade.
-	ModuleName           string
+	ModuleName string
+	// The module a module blue-green replaces, whose record holds the image
+	// namespace when the command gives none. Empty reads ModuleName's record.
+	ReplacedModuleName   string
 	ModuleImageNamespace string
 	ModuleImageTag       string
 }
@@ -199,16 +202,20 @@ func moduleUpgradeImages(
 		}
 
 		// read the namespace the module records, when the command gives none
+		recorded := plan.ModuleName
+		if plan.ReplacedModuleName != "" {
+			recorded = plan.ReplacedModuleName
+		}
 		namespace := plan.ModuleImageNamespace
 		if namespace == "" {
-			module, err := client.GetModuleApiByName(source.APIClient, source.APIEndpoint, plan.ModuleName)
+			module, err := client.GetModuleApiByName(source.APIClient, source.APIEndpoint, recorded)
 			if err != nil {
-				return "", fmt.Errorf("failed to get module %s: %w", plan.ModuleName, err)
+				return "", fmt.Errorf("failed to get module %s: %w", recorded, err)
 			}
 			namespace = util.DerefString(module.ImageNamespace)
 		}
 		if namespace == "" {
-			return "", fmt.Errorf("module %s records no image namespace: pass --module-image-namespace", plan.ModuleName)
+			return "", fmt.Errorf("module %s records no image namespace: pass --module-image-namespace", recorded)
 		}
 		if plan.ModuleImageTag == "" {
 			return "", fmt.Errorf("module %s has no image tag: pass --module-image-tag", plan.ModuleName)
