@@ -16,13 +16,22 @@ that caused it.
 
 ## What is tracked
 
-Two files: `sdk-config.yaml` and this one.
+`sdk-config.yaml`, this file, and `testdata/`. The tests under `testdata/` are
+copied into the generated module: the ones directly under `testdata/` into the config
+package, and the ones under `testdata/installer/` into the installer package.
+`testdata/install_hooks/hooks.go` is the
+module's install hooks, which the SDK config names under `Installer.Hooks`. It is
+copied to `pkg/installer/v0/hooks/` before generation, so compiling the module
+checks that the generated installer and the hooks interface fit together. The
+hooks also give the module an install config, which the tests under
+`testdata/installer/` run through the generated installer. The hooks require a
+token, so `testdata/install-config.yaml` supplies one to `mage test:moduleInstall`.
 
 Everything else is generated, including the API types, which
 `threeport-sdk create` scaffolds from `sdk-config.yaml`. A checked-in copy would
 go stale against the generator it is meant to exercise.
 
-A successful run deletes what it generated, so this directory holds two files at
+A successful run deletes what it generated, so this directory holds only those tracked files at
 rest. A failed run leaves the generated source for you to read. Git ignores it
 either way.
 

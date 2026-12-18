@@ -171,6 +171,48 @@ func TestInstallCmdUsesTheClusterAddressInTheInstallJob(t *testing.T) {
 	)
 }
 
+// TestInstallCmdGivesTheInstallerWhatHooksNeed covers the values the module's
+// install hooks get from the install command: the Threeport config, the name
+// of the control plane it is connected to and the control plane's Kubernetes
+// runtime instance.
+func TestInstallCmdGivesTheInstallerWhatHooksNeed(t *testing.T) {
+	generateInstallCmd(t)
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	text := string(src)
+
+	assert.Contains(t, text, "inst.ThreeportConfig = threeportConfig")
+	assert.Contains(t, text, "inst.ControlPlaneName = requestedControlPlane")
+	assert.Contains(t, text, "inst.KubernetesRuntimeInstance = &kubeRuntimes[0]")
+}
+
+// TestInstallCmdLeavesAnExcludedInstallerAlone covers a module that keeps its
+// own installer by excluding installer_gen.go. Its installer has none of the
+// fields the install hooks are given, so the generated command must not assign
+// them, or the plugin stops compiling when the module regenerates.
+func TestInstallCmdLeavesAnExcludedInstallerAlone(t *testing.T) {
+	t.Chdir(t.TempDir())
+	sdkConfig := &sdk.SdkConfig{
+		ModuleName:   "testmodule",
+		ApiNamespace: "example.com",
+		ExcludeFiles: []string{filepath.Join("pkg", "installer", "v0", "installer_gen.go")},
+	}
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+	text := string(src)
+
+	for _, field := range []string{"ThreeportConfig", "ControlPlaneName", "KubernetesRuntimeInstance"} {
+		assert.NotContains(t, text, "inst."+field)
+	}
+
+	// the fields every installer has had since before hooks are still set
+	assert.Contains(t, text, "inst.ApiClient = apiClient")
+	assert.Contains(t, text, "inst.ImagePullSecretFile = imagePullSecretFile")
+}
+
 // TestInstallCmdIsRegeneratedOverEdits covers boilerplate semantics: a run of
 // the generator replaces whatever is in install_gen.go.
 func TestInstallCmdIsRegeneratedOverEdits(t *testing.T) {
@@ -445,3 +487,76 @@ func TestInstallCmdExcludedButPresentStillWarns(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// generatedInstallCmd returns the text of the install command generated for a
+// module that excludes nothing, or for one that excludes its installer.
+func generatedInstallCmd(t *testing.T, excludeInstaller bool) string {
+	t.Helper()
+	t.Chdir(t.TempDir())
+
+	sdkConfig := &sdk.SdkConfig{ModuleName: "testmodule", ApiNamespace: "example.com"}
+	if excludeInstaller {
+		sdkConfig.ExcludeFiles = []string{filepath.Join("pkg", "installer", "v0", "installer_gen.go")}
+	}
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+
+	return string(src)
+}
+
+// TestInstallCmdReadsAnInstallConfig covers the flag and the steps that fill the
+// module's install config: the file, then the module's flags over it.
+func TestInstallCmdReadsAnInstallConfig(t *testing.T) {
+	text := generatedInstallCmd(t, false)
+
+	assert.Regexp(t, `"`+installer.ModuleInputsFlag+`",\s+"",`, text)
+	assert.Regexp(t, `StringVar\(\s+&installConfigFile,`, text)
+	assert.Contains(t, text, "installConfig, err := tp_installer.LoadModuleInstallInputs(")
+	assert.Regexp(t, `LoadModuleInstallInputs\(installHooks, installConfigFile, moduleFlags\)`, text)
+	assert.Regexp(t, `moduleFlags, err = tp_installer\.AddModuleFlags\(\s*installHooks, installCmd\.Flags\(\)`, text)
+
+	// the module's flags are added after the command's own, so a clash is found
+	assert.Greater(t, strings.Index(text, "AddModuleFlags("), strings.Index(text, `"image-pull-secret-file"`))
+}
+
+// TestInstallCmdSharesItsHooksWithTheInstaller covers the one set of hooks: the
+// ones the command registers flags on are the ones the installer calls.
+func TestInstallCmdSharesItsHooksWithTheInstaller(t *testing.T) {
+	text := generatedInstallCmd(t, false)
+
+	assert.Contains(t, text, "var installHooks = installer.NewHooks()")
+	assert.Contains(t, text, "inst.Hooks = installHooks")
+	assert.Contains(t, text, "inst.InstallConfig = installConfig")
+}
+
+// TestInstallCmdRefusesAnInstallConfigItCannotDelegate covers an install on
+// another control plane, which doesn't pass the install config to the install
+// job yet.  It is refused before anything is recorded, and the check is made
+// only when there is something to refuse.
+func TestInstallCmdRefusesAnInstallConfigItCannotDelegate(t *testing.T) {
+	text := generatedInstallCmd(t, false)
+
+	check := strings.Index(text, "cli.InstallDelegates(")
+	require.NotEqual(t, -1, check)
+	assert.Less(t, check, strings.Index(text, "cli.InstallThroughController("), "the check must come before the install is recorded")
+	assert.Regexp(t, `if installConfigFile != "" \|\| moduleFlags\.Changed\(\) \{`, text)
+	assert.Contains(t, text, "can't be used with --control-plane-name yet")
+}
+
+// TestInstallCmdOfAnExcludedInstallerTakesNoHooks covers a module that keeps its
+// own installer.  It has no hooks and no field for them, so the command uses the
+// no-op base: it rejects an install config file, adds no flags and assigns
+// nothing to the installer.
+func TestInstallCmdOfAnExcludedInstallerTakesNoHooks(t *testing.T) {
+	text := generatedInstallCmd(t, true)
+
+	assert.Contains(t, text, "var installHooks = &tp_installer.ModuleInstallHooksBase{}")
+	assert.NotContains(t, text, "NewHooks()")
+	assert.NotContains(t, text, "inst.Hooks")
+	assert.NotContains(t, text, "inst.InstallConfig")
+	// the config is loaded, to reject a file, and then unused
+	assert.Contains(t, text, "LoadModuleInstallInputs(")
+	assert.Contains(t, text, "_ = installConfig")
+}

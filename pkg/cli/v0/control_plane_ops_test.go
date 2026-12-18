@@ -3,6 +3,10 @@ package v0
 import (
 	"encoding/base64"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -236,4 +240,46 @@ func TestReplacementNameTakenTreatsAMissingRowAsFree(t *testing.T) {
 	// the client reports a missing name as plain text
 	err := ReplacementNameTaken(1, "primary-12", nil, errors.New("no local control plane instance"))
 	require.NoError(t, err)
+}
+
+// selfControlPlaneServer answers the lookup of the control plane the client is
+// connected to with a root control plane named root.
+func selfControlPlaneServer(t *testing.T) *httptest.Server {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"Data":[{"ID":1,"Name":"root","IsSelf":true}]}`)
+	}))
+	t.Cleanup(server.Close)
+
+	return server
+}
+
+// TestInstallDelegatesOnlyForAnotherControlPlane covers the check a caller
+// makes before it records an install: a root delegates when the request names
+// a different control plane, and installs itself otherwise.
+func TestInstallDelegatesOnlyForAnotherControlPlane(t *testing.T) {
+	server := selfControlPlaneServer(t)
+
+	delegates, err := InstallDelegates(server.Client(), strings.TrimPrefix(server.URL, "http://"), "child")
+	require.NoError(t, err)
+	require.True(t, delegates)
+
+	for _, name := range []string{"", "root"} {
+		delegates, err = InstallDelegates(server.Client(), strings.TrimPrefix(server.URL, "http://"), name)
+		require.NoError(t, err)
+		require.False(t, delegates, "name %q installs on the root itself", name)
+	}
+}
+
+// TestInstallDelegatesNeverInTheInstallJob covers the install job, which runs
+// the command inside the control plane and installs there.  It makes no call.
+func TestInstallDelegatesNeverInTheInstallJob(t *testing.T) {
+	t.Setenv(threeport.ModuleInstallJobEnv, "true")
+
+	delegates, err := InstallDelegates(nil, "", "child")
+
+	require.NoError(t, err)
+	require.False(t, delegates)
 }

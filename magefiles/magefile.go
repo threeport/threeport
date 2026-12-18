@@ -1164,12 +1164,20 @@ func (Test) ModuleInstall() error {
 		return fmt.Errorf("failed to install tptctl: %w", err)
 	}
 
+	// the test module's hooks require an install config, so give it one. The path
+	// is absolute because the plugin runs as a subprocess of tptctl
+	installConfig, err := filepath.Abs(filepath.Join(moduleTestPath, "testdata", "install-config.yaml"))
+	if err != nil {
+		return fmt.Errorf("failed to find the test module's install config: %w", err)
+	}
+
 	// install the module with the same registry and imagePullPolicy Always
 	if err := util.RunCommandStreamOutputInDir(
 		moduleTestPath,
 		filepath.Join(installDir(), "tptctl"),
 		moduleTestBinary, "install", "--debug",
 		"-r", installer.DevImageNamespace,
+		"--install-config", installConfig,
 	); err != nil {
 		return fmt.Errorf("failed to install the module: %w", err)
 	}
@@ -1258,6 +1266,12 @@ func generateModuleTest() error {
 		"sdk-config.yaml",
 	); err != nil {
 		return fmt.Errorf("failed to run threeport-sdk create for the module test: %w", err)
+	}
+
+	// put the module's install hooks in place. The SDK config names them, and
+	// the generated installer imports them
+	if err := copyModuleInstallHooks(); err != nil {
+		return err
 	}
 
 	// add the support service fields the generator reads
@@ -1400,28 +1414,57 @@ func addModuleSupportServices() error {
 	return nil
 }
 
-// copyModuleTestFiles copies the tests tracked under the module test's testdata
-// directory into the generated config package.
-func copyModuleTestFiles() error {
-	testdata := filepath.Join(moduleTestPath, "testdata")
-	entries, err := os.ReadDir(testdata)
+// moduleTestHooksPackage is where the test module's install hooks go. It is the
+// package the module's SDK config names.
+const moduleTestHooksPackage = "pkg/installer/v0/hooks"
+
+// copyModuleInstallHooks copies the install hooks tracked under the module
+// test's testdata directory into the package the module's SDK config names.
+func copyModuleInstallHooks() error {
+	contents, err := os.ReadFile(filepath.Join(moduleTestPath, "testdata", "install_hooks", "hooks.go"))
 	if err != nil {
-		return fmt.Errorf("failed to read module test testdata directory: %w", err)
+		return fmt.Errorf("failed to read the module test's install hooks: %w", err)
 	}
 
-	destination := filepath.Join(moduleTestPath, moduleTestConfigPackage)
-	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") {
-			continue
-		}
-		contents, err := os.ReadFile(filepath.Join(testdata, entry.Name()))
+	destination := filepath.Join(moduleTestPath, moduleTestHooksPackage)
+	if err := os.MkdirAll(destination, 0755); err != nil {
+		return fmt.Errorf("failed to create the module test's install hooks package: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(destination, "hooks.go"), contents, 0644); err != nil {
+		return fmt.Errorf("failed to copy the module test's install hooks: %w", err)
+	}
+
+	return nil
+}
+
+// copyModuleTestFiles copies the tests tracked under the module test's testdata
+// directory into the generated packages they test.  Tests beside testdata's
+// top level go in the config package, and those under testdata/installer go in
+// the installer package.
+func copyModuleTestFiles() error {
+	testdata := filepath.Join(moduleTestPath, "testdata")
+	for source, destination := range map[string]string{
+		testdata:                             filepath.Join(moduleTestPath, moduleTestConfigPackage),
+		filepath.Join(testdata, "installer"): filepath.Join(moduleTestPath, moduleTestInstallerPackage),
+	} {
+		entries, err := os.ReadDir(source)
 		if err != nil {
-			return fmt.Errorf("failed to read module test file %s: %w", entry.Name(), err)
+			return fmt.Errorf("failed to read module test directory %s: %w", source, err)
 		}
-		if err := os.WriteFile(
-			filepath.Join(destination, entry.Name()), contents, 0644,
-		); err != nil {
-			return fmt.Errorf("failed to copy module test file %s: %w", entry.Name(), err)
+
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") {
+				continue
+			}
+			contents, err := os.ReadFile(filepath.Join(source, entry.Name()))
+			if err != nil {
+				return fmt.Errorf("failed to read module test file %s: %w", entry.Name(), err)
+			}
+			if err := os.WriteFile(
+				filepath.Join(destination, entry.Name()), contents, 0644,
+			); err != nil {
+				return fmt.Errorf("failed to copy module test file %s: %w", entry.Name(), err)
+			}
 		}
 	}
 

@@ -1,0 +1,126 @@
+# Install Config
+
+A module can take inputs at install time: a region, a replica count, a token.
+The module declares them as an install config, and an operator supplies them in
+a file or with flags when installing the module.
+
+The install config is how a module gets its inputs without the install command
+prompting or reading local paths, so the control plane can install the module
+without a person present. Don't make a required input a flag that only works
+on one machine.
+
+An install config is part of the [install hooks](install-hooks.md). A module with
+no `Config` hook has no install config.
+
+## Declare an Install Config
+
+Return a pointer to a struct from the `Config` hook. Fill the struct with the
+module's defaults. Add a `json` tag to each field: the tags are the field names
+in the install config file.
+
+```go
+type InstallConfig struct {
+	Region   string `json:"region"`
+	Replicas int    `json:"replicas"`
+	Token    string `json:"token"`
+}
+
+type widgetHooks struct {
+	installer.ModuleInstallHooksBase
+	config *InstallConfig
+}
+
+func NewInstallHooks() installer.ModuleInstallHooks {
+	return &widgetHooks{config: &InstallConfig{Region: "us-east-1", Replicas: 1}}
+}
+
+// Config must return the same struct each time it is called.
+func (h *widgetHooks) Config() any {
+	return h.config
+}
+```
+
+Add flags in the `Flags` hook if you want some fields settable on the command
+line. A flag sets a field of the struct `Config` returns:
+
+```go
+func (h *widgetHooks) Flags(flags *pflag.FlagSet) {
+	flags.StringVar(&h.config.Region, "region", h.config.Region, "Region the module runs in.")
+	flags.IntVar(&h.config.Replicas, "replicas", h.config.Replicas, "Replicas of the module API.")
+}
+```
+
+A module flag can't have the name or shorthand of a flag the install command
+already has. The install command stops with an error if one does.
+
+Check the config in the `Validate` hook. It gets the filled config in
+`ctx.InstallConfig`:
+
+```go
+func (h *widgetHooks) Validate(ctx *installer.ModuleInstallContext) error {
+	config := ctx.InstallConfig.(*InstallConfig)
+	if config.Token == "" {
+		return fmt.Errorf("token is required")
+	}
+
+	return nil
+}
+```
+
+`Validate` runs before the installer changes anything in the cluster, so an
+install that fails validation leaves the cluster as it was.
+
+## Install with a Config File
+
+The install config file is YAML. Its keys are the `json` tags of the struct:
+
+```yaml
+region: eu-west-1
+token: s3cret
+```
+
+Pass it with `--install-config`:
+
+```bash
+tptctl widget install --install-config widget-install.yaml
+```
+
+A key the struct doesn't have is an error, so a misspelled key doesn't go
+unnoticed. A module with no install config rejects `--install-config`.
+
+## Where Values Come From
+
+Each field takes the first of these that sets it:
+
+1. A module flag the operator passed.
+2. The install config file.
+3. The default the module put in the struct.
+
+A flag overrides the file whenever it is passed, even if it is passed with its
+default value. A field that neither the file nor a flag sets keeps its default,
+so flag defaults in `Flags` should be the field's own value, as above.
+
+A flag's value is what the operator passed, and it isn't combined with the
+file's. A list flag such as `--tags a --tags b` gives `[a, b]` and replaces the
+file's list, and `-vvv` on a count flag gives 3 even when the file sets 5.
+
+The flags are written into the config after the file is read, so a value a flag
+can't hold, such as `--replicas many`, is reported when the config is loaded.
+That is before the installer changes anything in the cluster.
+
+## Where the Install Config Is Kept
+
+After a direct install, the installer stores the install config in the control
+plane's namespace, in the Secret `threeport-<module>-install-config`, under the
+key `config.yaml`. `<module>` is the module name in kebab case. A later install
+of the module replaces the Secret. A module with no install config has none.
+
+The Secret holds every field of the config, including secrets like a token.
+Control who can read Secrets in the control plane's namespace accordingly.
+
+## Install on a Child Control Plane
+
+The install config isn't passed to an install the control plane runs for a child
+yet. `--install-config` and module flags are refused together with
+`--control-plane-name`, so a config is never silently dropped. Install on the
+child control plane directly, with the Threeport config pointing at the child.
