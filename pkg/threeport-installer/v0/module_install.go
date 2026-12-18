@@ -54,6 +54,12 @@ const (
 	// moduleInstallAttemptsAnnotation records which attempt a job is.
 	moduleInstallAttemptsAnnotation = "threeport.io/module-install-attempts"
 
+	// moduleInstallInputsAnnotation records a fingerprint of the install config a
+	// request staged, on the job that mounted it.  A job that mounted none has
+	// no such annotation.  It tells a job that ran a request's config from an
+	// earlier job, such as a repair, that ran another.
+	moduleInstallInputsAnnotation = "threeport.io/module-install-inputs"
+
 	// moduleInstallAbandonedAnnotation marks a failed job the controller gave up on.
 	moduleInstallAbandonedAnnotation = "threeport.io/module-install-abandoned"
 
@@ -428,6 +434,10 @@ func EnsureModuleInstallJob(
 		kebab,
 		util.DerefString(module.ImageTag),
 	)
+	stagedFingerprint, fingerprintErr := moduleInputsFingerprint(kubeClient, namespace, stagedName)
+	if fingerprintErr != nil {
+		return false, fingerprintErr
+	}
 	existing, err := kube.GetResource(
 		"batch", "v1", "Job", namespace, name, kubeClient, *mapper,
 	)
@@ -445,6 +455,11 @@ func EnsureModuleInstallJob(
 			return false, fmt.Errorf("%w: job %s runs %s, not %s", ErrModuleInstallRunning, name, image, wanted)
 		case !jobFinished(existing):
 			return false, nil
+		case jobSucceeded(existing) && image == wanted && ranOtherInputs(existing, stagedFingerprint):
+			// the job ran another config than the one this request staged, such as a
+			// repair that installed the same image earlier.  Its success says nothing
+			// about this request, and its config must not be deleted unused, so
+			// replace the job below and run the request
 		case jobSucceeded(existing) && image == wanted:
 			// remove the credentials and the request's install config first, so a failed delete leaves the finished job
 			if err := deleteModuleInstallSecrets(kubeClient, namespace, secretName, stagedName); err != nil {
@@ -520,9 +535,24 @@ func EnsureModuleInstallJob(
 	if err != nil {
 		return false, err
 	}
-	_, err = kube.CreateResource(
-		moduleInstallJob(namespace, kebab, module, moduleNamespace, attempts, inputsSecret), kubeClient, *mapper,
-	)
+	job := moduleInstallJob(namespace, kebab, module, moduleNamespace, attempts, inputsSecret)
+
+	// record which staged config the job mounts, so a later pass can tell it from another's
+	if inputsSecret == stagedName {
+		fingerprint, err := moduleInputsFingerprint(kubeClient, namespace, stagedName)
+		if err != nil {
+			return false, err
+		}
+		if fingerprint != "" {
+			annotations := job.GetAnnotations()
+			if annotations == nil {
+				annotations = map[string]string{}
+			}
+			annotations[moduleInstallInputsAnnotation] = fingerprint
+			job.SetAnnotations(annotations)
+		}
+	}
+	_, err = kube.CreateResource(job, kubeClient, *mapper)
 	if err != nil {
 		return false, fmt.Errorf("failed to create module install job %s: %w", name, err)
 	}
@@ -936,6 +966,36 @@ func secretExists(kubeClient dynamic.Interface, namespace, name string) (bool, e
 	}
 
 	return true, nil
+}
+
+// moduleInputsFingerprint returns a short hash of the install config in a Secret,
+// or an empty string when the Secret isn't there.  It changes when the config
+// does, so it tells one request's staged config from another's.
+func moduleInputsFingerprint(kubeClient dynamic.Interface, namespace, name string) (string, error) {
+	secret, err := kubeClient.Resource(schema.GroupVersionResource{
+		Version: "v1", Resource: "secrets",
+	}).Namespace(namespace).Get(context.TODO(), name, metav1.GetOptions{})
+	if k8serrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to get module install config %s: %w", name, err)
+	}
+	contents, _, err := unstructured.NestedString(secret.Object, "data", ModuleInputsKey)
+	if err != nil {
+		return "", fmt.Errorf("failed to read module install config %s: %w", name, err)
+	}
+	sum := sha256.Sum256([]byte(contents))
+
+	return hex.EncodeToString(sum[:8]), nil
+}
+
+// ranOtherInputs reports whether a job ran a different install config than the
+// one a request staged.  A request that staged none, whose fingerprint is
+// empty, accepts any job: it starts from the module's stored config, which a job
+// that succeeded has already used.
+func ranOtherInputs(job *unstructured.Unstructured, stagedFingerprint string) bool {
+	return stagedFingerprint != "" && job.GetAnnotations()[moduleInstallInputsAnnotation] != stagedFingerprint
 }
 
 // moduleInstallInputsSecret returns the Secret the install job mounts as the

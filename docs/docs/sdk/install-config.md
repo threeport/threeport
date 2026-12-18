@@ -137,6 +137,11 @@ module flags work with it:
    gives up on the install, it removes the staged Secret and the module's install
    config stays as it was.
 
+A job left over from an earlier install of the same image, such as a repair,
+doesn't complete a request that staged a config. Each job records which staged
+config it mounted, so the control plane replaces a job that ran another config
+and runs the request.
+
 The staged Secret is named for the request, so two installs of the same module
 that race for the child can't mix their configs: the API server accepts one, and
 the one it refuses removes its own staged config.
