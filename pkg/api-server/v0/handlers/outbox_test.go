@@ -341,6 +341,50 @@ func TestSecretCreateWithFailedPublishLeavesNotificationOnRecord(t *testing.T) {
 		"the notification carries the encrypted data, never the plaintext")
 }
 
+func TestSecretCreateTooLargeForNatsIsRejectedAndLeavesNothingBehind(t *testing.T) {
+	t.Setenv(encryption.KeyEnvVar, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	js := &fakeJetStream{}
+	h := newOutboxHandler(t, js)
+	h.NC = startNatsWithMaxPayload(t, 4096)
+	next := func(echo.Context) error { return nil }
+
+	// a secret whose notification could never be published
+	c, rec := newOutboxRequest(http.MethodPost, "/v0/secret-definitions", "",
+		fmt.Sprintf(`{"Name":"big","Data":{"key":%q}}`, strings.Repeat("a", 8192)))
+	require.NoError(t, h.CustomAddSecretDefinition(next)(c))
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "too large")
+
+	var definitions, messages int64
+	require.NoError(t, h.DB.Model(&api_v0.SecretDefinition{}).Count(&definitions).Error)
+	require.NoError(t, h.DB.Model(&api_v0.OutboxMessage{}).Count(&messages).Error)
+	assert.Zero(t, definitions, "the create rolled back: no secret no controller hears about")
+	assert.Zero(t, messages)
+	assert.Empty(t, js.publishedSubjects())
+
+	// a secret that fits on the same server is unaffected
+	c, rec = newOutboxRequest(http.MethodPost, "/v0/secret-definitions", "",
+		`{"Name":"small","Data":{"key":"value"}}`)
+	require.NoError(t, h.CustomAddSecretDefinition(next)(c))
+	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, []string{secretnotif.SecretDefinitionCreateSubject}, js.publishedSubjects())
+}
+
+func TestSecretCreateWithoutAKeyLeavesNoSecretBehind(t *testing.T) {
+	t.Setenv(encryption.KeyEnvVar, "")
+	js := &fakeJetStream{}
+	h := newOutboxHandler(t, js)
+
+	c, _ := newOutboxRequest(http.MethodPost, "/v0/secret-definitions", "",
+		`{"Name":"my-secret","Data":{"key":"value"}}`)
+	require.Error(t, h.CustomAddSecretDefinition(func(echo.Context) error { return nil })(c))
+
+	var definitions int64
+	require.NoError(t, h.DB.Model(&api_v0.SecretDefinition{}).Count(&definitions).Error)
+	assert.Zero(t, definitions, "the encryption failed before anything was written")
+}
+
 // startNatsWithMaxPayload runs a NATS server with a small message limit and
 // returns a connection to it.
 func startNatsWithMaxPayload(t *testing.T, maxPayload int32) *nats.Conn {
