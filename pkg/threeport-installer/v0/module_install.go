@@ -1021,14 +1021,19 @@ func moduleInstallInputsSecret(
 }
 
 // deleteModuleInstallSecrets removes the Secrets one install request leaves: the
-// child's credentials and the install config the request carried.  It tries both
-// and reports what failed, so a retry finds what is left.  The module's stored
-// install config stays, since a later install starts from it.
+// install config the request carried, and then the child's credentials.  The
+// credentials go last on purpose.  A pass that finds an abandoned job reads a
+// credentials Secret that is still there as cleanup that isn't finished, and
+// reads one that is gone as a new request, which starts the install over.  So
+// the credentials outlive the staged config, and a failed delete leaves both
+// for the next pass.  The module's stored install config stays, since a later
+// install starts from it.
 func deleteModuleInstallSecrets(kubeClient dynamic.Interface, namespace, secretName, stagedName string) error {
-	return errors.Join(
-		deleteModuleInstallConfig(kubeClient, namespace, secretName),
-		deleteModuleInstallConfig(kubeClient, namespace, stagedName),
-	)
+	if err := deleteModuleInstallConfig(kubeClient, namespace, stagedName); err != nil {
+		return err
+	}
+
+	return deleteModuleInstallConfig(kubeClient, namespace, secretName)
 }
 
 // moduleInstallJob returns the job that runs one module install.  When

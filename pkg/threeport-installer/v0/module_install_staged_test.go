@@ -3,6 +3,7 @@ package v0
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubetesting "k8s.io/client-go/testing"
 
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	"github.com/threeport/threeport/pkg/encryption/v0"
@@ -443,4 +445,93 @@ func TestAJobThatRanTheRequestsConfigCompletesIt(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, finished, "a job that ran one config completed a request staged with another")
 	require.NotEqual(t, first, s.jobAnnotation(moduleInstallInputsAnnotation))
+}
+
+// TestAFailedCleanupAfterGivingUpDoesNotRestartTheInstall covers the controller
+// giving up on an install and failing to remove the staged config.  The
+// credentials Secret is what shows a later pass that the cleanup isn't done, so
+// it has to outlive the staged config.  If it went first, the next pass would
+// take the abandoned job for a new request, reset its attempts and run the same
+// failed install again.
+func TestAFailedCleanupAfterGivingUpDoesNotRestartTheInstall(t *testing.T) {
+	s := newStagedInstall(t, "abc")
+	s.stage(s.request, "staged")
+	stagedName := ModuleInstallInputsSecretName("example", installControlPlaneNamespace, s.request)
+	exists := func(name string) bool {
+		return resourceExists(t, s.kubeClient, secretsResource, installControlPlaneNamespace, name)
+	}
+
+	// the staged config can't be deleted until the failure is lifted
+	failing := true
+	s.kubeClient.PrependReactor("delete", "secrets", func(action kubetesting.Action) (bool, runtime.Object, error) {
+		if failing && action.(kubetesting.DeleteAction).GetName() == stagedName {
+			return true, nil, errors.New("apiserver unavailable")
+		}
+
+		return false, nil, nil
+	})
+
+	// fail every attempt, until the controller gives up
+	_, err := s.run()
+	require.NoError(t, err)
+	for i := 0; i < moduleInstallMaxAttempts-1; i++ {
+		dynamicJobs{s}.setFailed()
+		_, err = s.run()
+		require.NoError(t, err)
+	}
+	dynamicJobs{s}.setFailed()
+	require.Equal(t, "3", s.jobAnnotation(moduleInstallAttemptsAnnotation))
+
+	// each pass reports the failed delete, and none of them starts the install over
+	for pass := 0; pass < 3; pass++ {
+		_, err = s.run()
+		require.ErrorContains(t, err, "apiserver unavailable", "pass %d", pass)
+		require.Equal(t, "3", s.jobAnnotation(moduleInstallAttemptsAnnotation), "pass %d restarted the install", pass)
+		require.Equal(t, "true", s.jobAnnotation(moduleInstallAbandonedAnnotation), "pass %d", pass)
+		require.True(t, exists(installSecretName), "the credentials must stay while the staged config does, pass %d", pass)
+	}
+
+	// once the delete works, the controller stops at the retry limit and removes both
+	failing = false
+	_, err = s.run()
+	require.ErrorIs(t, err, ErrModuleInstallFailed)
+	require.False(t, exists(stagedName))
+	require.False(t, exists(installSecretName))
+	require.Equal(t, "3", s.jobAnnotation(moduleInstallAttemptsAnnotation))
+}
+
+// TestAFailedCleanupAfterSuccessKeepsTheFinishedJobForARetry covers a succeeded
+// install whose staged config can't be removed: the request stays pending with
+// the job and the credentials in place, and finishes on the pass that can remove them.
+func TestAFailedCleanupAfterSuccessKeepsTheFinishedJobForARetry(t *testing.T) {
+	s := newStagedInstall(t, "abc")
+	s.stage(s.request, "staged")
+	stagedName := ModuleInstallInputsSecretName("example", installControlPlaneNamespace, s.request)
+	exists := func(name string) bool {
+		return resourceExists(t, s.kubeClient, secretsResource, installControlPlaneNamespace, name)
+	}
+	failing := true
+	s.kubeClient.PrependReactor("delete", "secrets", func(action kubetesting.Action) (bool, runtime.Object, error) {
+		if failing && action.(kubetesting.DeleteAction).GetName() == stagedName {
+			return true, nil, errors.New("apiserver unavailable")
+		}
+
+		return false, nil, nil
+	})
+	_, err := s.run()
+	require.NoError(t, err)
+	dynamicJobs{s}.setSucceeded()
+
+	finished, err := s.run()
+	require.ErrorContains(t, err, "apiserver unavailable")
+	require.False(t, finished)
+	require.NotNil(t, s.installJob(), "the finished job must stay for the retry")
+	require.True(t, exists(installSecretName), "the credentials must stay while the staged config does")
+
+	failing = false
+	finished, err = s.run()
+	require.NoError(t, err)
+	require.True(t, finished)
+	require.False(t, exists(stagedName))
+	require.False(t, exists(installSecretName))
 }
