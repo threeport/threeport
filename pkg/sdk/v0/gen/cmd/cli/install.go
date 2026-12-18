@@ -19,6 +19,35 @@ import (
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
 )
 
+// libPath is the Threeport installer library the generated command calls.
+const libPath = "github.com/threeport/threeport/pkg/threeport-installer/v0"
+
+// installerFilepath is the module's generated installer.  A module can exclude
+// it to keep its own.
+var installerFilepath = filepath.Join("pkg", "installer", "v0", "installer_gen.go")
+
+// hookInput returns a statement that gives the installer something a module's
+// install hooks need, or nothing when the module's installer is excluded from
+// generation: its own copy has no field for it, and its hooks never run.
+func hookInput(excludesInstaller bool, statement Code) Code {
+	if excludesInstaller {
+		return Null()
+	}
+
+	return statement
+}
+
+// hookOutput returns a statement that is only needed when the module's
+// installer is excluded from generation.  There the install config is loaded and
+// then unused, which Go doesn't allow of a variable.
+func hookOutput(excludesInstaller bool, statement Code) Code {
+	if excludesInstaller {
+		return statement
+	}
+
+	return Null()
+}
+
 // installCmdFilepath returns the path of the generated install command for a
 // module, relative to the module's root.
 func installCmdFilepath(sdkConfig *sdk.SdkConfig) string {
@@ -169,6 +198,11 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	f.HeaderComment(sdk.HeaderCommentGenNoEdit)
 
 	installerPkg := fmt.Sprintf("%s/pkg/installer/v0", gen.ModulePath)
+
+	// a module that excludes the generated installer keeps its own copy, which
+	// has none of the fields the install hooks are given, and its hooks never
+	// run.  Leave those assignments out so its plugin keeps compiling.
+	excludesInstaller := slices.Contains(sdkConfig.ExcludeFiles, installerFilepath)
 	moduleAPIName := fmt.Sprintf(
 		"%s/%s-module-api",
 		sdkConfig.ApiNamespace,
@@ -180,6 +214,7 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	f.ImportAlias("github.com/threeport/threeport/pkg/client/v0", "client")
 	f.ImportAlias("github.com/threeport/threeport/pkg/kube/v0", "kube")
 	f.ImportAlias(installerPkg, "installer")
+	f.ImportAlias(libPath, "tp_installer")
 
 	f.Var().Defs(
 		Id("debug").Bool(),
@@ -188,7 +223,21 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		Id("installControlPlaneName").String(),
 		Id("moduleNamespace").String(),
 		Id("imagePullSecretFile").String(),
+		Id("installConfigFile").String(),
 	)
+
+	// the hooks the install command and the installer share.  The command
+	// registers the hooks' flags and fills their install config, and the
+	// installer it builds holds the same hooks.  A module that excludes the
+	// generated installer has none: its own installer doesn't have them
+	var installHooks Code = Qual(installerPkg, "NewHooks").Call()
+	if excludesInstaller {
+		installHooks = Op("&").Qual(libPath, "ModuleInstallHooksBase").Values()
+	}
+	f.Comment("installHooks are the module's install hooks.")
+	f.Var().Id("installHooks").Op("=").Add(installHooks)
+	f.Comment("moduleFlags are the flags the module's install hooks added to the command.")
+	f.Var().Id("moduleFlags").Op("*").Qual(libPath, "ModuleFlags")
 
 	f.Comment("installCmd represents the install command")
 	f.Var().Id("installCmd").Op("=").Op("&").Qual("github.com/spf13/cobra", "Command").Values(Dict{
@@ -273,10 +322,37 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			),
 			Line(),
 
+			Comment("fill the module's install config from its defaults, then the install config"),
+			Comment("file, then the module's flags.  A module with no install config rejects the file"),
+			Id("installConfig").Op(",").Err().Op(":=").Qual(libPath, "LoadModuleInstallInputs").Call(
+				Id("installHooks"), Id("installConfigFile"), Id("moduleFlags"),
+			),
+			If(Err().Op("!=").Nil()).Block(
+				Qual(
+					"github.com/threeport/threeport/pkg/cli/v0",
+					"Error",
+				).Call(Lit("failed to load install config"), Id("err")),
+				Qual("os", "Exit").Call(Lit(1)),
+			),
+			hookOutput(excludesInstaller, Id("_").Op("=").Id("installConfig")),
+			Line(),
+
+			Comment("a delegated install stores the install config in the child's control plane"),
+			Comment("namespace, where the control plane's install job reads it"),
+			Id("installInputs").Op(":=").Op("&").Qual(
+				"github.com/threeport/threeport/pkg/cli/v0",
+				"ModuleInstallInputs",
+			).Values(Dict{
+				Id("Config"): Id("installConfig"),
+				Id("Supplied"): Id("installConfigFile").Op("!=").Lit("").Op("||").
+					Id("moduleFlags").Dot("Changed").Call(),
+			}),
+			Line(),
+
 			Comment("record the install on a child when this command is pointed at a parent"),
 			List(Id("delegated"), Err()).Op(":=").Qual(
 				"github.com/threeport/threeport/pkg/cli/v0",
-				"InstallThroughController",
+				"InstallThroughControllerWithInputs",
 			).Call(
 				Line().Id("apiClient"),
 				Line().Id("apiEndpoint"),
@@ -285,6 +361,7 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				Line().Lit(moduleAPIName),
 				Line().Id("controlPlaneImageRepo"),
 				Line().Id("controlPlaneImageTag"),
+				Line().Id("installInputs"),
 				Line().Id("moduleNamespace"),
 				Line(),
 			),
@@ -350,6 +427,12 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Id("inst").Dot("ApiClient").Op("=").Id("apiClient"),
 			Id("inst").Dot("ApiEndpoint").Op("=").Id("apiEndpoint"),
 			Id("inst").Dot("ImagePullSecretFile").Op("=").Id("imagePullSecretFile"),
+			hookInput(excludesInstaller, Comment("what the module's install hooks are given")),
+			hookInput(excludesInstaller, Id("inst").Dot("ThreeportConfig").Op("=").Id("threeportConfig")),
+			hookInput(excludesInstaller, Id("inst").Dot("ControlPlaneName").Op("=").Id("requestedControlPlane")),
+			hookInput(excludesInstaller, Id("inst").Dot("KubernetesRuntimeInstance").Op("=").Op("&").Id("kubeRuntimes").Index(Lit(0))),
+			hookInput(excludesInstaller, Id("inst").Dot("Hooks").Op("=").Id("installHooks")),
+			hookInput(excludesInstaller, Id("inst").Dot("InstallConfig").Op("=").Id("installConfig")),
 			Comment("use a module namespace when the flag names one"),
 			If(Id("moduleNamespace").Op("!=").Lit("")).Block(
 				Id("inst").Dot("ModuleNamespace").Op("=").Id("moduleNamespace"),
@@ -448,6 +531,25 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				Lit("Path to a docker config JSON file. When set, a dockerconfigjson Secret is created and referenced from each component's imagePullSecrets so the kubelet can pull from a private registry."),
 			),
 			Line(),
+		),
+		Id("installCmd").Dot("Flags").Call().Dot("StringVar").Call(
+			Line().Op("&").Id("installConfigFile"),
+			Line().List(
+				Lit(installer.ModuleInputsFlag),
+				Lit(""),
+				Lit("Path to a YAML file of the module's install config. Module flags override what the file sets."),
+			),
+			Line(),
+		),
+		Line(),
+
+		Comment("add the module's own flags last, so one that clashes with a flag above is reported"),
+		Var().Id("err").Error(),
+		Id("moduleFlags").Op(",").Id("err").Op("=").Qual(libPath, "AddModuleFlags").Call(
+			Id("installHooks"), Id("installCmd").Dot("Flags").Call(),
+		),
+		If(Id("err").Op("!=").Nil()).Block(
+			Panic(Id("err")),
 		),
 	)
 	f.Line()

@@ -1796,6 +1796,12 @@ func (cpi *ControlPlaneInstaller) InstallRestored(
 		return false, err
 	}
 
+	// carry the modules' stored install configs over, so a module that has to be
+	// installed again on this control plane starts from them
+	if err := CopyModuleInstallInputs(kubeClient, *mapper, cpi.Opts.FromNamespace, cpi.Opts.Namespace); err != nil {
+		return false, err
+	}
+
 	// grant the new database access to the backup
 	if grant != nil {
 		if err := grant(); err != nil {

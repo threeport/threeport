@@ -19,6 +19,9 @@ import (
 // installerFilepath is where the module's installer is generated.
 var installerFilepath = filepath.Join("pkg", "installer", "v0", "installer_gen.go")
 
+// libPath is the Threeport installer library the generated installer calls.
+const libPath = "github.com/threeport/threeport/pkg/threeport-installer/v0"
+
 // GenInstaller generates the installer package for module projects that
 // installs the module components alongside an existing Threeport control
 // plane and registers that module with Threeport.
@@ -43,6 +46,12 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	}
 
 	pluralizeClient := pluralize.NewClient()
+
+	// the hooks the installer holds: the module's, or the no-op base
+	var newHooks Code = Op("&").Qual(libPath, "ModuleInstallHooksBase").Values()
+	if hooks := sdkConfig.Installer.Hooks; hooks != nil {
+		newHooks = Qual(hooks.PackagePath, hooks.FuncName).Call()
+	}
 
 	moduleNameKebab := strcase.ToKebab(sdkConfig.ModuleName)
 	moduleNameSnake := strcase.ToSnake(sdkConfig.ModuleName)
@@ -146,11 +155,45 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		Comment("Secret from each component's imagePullSecrets so the kubelet"),
 		Comment("can pull images from a private registry."),
 		Id("ImagePullSecretFile").String(),
+
+		Line().Comment("The module's install hooks, called at fixed points of the install."),
+		Comment("NewInstaller sets the module's hooks, or no-op hooks when the module"),
+		Comment("has none."),
+		Id("Hooks").Qual(libPath, "ModuleInstallHooks"),
+
+		Line().Comment("The loaded Threeport config, a *cli.ThreeportConfig, given to hooks."),
+		Id("ThreeportConfig").Any(),
+
+		Line().Comment("The name of the control plane in the Threeport config that the"),
+		Comment("install is connected to, given to hooks."),
+		Id("ControlPlaneName").String(),
+
+		Line().Comment("The Kubernetes runtime instance that hosts the control plane, given"),
+		Comment("to hooks."),
+		Id("KubernetesRuntimeInstance").Op("*").Qual(
+			"github.com/threeport/threeport/pkg/api/v0",
+			"KubernetesRuntimeInstance",
+		),
+
+		Line().Comment("The module's install config, which the install command fills from the"),
+		Comment("module's defaults, the install config file and the module's flags.  Hooks"),
+		Comment("get it, and the installer stores it after the install.  Nil when the"),
+		Comment("module has no install config."),
+		Id("InstallConfig").Any(),
 	)
 
 	// emit getImagePullPolicy() helper on Installer so the per-deployment
 	// codegen below can call i.getImagePullPolicy() rather than hardcode
 	// a literal. Debug=true returns "Always", anything else "IfNotPresent".
+	f.Comment("NewHooks returns the module's install hooks, or no-op hooks when the module")
+	f.Comment("has none.  The install command registers the hooks' flags and fills their")
+	f.Comment("install config, and the installer it builds must hold the same hooks, so the")
+	f.Comment("command takes them from here and gives them to the installer.")
+	f.Func().Id("NewHooks").Params().Qual(libPath, "ModuleInstallHooks").Block(
+		Return(newHooks),
+	)
+	f.Line()
+
 	f.Comment("getImagePullPolicy returns Always when Debug is true so a moving")
 	f.Comment("dev tag is re-pulled on every pod restart, IfNotPresent otherwise.")
 	f.Func().Params(Id("i").Op("*").Id("Installer")).Id("getImagePullPolicy").Params().String().Block(
@@ -174,11 +217,49 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Id("KubeRestMapper"):     Id("restMapper"),
 			Id("ModuleNamespace"):    Id("defaultNamespace"),
 			Id("ThreeportNamespace"): Id("defaultThreeportNamespace"),
+			Id("Hooks"):              Id("NewHooks").Call(),
 		}),
 		Line(),
 
 		Return(Op("&").Id("defaultInstaller")),
 	)
+
+	f.Comment("hookContext returns what the installer gives its hooks.")
+	f.Func().Params(Id("i").Op("*").Id("Installer")).Id("hookContext").Params().Op("*").Qual(
+		libPath, "ModuleInstallContext",
+	).Block(
+		Return(Op("&").Qual(libPath, "ModuleInstallContext").Values(Dict{
+			Id("KubeClient"):                Id("i").Dot("KubeClient"),
+			Id("KubeRestMapper"):            Id("i").Dot("KubeRestMapper"),
+			Id("ApiClient"):                 Id("i").Dot("ApiClient"),
+			Id("ApiEndpoint"):               Id("i").Dot("ApiEndpoint"),
+			Id("ThreeportConfig"):           Id("i").Dot("ThreeportConfig"),
+			Id("ControlPlaneName"):          Id("i").Dot("ControlPlaneName"),
+			Id("ControlPlaneNamespace"):     Id("i").Dot("ThreeportNamespace"),
+			Id("KubernetesRuntimeInstance"): Id("i").Dot("KubernetesRuntimeInstance"),
+			Id("ModuleNamespace"):           Id("i").Dot("ModuleNamespace"),
+			Id("AuthEnabled"):               Id("i").Dot("AuthEnabled"),
+			Id("ImageNamespace"):            Id("i").Dot("ControlPlaneImageRepo"),
+			Id("ImageTag"):                  Id("i").Dot("ControlPlaneImageTag"),
+			Id("InstallConfig"):             Id("i").Dot("InstallConfig"),
+		})),
+	)
+	f.Line()
+
+	// componentHook emits the call that lets the module's hooks change a
+	// component's manifest before the installer applies it
+	componentHook := func(g *Group, name Code, manifest *Statement) {
+		g.Comment("let the module's hooks change the manifest before it is applied")
+		g.If(Err().Op(":=").Qual(libPath, "ApplyComponentHook").Call(
+			Id("i").Dot("Hooks"),
+			Id("hookCtx"),
+			name,
+			manifest,
+		), Err().Op("!=").Nil()).Block(
+			Return(Err()),
+		)
+		g.Line()
+	}
 
 	installFuncName := fmt.Sprintf("Install%sModule", moduleNameCamel)
 	f.Comment(fmt.Sprintf(
@@ -212,6 +293,21 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			).Block(
 				Id("i").Dot("ThreeportNamespace").Op("=").Op("*").Id("controlPlane").Dot("Namespace"),
 			),
+		)
+		g.Line()
+
+		g.Comment("the context for the module's hooks, with the control plane namespace")
+		g.Comment("the install resolved")
+		g.Id("hookCtx").Op(":=").Id("i").Dot("hookContext").Call()
+		g.Line()
+
+		g.Comment("validate the install config before anything in the cluster changes.  What")
+		g.Comment("ran above only reads from it")
+		g.If(Err().Op(":=").Id("i").Dot("Hooks").Dot("Validate").Call(Id("hookCtx")), Err().Op("!=").Nil()).Block(
+			Return(Qual("fmt", "Errorf").Call(
+				Lit("invalid install config: %w"),
+				Err(),
+			)),
 		)
 		g.Line()
 
@@ -265,6 +361,15 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 					"failed to create/update %s module namespace: %%w",
 					moduleNameKebab,
 				)),
+				Err(),
+			)),
+		)
+		g.Line()
+
+		g.Comment("run the module's pre-install hook, now the module namespace exists")
+		g.If(Err().Op(":=").Id("i").Dot("Hooks").Dot("PreInstall").Call(Id("hookCtx")), Err().Op("!=").Nil()).Block(
+			Return(Qual("fmt", "Errorf").Call(
+				Lit("pre-install hook failed: %w"),
 				Err(),
 			)),
 		)
@@ -763,6 +868,7 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 		})
 		g.Line()
 
+		componentHook(g, Id("apiServerName"), Id(fmt.Sprintf("%sApiDeploy", moduleNameLowerCamel)))
 		g.If(List(Id("_"), Err()).Op(":=").Qual(
 			"github.com/threeport/threeport/pkg/kube/v0",
 			"CreateOrUpdateResource",
@@ -848,6 +954,7 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 				}),
 			}).Op(",").Line(),
 		})
+		componentHook(g, Id("apiServerName"), Id(fmt.Sprintf("%sApiService", moduleNameLowerCamel)))
 		g.If(
 			List(Id("_"), Err()).Op(":=").Id("kube").Dot("CreateOrUpdateResource").Call(
 				Id(fmt.Sprintf(
@@ -1000,6 +1107,11 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 			})
 			g.Line()
 
+			componentHook(
+				g,
+				Lit(fmt.Sprintf("threeport-%s-%s-controller", moduleNameKebab, objGroup.ControllerShortName)),
+				Id(fmt.Sprintf("%sControllerDeploy", strcase.ToCamel(objGroup.ControllerShortName))),
+			)
 			g.If(List(Id("_"), Err()).Op(":=").Qual(
 				"github.com/threeport/threeport/pkg/kube/v0",
 				"CreateOrUpdateResource",
@@ -1130,6 +1242,31 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 			)
 			g.Line()
 		}
+
+		g.Comment("run the module's post-install hook, now the module API answers")
+		g.If(Err().Op(":=").Id("i").Dot("Hooks").Dot("PostInstall").Call(Id("hookCtx")), Err().Op("!=").Nil()).Block(
+			Return(Qual("fmt", "Errorf").Call(
+				Lit("post-install hook failed: %w"),
+				Err(),
+			)),
+		)
+		g.Line()
+
+		g.Comment("keep the install config in the control plane's namespace, so a later install")
+		g.Comment("of this module can start from it")
+		g.If(Id("i").Dot("InstallConfig").Op("!=").Nil()).Block(
+			If(Err().Op(":=").Qual(libPath, "StoreModuleInstallInputs").Call(
+				Line().Id("i").Dot("KubeClient"),
+				Line().Op("*").Id("i").Dot("KubeRestMapper"),
+				Line().Id("i").Dot("ThreeportNamespace"),
+				Line().Lit(moduleNameKebab),
+				Line().Id("i").Dot("InstallConfig"),
+				Line(),
+			), Err().Op("!=").Nil()).Block(
+				Return(Err()),
+			),
+		)
+		g.Line()
 
 		g.Return(Nil())
 	})
@@ -1441,6 +1578,12 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 	genFilepath := installerFilepath
 	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
+		if sdkConfig.Installer.Hooks != nil {
+			cli.Info(fmt.Sprintf(
+				"warning: Installer.Hooks is set but %s is excluded, so the hooks never run",
+				genFilepath,
+			))
+		}
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)
 		if err != nil {
