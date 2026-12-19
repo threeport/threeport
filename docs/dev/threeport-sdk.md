@@ -53,6 +53,24 @@ This document covers three distinct things:
 > generated a `root_gen.go` before it excluded `root.go`, delete it: it defines
 > the same `rootCmd` and `Execute`, and the SDK reports it.  To move to the
 > generated command, remove that entry and delete `root.go`.
+>
+> A module's `tptctl` plugin has a contract with the control plane.  The
+> control plane installs a module on a child control plane by running a Job
+> from the module's plugin image.  The Job runs the plugin's `install` command
+> with `--control-plane-image-namespace` and `--control-plane-image-tag`, plus
+> `--module-namespace` when the request names a namespace, and sets the
+> `THREEPORT_MODULE_INSTALL_JOB` environment variable.  The arguments come from
+> `installer.ModuleInstallArgs()` in
+> `pkg/threeport-installer/v0/module_install.go`.  A plugin that adds a required
+> flag, or drops or renames a flag the Job passes, fails on the child control
+> plane, where it is hard to see.  `threeport-sdk gen` therefore generates
+> `cmd/<module>/cmd/install_contract_gen_test.go`.  It parses those arguments
+> with the module's `rootCmd` and fails on an unknown flag or a missing required
+> flag.  It needs no cluster and runs with the module's other tests.  To pass
+> it, give a flag you add to `install` a default, or read it from an install
+> hook.  A module that maintains its own contract test lists the file in
+> `ExcludeFiles`.  See [Installation](architecture/modules.md#installation) for
+> how the control plane runs module installs.
 
 ## SDK Config
 

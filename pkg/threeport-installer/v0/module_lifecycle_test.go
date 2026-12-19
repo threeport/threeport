@@ -90,3 +90,51 @@ func TestModuleInstallJobHasADeadline(t *testing.T) {
 	// assert the deadline is set to the install limit
 	require.Equal(t, moduleInstallDeadlineSeconds, spec["activeDeadlineSeconds"])
 }
+
+// TestModuleInstallJobPassesModuleInstallArgs covers the arguments the job passes
+// to the plugin: they are the ones the generated plugin contract test parses, so
+// the job cannot pass anything that test does not check.
+func TestModuleInstallJobPassesModuleInstallArgs(t *testing.T) {
+	imageNamespace := "registry.example"
+	tag := "abc"
+	module := &v0.ModuleApi{ImageNamespace: &imageNamespace, ImageTag: &tag}
+
+	tests := []struct {
+		name            string
+		moduleNamespace string
+		want            []string
+	}{
+		{
+			name: "no module namespace",
+			want: []string{
+				"install",
+				"--control-plane-image-namespace", "registry.example",
+				"--control-plane-image-tag", "abc",
+			},
+		},
+		{
+			name:            "module namespace",
+			moduleNamespace: "custom-ns",
+			want: []string{
+				"install",
+				"--control-plane-image-namespace", "registry.example",
+				"--control-plane-image-tag", "abc",
+				"--module-namespace", "custom-ns",
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			require.Equal(t, test.want, ModuleInstallArgs(module, test.moduleNamespace))
+
+			job := moduleInstallJob("primary-test", "example", module, test.moduleNamespace, 1)
+			containers := job.Object["spec"].(map[string]interface{})["template"].(map[string]interface{})["spec"].(map[string]interface{})["containers"].([]interface{})
+			got := containers[0].(map[string]interface{})["args"].([]interface{})
+			want := make([]interface{}, 0, len(test.want))
+			for _, arg := range test.want {
+				want = append(want, arg)
+			}
+			require.Equal(t, want, got)
+		})
+	}
+}
