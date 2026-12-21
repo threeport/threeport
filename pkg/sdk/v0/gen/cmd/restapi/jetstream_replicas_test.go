@@ -24,7 +24,7 @@ func TestTheAPIServerReplicatesEveryStream(t *testing.T) {
 
 	streams, err := os.ReadFile(filepath.Join(root, "cmd", "rest-api", "util", "controller_stream_gen.go"))
 	require.NoError(t, err)
-	added := strings.Count(string(streams), "js.AddStream(")
+	added := strings.Count(string(streams), "addOrUpdateStream(js, &nats.StreamConfig{")
 	require.NotZero(t, added)
 	assert.Equal(t, added, strings.Count(string(streams), "Replicas: replicas,"), "every stream is created with the broker's replicas")
 }
