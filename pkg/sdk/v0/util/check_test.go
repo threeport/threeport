@@ -215,3 +215,57 @@ func TestLineDiff(t *testing.T) {
 	assert.Equal(t, 2, added)
 	assert.Equal(t, 1, removed)
 }
+
+// TestCheckMatchesExcludeFilesTheWayGenerationDoes covers an entry that is not
+// written the way the SDK builds paths. Generation compares exactly, so it
+// ignores "./cmd/main_gen.go" and overwrites cmd/main_gen.go: a check that
+// treated the file as excluded would pass on a file gen is about to destroy.
+func TestCheckMatchesExcludeFilesTheWayGenerationDoes(t *testing.T) {
+	const entry = "./cmd/main_gen.go"
+	const generated = "cmd/main_gen.go"
+
+	// outside check mode the entry does not exclude the generated path
+	DisableCheck()
+	assert.False(t, IsExcluded([]string{entry}, generated))
+
+	startCheck(t, entry)
+	writeFile(t, generated, "package cmd // the module's own code, no header\n")
+
+	_, err := WriteCodeToFile(jenFileWithHeader(HeaderCommentGenNoEdit, "A"), generated, true)
+	require.NoError(t, err)
+
+	report, err := FinishCheck()
+	require.NoError(t, err)
+
+	// gen would overwrite the file, so the check fails on it as on any edited
+	// boilerplate, and does not list it as excluded
+	require.True(t, report.Failed())
+	assert.Equal(t, generated, report.Failures[0].Path)
+	assert.Contains(t, report.Failures[0].Message, "differs")
+	assert.Empty(t, report.Excluded)
+	assert.Equal(t, []string{entry}, report.IgnoredExclusions)
+}
+
+// TestCheckDoesNotReadAnIgnoredExclusionForTheBoilerplateHeader covers the
+// entry's file carrying the header: generation owns it, so there is no
+// "excluded but still boilerplate" to report, only the ignored entry.
+func TestCheckDoesNotReadAnIgnoredExclusionForTheBoilerplateHeader(t *testing.T) {
+	startCheck(t, "./cmd/main_gen.go")
+	writeFile(t, "cmd/main_gen.go", "// "+HeaderCommentGenNoEdit+"\n\npackage cmd\n")
+
+	report, err := FinishCheck()
+	require.NoError(t, err)
+
+	assert.False(t, report.Failed(), "%+v", report.Failures)
+	assert.Empty(t, report.Excluded)
+	assert.Equal(t, []string{"./cmd/main_gen.go"}, report.IgnoredExclusions)
+}
+
+func TestCheckReportsNoIgnoredExclusionsForCleanEntries(t *testing.T) {
+	startCheck(t, "cmd/main_gen.go")
+
+	report, err := FinishCheck()
+	require.NoError(t, err)
+
+	assert.Empty(t, report.IgnoredExclusions)
+}

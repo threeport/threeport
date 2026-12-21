@@ -6,6 +6,7 @@ package cmd
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -145,6 +146,12 @@ func finishCheck(generator *gen.Generator) error {
 		}
 	}
 
+	for _, ignored := range report.IgnoredExclusions {
+		cli.Warning(fmt.Sprintf(
+			"ExcludeFiles entry %q is ignored by gen, which overwrites the file: write it as %q",
+			ignored, filepath.Clean(ignored),
+		))
+	}
 	for _, scaffold := range report.Scaffolds {
 		cli.Warning(fmt.Sprintf(
 			"scaffolding differs from what the SDK scaffolds today: %s (+%d -%d lines)",

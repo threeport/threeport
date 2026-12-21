@@ -20,7 +20,10 @@ import (
 // generated code all go through WriteCodeToFile, and the check must reach every
 // one of them without changing their signatures. Generation is single-threaded.
 type checker struct {
-	// excludeFiles are the paths in the SDK config's ExcludeFiles, cleaned.
+	// excludeFiles are the paths in the SDK config's ExcludeFiles, as written.
+	// Generation matches them exactly against the paths it builds, so the check
+	// does too: a check that excluded a file generation would overwrite would
+	// pass on what gen then destroys.
 	excludeFiles []string
 
 	// seen are the paths the generators asked to write.
@@ -75,6 +78,11 @@ type CheckReport struct {
 	// Excluded are the files in ExcludeFiles and how far each is from the
 	// generated version.
 	Excluded []FileDrift
+
+	// IgnoredExclusions are ExcludeFiles entries that generation never matches,
+	// because they are not written the way the SDK builds paths, such as
+	// "./cmd/main_gen.go". Generation overwrites those files.
+	IgnoredExclusions []string
 }
 
 // Failed returns true if the check found anything that fails it.
@@ -86,11 +94,7 @@ func (r CheckReport) Failed() bool {
 // files on disk instead of written. excludeFiles are the paths in the SDK
 // config's ExcludeFiles.
 func EnableCheck(excludeFiles []string) {
-	cleaned := make([]string, 0, len(excludeFiles))
-	for _, f := range excludeFiles {
-		cleaned = append(cleaned, filepath.Clean(f))
-	}
-	active = &checker{excludeFiles: cleaned, seen: map[string]bool{}}
+	active = &checker{excludeFiles: slices.Clone(excludeFiles), seen: map[string]bool{}}
 }
 
 // DisableCheck leaves check mode and discards what was recorded.
@@ -114,8 +118,9 @@ func IsExcluded(excludeFiles []string, path string) bool {
 	return slices.Contains(excludeFiles, path)
 }
 
+// isExcluded applies the rule generation applies: an exact match.
 func (c *checker) isExcluded(path string) bool {
-	return slices.Contains(c.excludeFiles, filepath.Clean(path))
+	return slices.Contains(c.excludeFiles, path)
 }
 
 // CheckJenFile compares generated code with the file on disk and records the
@@ -135,7 +140,7 @@ func CheckFile(path string, generated []byte, boilerplate bool) error {
 	if c == nil {
 		return errors.New("check mode is not enabled")
 	}
-	c.seen[filepath.Clean(path)] = true
+	c.seen[path] = true
 
 	onDisk, err := os.ReadFile(path)
 	missing := errors.Is(err, os.ErrNotExist)
@@ -194,6 +199,13 @@ func FinishCheck() (CheckReport, error) {
 	}
 
 	for _, path := range c.excludeFiles {
+		// generation never matches an entry that is not clean, so it does not
+		// exclude the file: it is not a file the module has taken over
+		if filepath.Clean(path) != path {
+			report.IgnoredExclusions = append(report.IgnoredExclusions, path)
+			continue
+		}
+
 		onDisk, err := os.ReadFile(path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue

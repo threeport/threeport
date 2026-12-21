@@ -152,7 +152,12 @@ It reports, without failing:
   number of lines added and removed.  Scaffolding is meant to be edited, so
   expect entries here; the list shows which files were scaffolded by an older
   SDK, such as an `install.go` the install command has since replaced;
-* each excluded file, with how far it is from the generated version.
+* each excluded file, with how far it is from the generated version;
+* an `ExcludeFiles` entry that `gen` ignores.  `gen` matches entries exactly
+  against the paths it builds, so `./cmd/main_gen.go` does not exclude
+  `cmd/main_gen.go` and `gen` overwrites that file.  The check applies the same
+  rule, so it fails on such a file if it differs from the generated version.
+  Write the entry as `cmd/main_gen.go`.
 
 The version check works like this:
 
