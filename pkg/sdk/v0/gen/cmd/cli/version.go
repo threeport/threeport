@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 	"github.com/iancoleman/strcase"
@@ -65,7 +64,7 @@ func GenPluginVersionCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		"cmd",
 		"version.go",
 	)
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		fileWritten, err := util.WriteCodeToFile(f, genFilepath, false)

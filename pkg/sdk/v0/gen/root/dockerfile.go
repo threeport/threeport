@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"slices"
 
 	cli "github.com/threeport/threeport/pkg/cli/v0"
 	sdk "github.com/threeport/threeport/pkg/sdk/v0"
 	"github.com/threeport/threeport/pkg/sdk/v0/gen"
+	sdkutil "github.com/threeport/threeport/pkg/sdk/v0/util"
 )
 
 //go:embed Dockerfile
@@ -24,9 +24,14 @@ var dockerfileContent string
 func GenDockerfile(generator *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	const target = "Dockerfile"
 
-	if slices.Contains(sdkConfig.ExcludeFiles, target) {
+	if sdkutil.IsExcluded(sdkConfig.ExcludeFiles, target) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", target))
 		return nil
+	}
+
+	// the Dockerfile is scaffolding: a check compares it, writes nothing
+	if sdkutil.CheckEnabled() {
+		return sdkutil.CheckFile(target, []byte(dockerfileContent), false)
 	}
 
 	if _, err := os.Stat(target); err == nil {

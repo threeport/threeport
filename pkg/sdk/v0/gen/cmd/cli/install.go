@@ -455,7 +455,7 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	// write code to file if not excluded by SDK config
 	genFilepath := installCmdFilepath(sdkConfig)
 	switch {
-	case slices.Contains(sdkConfig.ExcludeFiles, genFilepath):
+	case util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath):
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 
 		// a module that maintains its own install_gen.go still clashes with an
@@ -470,6 +470,14 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		// the module opted out of generating its install command before it was
 		// boilerplate, so keep its own command and generate no second one
 		cli.Info(legacyInstallCmdExclusionMessage(sdkConfig))
+
+		// a check measures how far the module's own command is from the
+		// generated one
+		if util.CheckEnabled() {
+			if err := util.CheckJenFile(f, scaffoldedInstallCmdFilepath(sdkConfig), false); err != nil {
+				return err
+			}
+		}
 
 		// an install_gen.go from before the exclusion still clashes with
 		// install.go. Tell the developer, as the build fails on it otherwise with
@@ -488,6 +496,20 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		// install command and deleting it would remove that
 		if err := reportScaffoldedInstallCmd(sdkConfig); err != nil {
 			cli.Warning(err.Error())
+		}
+
+		// a check reports how far an outdated scaffold is from the command the
+		// SDK generates now
+		if util.CheckEnabled() {
+			path, err := findScaffoldedInstallCmd(sdkConfig)
+			if err != nil {
+				return err
+			}
+			if path != "" {
+				if err := util.CheckJenFile(f, path, false); err != nil {
+					return err
+				}
+			}
 		}
 	}
 
