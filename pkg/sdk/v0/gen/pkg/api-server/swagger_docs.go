@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 
@@ -64,7 +63,7 @@ func GenModuleSwaggerDocsPlaceholder(gen *gen.Generator, sdkConfig *sdk.SdkConfi
 
 	// write code to file if not excluded by SDK config, and never over the
 	// docs the module generated
-	if slices.Contains(sdkConfig.ExcludeFiles, moduleSwaggerDocsPath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, moduleSwaggerDocsPath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", moduleSwaggerDocsPath))
 		return nil
 	}

@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	. "github.com/dave/jennifer/jen"
@@ -1768,7 +1767,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				commandsDir,
 				fmt.Sprintf("%s.go", util.FilenameSansExt(apiObjGroup.ModelFilename)),
 			)
-			if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+			if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 				cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			} else {
 				fileWritten, err := util.WriteCodeToFile(commandCode, genFilepath, false)
@@ -1795,7 +1794,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				commandsDir,
 				fmt.Sprintf("%s_get_output.go", util.FilenameSansExt(apiObjGroup.ModelFilename)),
 			)
-			if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+			if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 				cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			} else {
 				fileWritten, err := util.WriteCodeToFile(getOutputCode, genFilepath, false)

@@ -133,3 +133,48 @@ order of operations for the `gen` command is:
   * `root` contains the generation of source code files that live at the root of
     the managed project.
 
+
+#### Checking for Drift
+
+`threeport-sdk gen --check -c sdk-config.yaml` generates in memory, writes
+nothing and exits non-zero if the project has drifted from the SDK.  Run it
+from the project root, as you run `gen`.  It fails when:
+
+* a boilerplate file differs from what the SDK generates, or is missing;
+* the SDK's version does not match the `github.com/threeport/threeport` version
+  in `go.mod`;
+* a file in `ExcludeFiles` still carries the boilerplate header.  The module has
+  taken the file over, so it should not say "do not edit".
+
+It reports, without failing:
+
+* scaffolding that differs from what the SDK would scaffold today, with the
+  number of lines added and removed.  Scaffolding is meant to be edited, so
+  expect entries here; the list shows which files were scaffolded by an older
+  SDK, such as an `install.go` the install command has since replaced;
+* each excluded file, with how far it is from the generated version;
+* an `ExcludeFiles` entry that `gen` ignores.  `gen` matches entries exactly
+  against the paths it builds, so `./cmd/main_gen.go` does not exclude
+  `cmd/main_gen.go` and `gen` overwrites that file.  The check applies the same
+  rule, so it fails on such a file if it differs from the generated version.
+  Write the entry as `cmd/main_gen.go`.
+
+The version check works like this:
+
+* A module pinned to a tag matches an SDK of that exact version.
+* A Head build SDK, such as `v0.8.0-rc.3.a1b2c3d`, matches only a module pinned
+  to the pseudo-version of that commit.  A tag cannot be the same code as a
+  commit ahead of it.
+* A `replace` to another version is checked against that version.  A `replace`
+  to a local path cannot be checked and is reported as a warning.
+* An SDK built from source without `HEAD_COMMIT` reports the bare
+  `version.txt`, so it cannot tell that a module is pinned to a pseudo-version
+  of a different commit.  Use a released or Head build SDK for the check.
+* The version check does not apply to the `threeport/threeport` project itself,
+  which has no pin.
+
+Generators check files through `util.WriteCodeToFile` and
+`util.IsExcluded`, both in `pkg/sdk/v0/util`.  A generator that writes a file
+must use them, or the check does not see the file.  In check mode `IsExcluded`
+returns false, so a generator reaches its write and the check measures the
+excluded file instead.

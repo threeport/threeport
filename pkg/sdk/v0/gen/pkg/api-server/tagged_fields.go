@@ -3,7 +3,6 @@ package apiserver
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 
@@ -49,7 +48,7 @@ func GenObjectTaggedFields(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			version.VersionName,
 			"tagged_fields_gen.go",
 		)
-		if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+		if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 			cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 		} else {
 			_, err := util.WriteCodeToFile(f, genFilepath, true)

@@ -15,8 +15,21 @@ func Error(message string, err error) {
 	util.CliOutputError(message, err)
 }
 
+// quiet suppresses Info messages. See SetQuiet.
+var quiet bool
+
+// SetQuiet turns Info messages off or on. Warnings, errors and the other
+// messages are not affected. 'threeport-sdk gen --check' uses it to hide the
+// generators' messages about files written, as it writes none.
+func SetQuiet(q bool) {
+	quiet = q
+}
+
 // Info returns a formatted info message.
 func Info(message string) {
+	if quiet {
+		return
+	}
 	util.CliOutputInfo(message)
 }
 

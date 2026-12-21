@@ -159,7 +159,7 @@ func GenObjectLookup(generator *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			collection.Version,
 			"object_lookup_gen.go",
 		)
-		if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+		if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 			cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			continue
 		}
