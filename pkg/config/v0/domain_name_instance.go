@@ -308,7 +308,16 @@ func (d *DomainNameInstanceConfig) Delete(
 }
 
 // getDomainNameInstanceName returns the name of the domain name instance.
+// The name is derived from the workload instance and domain name definition.
+// When either is missing, as in a delete by name, the provided name is used.
 func (d *DomainNameInstanceValues) getDomainNameInstanceName() string {
+	if d.KubernetesWorkloadInstance == nil || d.KubernetesWorkloadInstance.Name == nil ||
+		d.DomainNameDefinition == nil || d.DomainNameDefinition.Name == nil {
+		if d.Name == nil {
+			return ""
+		}
+		return *d.Name
+	}
 	return fmt.Sprintf("%s-%s", *d.KubernetesWorkloadInstance.Name, strcase.ToKebab(*d.DomainNameDefinition.Name))
 }
 

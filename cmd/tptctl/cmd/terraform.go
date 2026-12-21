@@ -252,14 +252,12 @@ var DeleteTerraformCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if terraformConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read terraform config
-		configContent, err := cli.ReadConfigContent(terraformConfigPath, terraformStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			terraformConfigPath,
+			terraformName,
+			"terraform",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -267,14 +265,28 @@ var DeleteTerraformCmd = &cobra.Command{
 		switch terraformVersion {
 		case "v0":
 			var terraformConfig config_v0.TerraformConfig
-			if err := yaml.UnmarshalStrict(configContent, &terraformConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if terraformConfigPath != "" || terraformStdin {
+				// load terraform config
+				configContent, err := cli.ReadConfigContent(terraformConfigPath, terraformStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &terraformConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				terraformConfig = config_v0.TerraformConfig{
+					Terraform: config_v0.TerraformValues{
+						Name: &terraformName,
+					},
+				}
 			}
 
 			// delete terraform
 			terraformConfig.Terraform.TerraformConfigPath = &terraformConfigPath
-			_, err = terraformConfig.Delete(apiClient, apiEndpoint)
+			_, err := terraformConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete terraform", err)
 				os.Exit(1)
@@ -299,6 +311,10 @@ func init() {
 	DeleteTerraformCmd.Flags().StringVarP(
 		&terraformConfigPath,
 		"config", "c", "", "Path to file with terraform config.",
+	)
+	DeleteTerraformCmd.Flags().StringVarP(
+		&terraformName,
+		"name", "n", "", "Name of terraform.",
 	)
 	DeleteTerraformCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

@@ -650,26 +650,19 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							}
 							g.Line()
 							g.Comment("flag validation")
-							g.If(Id(configPathVar)).Op("==").Lit("").Block(
+							g.If(Err().Op(":=").Qual(
+								"github.com/threeport/threeport/pkg/cli/v0",
+								"ValidateConfigNameFlags",
+							).Call(
+								Line().Id(configPathVar),
+								Line().Id(nameVar),
+								Line().Lit(rootCmdStrHuman),
+								Line(),
+							), Err().Op("!=").Nil()).Block(
 								Qual(
 									"github.com/threeport/threeport/pkg/cli/v0",
 									"Error",
-								).Call(Lit("flag validation failed"), Qual("errors", "New").Call(Lit("config file path is required"))),
-							)
-							g.Line()
-							g.Comment(fmt.Sprintf(
-								"read %s config",
-								rootCmdStrHuman,
-							))
-							g.List(
-								Id("configContent"),
-								Err(),
-							).Op(":=").Qual("github.com/threeport/threeport/pkg/cli/v0", "ReadConfigContent").Call(Id(configPathVar), Id(stdinVar))
-							g.If(Err().Op("!=").Nil()).Block(
-								Qual(
-									"github.com/threeport/threeport/pkg/cli/v0",
-									"Error",
-								).Call(Lit("failed to read config"), Err()),
+								).Call(Lit("flag validation failed"), Err()),
 								Qual("os", "Exit").Call(Lit(1)),
 							)
 							g.Line()
@@ -681,15 +674,44 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 											fmt.Sprintf("%s%s", configImportPath, version),
 											objectConfigObj,
 										),
-										If(Err().Op(":=").Qual(
-											"sigs.k8s.io/yaml",
-											"UnmarshalStrict",
-										).Call(Id("configContent"), Op("&").Id(rootObjectConfigVar)), Err().Op("!=").Nil()).Block(
-											Qual(
-												"github.com/threeport/threeport/pkg/cli/v0",
-												"Error",
-											).Call(Lit("failed to unmarshal config file yaml content"), Err()),
-											Qual("os", "Exit").Call(Lit(1)),
+										If(Id(configPathVar).Op("!=").Lit("").Op("||").Id(stdinVar)).Block(
+											Comment(fmt.Sprintf(
+												"load %s config",
+												rootCmdStrHuman,
+											)),
+											List(
+												Id("configContent"),
+												Err(),
+											).Op(":=").Qual("github.com/threeport/threeport/pkg/cli/v0", "ReadConfigContent").Call(Id(configPathVar), Id(stdinVar)),
+											If(Err().Op("!=").Nil()).Block(
+												Qual(
+													"github.com/threeport/threeport/pkg/cli/v0",
+													"Error",
+												).Call(Lit("failed to read config"), Err()),
+												Qual("os", "Exit").Call(Lit(1)),
+											),
+											If(Err().Op(":=").Qual(
+												"sigs.k8s.io/yaml",
+												"UnmarshalStrict",
+											).Call(Id("configContent"), Op("&").Id(rootObjectConfigVar)), Err().Op("!=").Nil()).Block(
+												Qual(
+													"github.com/threeport/threeport/pkg/cli/v0",
+													"Error",
+												).Call(Lit("failed to unmarshal config file yaml content"), Err()),
+												Qual("os", "Exit").Call(Lit(1)),
+											),
+										).Else().Block(
+											Id(rootObjectConfigVar).Op("=").Qual(
+												fmt.Sprintf("%s%s", configImportPath, version),
+												objectConfigObj,
+											).Values(Dict{
+												Line().Id(rootObj): Qual(
+													fmt.Sprintf("%s%s", configImportPath, version),
+													objectValuesObj,
+												).Values(Dict{
+													Line().Id("Name"): Op("&").Id(nameVar).Op(",").Line(),
+												}).Op(",").Line(),
+											}),
 										),
 										Line(),
 										Comment(fmt.Sprintf(
@@ -697,7 +719,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 											rootCmdStrHuman,
 										)),
 										Add(setConfigPath),
-										Id("_").Op(",").Err().Op("=").Id(rootObjectConfigVar).Dot("Delete").Call(
+										Id("_").Op(",").Err().Op(":=").Id(rootObjectConfigVar).Dot("Delete").Call(
 											Id("apiClient"), Id("apiEndpoint"),
 										),
 										If(Err().Op("!=").Nil()).Block(
@@ -760,6 +782,17 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							Lit(""),
 							Lit(fmt.Sprintf(
 								"Path to file with %s config.",
+								rootCmdStrHuman,
+							)),
+							Line(),
+						),
+						Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
+							Line().Op("&").Id(nameVar),
+							Line().Lit("name"),
+							Lit("n"),
+							Lit(""),
+							Lit(fmt.Sprintf(
+								"Name of %s.",
 								rootCmdStrHuman,
 							)),
 							Line(),

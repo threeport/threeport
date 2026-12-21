@@ -232,14 +232,12 @@ var DeleteKubernetesWorkloadCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if k8sWorkloadConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read workload config
-		configContent, err := cli.ReadConfigContent(k8sWorkloadConfigPath, k8sWorkloadStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			k8sWorkloadConfigPath,
+			k8sWorkloadName,
+			"workload",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -247,14 +245,28 @@ var DeleteKubernetesWorkloadCmd = &cobra.Command{
 		switch k8sWorkloadVersion {
 		case "v0":
 			var k8sWorkloadConfig config_v0.KubernetesWorkloadConfig
-			if err := yaml.UnmarshalStrict(configContent, &k8sWorkloadConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if k8sWorkloadConfigPath != "" || k8sWorkloadStdin {
+				// load workload config
+				configContent, err := cli.ReadConfigContent(k8sWorkloadConfigPath, k8sWorkloadStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &k8sWorkloadConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				k8sWorkloadConfig = config_v0.KubernetesWorkloadConfig{
+					KubernetesWorkload: config_v0.KubernetesWorkloadValues{
+						Name: &k8sWorkloadName,
+					},
+				}
 			}
 
 			// delete workload
 			k8sWorkloadConfig.KubernetesWorkload.WorkloadConfigPath = &k8sWorkloadConfigPath
-			_, err = k8sWorkloadConfig.Delete(apiClient, apiEndpoint)
+			_, err := k8sWorkloadConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete workload", err)
 				os.Exit(1)
@@ -279,6 +291,10 @@ func init() {
 	DeleteKubernetesWorkloadCmd.Flags().StringVarP(
 		&k8sWorkloadConfigPath,
 		"config", "c", "", "Path to file with workload config.",
+	)
+	DeleteKubernetesWorkloadCmd.Flags().StringVarP(
+		&k8sWorkloadName,
+		"name", "n", "", "Name of workload.",
 	)
 	DeleteKubernetesWorkloadCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

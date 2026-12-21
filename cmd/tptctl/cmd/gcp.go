@@ -561,14 +561,12 @@ var DeleteGcpGkeKubernetesRuntimeCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if gcpConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read gcp gke kubernetes runtime config
-		configContent, err := cli.ReadConfigContent(gcpConfigPath, gcpStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			gcpConfigPath,
+			gcpName,
+			"gcp gke kubernetes runtime",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -576,13 +574,27 @@ var DeleteGcpGkeKubernetesRuntimeCmd = &cobra.Command{
 		switch gcpVersion {
 		case "v0":
 			var gcpGkeKubernetesRuntimeConfig config_v0.GcpGkeKubernetesRuntimeConfig
-			if err := yaml.UnmarshalStrict(configContent, &gcpGkeKubernetesRuntimeConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if gcpConfigPath != "" || gcpStdin {
+				// load gcp gke kubernetes runtime config
+				configContent, err := cli.ReadConfigContent(gcpConfigPath, gcpStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &gcpGkeKubernetesRuntimeConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				gcpGkeKubernetesRuntimeConfig = config_v0.GcpGkeKubernetesRuntimeConfig{
+					GcpGkeKubernetesRuntime: config_v0.GcpGkeKubernetesRuntimeValues{
+						Name: &gcpName,
+					},
+				}
 			}
 
 			// delete gcp gke kubernetes runtime
-			_, err = gcpGkeKubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
+			_, err := gcpGkeKubernetesRuntimeConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete gcp gke kubernetes runtime", err)
 				os.Exit(1)
@@ -607,6 +619,10 @@ func init() {
 	DeleteGcpGkeKubernetesRuntimeCmd.Flags().StringVarP(
 		&gcpConfigPath,
 		"config", "c", "", "Path to file with gcp gke kubernetes runtime config.",
+	)
+	DeleteGcpGkeKubernetesRuntimeCmd.Flags().StringVarP(
+		&gcpName,
+		"name", "n", "", "Name of gcp gke kubernetes runtime.",
 	)
 	DeleteGcpGkeKubernetesRuntimeCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,

@@ -231,14 +231,12 @@ var DeleteHelmWorkloadCmd = &cobra.Command{
 		apiClient, _, apiEndpoint, _ := GetClientContext(cmd)
 
 		// flag validation
-		if helmWorkloadConfigPath == "" {
-			cli.Error("flag validation failed", errors.New("config file path is required"))
-		}
-
-		// read helm workload config
-		configContent, err := cli.ReadConfigContent(helmWorkloadConfigPath, helmWorkloadStdin)
-		if err != nil {
-			cli.Error("failed to read config", err)
+		if err := cli.ValidateConfigNameFlags(
+			helmWorkloadConfigPath,
+			helmWorkloadName,
+			"helm workload",
+		); err != nil {
+			cli.Error("flag validation failed", err)
 			os.Exit(1)
 		}
 
@@ -246,14 +244,28 @@ var DeleteHelmWorkloadCmd = &cobra.Command{
 		switch helmWorkloadVersion {
 		case "v0":
 			var helmWorkloadConfig config_v0.HelmWorkloadConfig
-			if err := yaml.UnmarshalStrict(configContent, &helmWorkloadConfig); err != nil {
-				cli.Error("failed to unmarshal config file yaml content", err)
-				os.Exit(1)
+			if helmWorkloadConfigPath != "" || helmWorkloadStdin {
+				// load helm workload config
+				configContent, err := cli.ReadConfigContent(helmWorkloadConfigPath, helmWorkloadStdin)
+				if err != nil {
+					cli.Error("failed to read config", err)
+					os.Exit(1)
+				}
+				if err := yaml.UnmarshalStrict(configContent, &helmWorkloadConfig); err != nil {
+					cli.Error("failed to unmarshal config file yaml content", err)
+					os.Exit(1)
+				}
+			} else {
+				helmWorkloadConfig = config_v0.HelmWorkloadConfig{
+					HelmWorkload: config_v0.HelmWorkloadValues{
+						Name: &helmWorkloadName,
+					},
+				}
 			}
 
 			// delete helm workload
 			helmWorkloadConfig.HelmWorkload.HelmWorkloadConfigPath = &helmWorkloadConfigPath
-			_, err = helmWorkloadConfig.Delete(apiClient, apiEndpoint)
+			_, err := helmWorkloadConfig.Delete(apiClient, apiEndpoint)
 			if err != nil {
 				cli.Error("failed to delete helm workload", err)
 				os.Exit(1)
@@ -278,6 +290,10 @@ func init() {
 	DeleteHelmWorkloadCmd.Flags().StringVarP(
 		&helmWorkloadConfigPath,
 		"config", "c", "", "Path to file with helm workload config.",
+	)
+	DeleteHelmWorkloadCmd.Flags().StringVarP(
+		&helmWorkloadName,
+		"name", "n", "", "Name of helm workload.",
 	)
 	DeleteHelmWorkloadCmd.Flags().StringVarP(
 		&cliArgs.ControlPlaneName,
