@@ -2,7 +2,10 @@ package v0
 
 import (
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,6 +16,8 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
+	lib "github.com/threeport/threeport/pkg/api/lib/v0"
+	auth "github.com/threeport/threeport/pkg/auth/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -478,4 +483,45 @@ func TestReconcileModuleRoutes_OneBadPathDoesNotBlockTheRest(t *testing.T) {
 		t, routeServed(stale),
 		"a path another process deleted has to be dropped even when an earlier path fails",
 	)
+}
+
+// TestTheModuleProxyNamesTheCallerItForwards covers a request the core API
+// proxies to a module API: it names the caller the core API saw, and the
+// forwarded caller a client sent is replaced.
+func TestTheModuleProxyNamesTheCallerItForwards(t *testing.T) {
+	request := httptest.NewRequest(http.MethodPatch, "/widget.example.com/v0/widgets/1", nil)
+	request.Header.Set(lib.ForwardedCallerOrganizationalUnitHeader, auth.OUControlPlane)
+	request.Header.Set(lib.ForwardedCallerCommonNameHeader, "forged")
+	request = request.WithContext(lib.WithCaller(request.Context(), lib.CallerIdentity{CommonName: "alice", Organization: "acme"}))
+
+	forwardCaller(request)
+	assert.Equal(t, "true", request.Header.Get(lib.ForwardedCallerHeader))
+	assert.Equal(t, "alice", request.Header.Get(lib.ForwardedCallerCommonNameHeader))
+	assert.Equal(t, "acme", request.Header.Get(lib.ForwardedCallerOrganizationHeader))
+	assert.Empty(t, request.Header.Get(lib.ForwardedCallerOrganizationalUnitHeader))
+	assert.Len(t, request.Header.Values(lib.ForwardedCallerOrganizationalUnitHeader), 1)
+}
+
+// TestAClientCannotDropTheForwardedCaller covers a client that names the
+// forwarded caller headers in Connection, which a reverse proxy removes as
+// hop-by-hop headers: the module still gets the caller the core API saw, so it
+// cannot take the request for the control plane's.
+func TestAClientCannotDropTheForwardedCaller(t *testing.T) {
+	var received http.Header
+	module := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received = r.Header.Clone()
+	}))
+	defer module.Close()
+
+	request := httptest.NewRequest(http.MethodPatch, "/widget.example.com/v0/widgets/1", nil)
+	request.Header.Set("Connection", strings.Join(lib.ForwardedCallerHeaders, ", "))
+	request = request.WithContext(lib.WithCaller(request.Context(), lib.CallerIdentity{CommonName: "alice"}))
+	c := echo.New().NewContext(request, httptest.NewRecorder())
+	handler := moduleProxyHandler("http", http.DefaultTransport, strings.TrimPrefix(module.URL, "http://"))
+	require.NoError(t, handler(c))
+
+	require.NotNil(t, received)
+	assert.Equal(t, "true", received.Get(lib.ForwardedCallerHeader))
+	assert.Equal(t, "alice", received.Get(lib.ForwardedCallerCommonNameHeader))
+	assert.Empty(t, received.Get(lib.ForwardedCallerOrganizationalUnitHeader))
 }

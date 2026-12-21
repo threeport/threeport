@@ -18,6 +18,8 @@ import (
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 
+	lib "github.com/threeport/threeport/pkg/api/lib/v0"
+
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -246,15 +248,40 @@ func moduleProxyHandler(
 		if err != nil {
 			return fmt.Errorf("failed to parse module's proxy target URL: %w", err)
 		}
-		// create a reverse proxy for the module API
-		proxy := httputil.NewSingleHostReverseProxy(proxyUrl)
-		// use the shared module proxy transport
-		proxy.Transport = transport
+		// create a reverse proxy for the module API with the shared module
+		// proxy transport.  Rewrite runs after the proxy removes the hop-by-hop
+		// headers, so a client that names the forwarded caller headers in
+		// Connection cannot drop them from the request the module gets
+		proxy := &httputil.ReverseProxy{
+			Rewrite: func(r *httputil.ProxyRequest) {
+				r.SetURL(proxyUrl)
+				r.Out.Host = r.In.Host
+				r.SetXForwarded()
+				// name the caller the request is forwarded for, replacing any
+				// forwarded caller the client sent
+				forwardCaller(r.Out)
+			},
+			Transport: transport,
+		}
 		// serve the proxied request
 		proxy.ServeHTTP(c.Response().Writer, c.Request())
 
 		return nil
 	}
+}
+
+// forwardCaller names on request the caller the core API forwards it for, so
+// the module API, which sees the core API's certificate, can tell a user's
+// request from the control plane's.  Headers the client sent are replaced.
+func forwardCaller(request *http.Request) {
+	for _, header := range lib.ForwardedCallerHeaders {
+		request.Header.Del(header)
+	}
+	caller := lib.Caller(request.Context())
+	request.Header.Set(lib.ForwardedCallerHeader, "true")
+	request.Header.Set(lib.ForwardedCallerCommonNameHeader, caller.CommonName)
+	request.Header.Set(lib.ForwardedCallerOrganizationHeader, caller.Organization)
+	request.Header.Set(lib.ForwardedCallerOrganizationalUnitHeader, caller.OrganizationalUnit)
 }
 
 // moduleRouteReconcile serialises reconciliation so that concurrent operations

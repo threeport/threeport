@@ -391,6 +391,10 @@ func (h Handler) ReplaceLogBackend(c echo.Context) error {
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
 
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedLogBackend, existingLogBackend)
+
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedLogBackend, objectType); err != nil {
 		h.Logger.Error("handler error: error validating bound data", zap.Error(err))
@@ -890,6 +894,10 @@ func (h Handler) ReplaceLogStorageDefinition(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedLogStorageDefinition, existingLogStorageDefinition)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedLogStorageDefinition, objectType); err != nil {
@@ -1396,6 +1404,10 @@ func (h Handler) ReplaceLogStorageInstance(c echo.Context) error {
 		h.Logger.Error("handler error: error binding payload", zap.Error(err))
 		return apiserver_lib.ResponseStatusBindErr(c, nil, err, fullyQualifiedType)
 	}
+
+	// keep the stored value of each field a controller sets that this
+	// replace does not name, which a caller other than the control plane cannot
+	apiserver_lib.KeepUnnamedAbsentFields(c, false, objectType, &updatedLogStorageInstance, existingLogStorageInstance)
 
 	// check for missing required fields
 	if id, err := apiserver_lib.ValidateBoundData(c, updatedLogStorageInstance, objectType); err != nil {

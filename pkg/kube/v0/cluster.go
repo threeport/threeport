@@ -23,6 +23,7 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/restmapper"
 
+	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	auth "github.com/threeport/threeport/pkg/auth/v0"
 	tpaws "github.com/threeport/threeport/pkg/aws/v0"
@@ -508,10 +509,14 @@ func refreshEKSConnection(
 	runtimeInstance.CACertificate = &eksClusterConn.CACertificate
 	runtimeInstance.ConnectionToken = &eksClusterConn.Token
 	runtimeInstance.ConnectionTokenExpiration = &eksClusterConn.TokenExpiration
+	// a field a controller sets is refused from a caller other than the
+	// control plane; the update leaves it as it is stored
+	refreshed := *runtimeInstance
+	api_lib.OmitAbsentFields(&refreshed)
 	_, err = client.UpdateKubernetesRuntimeInstance(
 		threeportAPIClient,
 		threeportAPIEndpoint,
-		runtimeInstance,
+		&refreshed,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update kubernetes runtime instance kubernetes connection info: %w", err)

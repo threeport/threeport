@@ -1833,6 +1833,19 @@ func GenHandlers(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						}),
 					)
 					g.Line()
+					g.Comment("keep the stored value of each field a controller sets that this")
+					g.Comment("replace does not name, which a caller other than the control plane cannot")
+					g.Qual(
+						"github.com/threeport/threeport/pkg/api-server/lib/v0",
+						"KeepUnnamedAbsentFields",
+					).Call(
+						Id("c"),
+						Lit(gen.Module),
+						Id("objectType"),
+						Op("&").Id(fmt.Sprintf("updated%s", apiObject.TypeName)),
+						Id(fmt.Sprintf("existing%s", apiObject.TypeName)),
+					)
+					g.Line()
 					g.Comment("check for missing required fields")
 					g.If(
 						Id("id").Op(",").Id("err").Op(":=").Qual(
