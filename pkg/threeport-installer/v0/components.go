@@ -602,7 +602,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 			"apiVersion": "rbac.authorization.k8s.io/v1",
 			"kind":       "ClusterRole",
 			"metadata": map[string]interface{}{
-				"name": "threeport-controllers-threeportworkloads",
+				"name": cpi.controlPlaneClusterRoleName(threeportWorkloadsClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -625,6 +625,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportWorkloadClusterRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportWorkloadClusterRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport controllers threeportworkloads cluster role: %w", err)
 	}
@@ -731,11 +732,12 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 				"roleRef": map[string]interface{}{
 					"apiGroup": "rbac.authorization.k8s.io",
 					"kind":     "ClusterRole",
-					"name":     "threeport-controllers-threeportworkloads",
+					"name":     cpi.controlPlaneClusterRoleName(threeportWorkloadsClusterRoleName),
 				},
 				"subjects": threeportWorkloadSubjects,
 			},
 		}
+		cpi.labelForControlPlane(threeportWorkloadClusterRoleBinding)
 		if err := cpi.CreateOrUpdateKubeResource(threeportWorkloadClusterRoleBinding, kubeClient, mapper); err != nil {
 			return fmt.Errorf("failed to create threeportworkloads cluster role binding for %s: %w", controller.Name, err)
 		}
@@ -782,6 +784,7 @@ func (cpi *ControlPlaneInstaller) InstallThreeportControllers(
 					"subjects": clusterAdminSubjects,
 				},
 			}
+			cpi.labelForControlPlane(clusterAdminBinding)
 			if err := cpi.CreateOrUpdateKubeResource(clusterAdminBinding, kubeClient, mapper); err != nil {
 				return fmt.Errorf("failed to create %s cluster-admin binding: %w", controller.Name, err)
 			}
@@ -838,6 +841,9 @@ func (cpi *ControlPlaneInstaller) CreateOrUpdateKubeResource(
 	}
 
 	if cpi.Opts.CreateOrUpdateKubeResources {
+		if err := replaceBindingForAnotherRole(resource, kubeClient); err != nil {
+			return err
+		}
 		if _, err := kube.CreateOrUpdateResource(resource, kubeClient, *mapper); err != nil {
 			return fmt.Errorf("failed to create/update resource: %w", err)
 		}
@@ -1125,7 +1131,16 @@ func (cpi *ControlPlaneInstaller) DeleteControlPlaneRoleBindings(
 			return err
 		}
 	}
-	return nil
+
+	// delete the roles and bindings labeled with this control plane's name
+	if cpi.Opts.ControlPlaneName == "" {
+		return nil
+	}
+	selector := metav1.ListOptions{LabelSelector: LabelControlPlane + "=" + cpi.Opts.ControlPlaneName}
+	if err := deleteLabeled(kubeClient, clusterRoleGVR, "ClusterRole", selector, cpi.Opts.ControlPlaneName, ""); err != nil {
+		return err
+	}
+	return deleteLabeled(kubeClient, clusterRoleBindingGVR, "ClusterRoleBinding", selector, cpi.Opts.ControlPlaneName, SupportServicesOperatorManagerBindingName)
 }
 
 // kubeObject returns an object with only its name set, for a delete.
@@ -1468,7 +1483,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			"kind":       "ClusterRole",
 			"metadata": map[string]interface{}{
 				"creationTimestamp": nil,
-				"name":              "threeport-agent-manager-role",
+				"name":              cpi.controlPlaneClusterRoleName(agentManagerClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -1528,6 +1543,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentManagerRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentManagerRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent manager role: %w", err)
 	}
@@ -1545,7 +1561,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 					"app.kubernetes.io/part-of":    cpi.Opts.Namespace,
 					"app.kubernetes.io/managed-by": "threeport",
 				},
-				"name": "threeport-agent-metrics-reader",
+				"name": cpi.controlPlaneClusterRoleName(agentMetricsReaderClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -1559,6 +1575,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentMetricsReaderRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentMetricsReaderRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent metrics reader role: %w", err)
 	}
@@ -1576,7 +1593,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 					"app.kubernetes.io/part-of":    cpi.Opts.Namespace,
 					"app.kubernetes.io/managed-by": "threeport",
 				},
-				"name": "threeport-agent-proxy-role",
+				"name": cpi.controlPlaneClusterRoleName(agentProxyClusterRoleName),
 			},
 			"rules": []interface{}{
 				map[string]interface{}{
@@ -1604,6 +1621,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentProxyRole)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentProxyRole, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent proxy role: %w", err)
 	}
@@ -1661,7 +1679,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			"roleRef": map[string]interface{}{
 				"apiGroup": "rbac.authorization.k8s.io",
 				"kind":     "ClusterRole",
-				"name":     "threeport-agent-manager-role",
+				"name":     cpi.controlPlaneClusterRoleName(agentManagerClusterRoleName),
 			},
 			"subjects": []interface{}{
 				map[string]interface{}{
@@ -1672,6 +1690,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentManagerRoleBinding)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentManagerRoleBinding, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent manager role binding: %w", err)
 	}
@@ -1695,7 +1714,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			"roleRef": map[string]interface{}{
 				"apiGroup": "rbac.authorization.k8s.io",
 				"kind":     "ClusterRole",
-				"name":     "threeport-agent-proxy-role",
+				"name":     cpi.controlPlaneClusterRoleName(agentProxyClusterRoleName),
 			},
 			"subjects": []interface{}{
 				map[string]interface{}{
@@ -1706,6 +1725,7 @@ func (cpi *ControlPlaneInstaller) UpdateThreeportAgentDeployment(
 			},
 		},
 	}
+	cpi.labelForControlPlane(threeportAgentProxyRoleBinding)
 	if err := cpi.CreateOrUpdateKubeResource(threeportAgentProxyRoleBinding, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to create threeport agent proxy role binding: %w", err)
 	}
@@ -2605,6 +2625,15 @@ func (cpi *ControlPlaneInstaller) agentInstanceLabel() string {
 	}
 	return "threeport-agent-" + cpi.Opts.ControlPlaneName
 }
+
+const (
+	// agentManagerClusterRoleName is the base name of the agent's manager role.
+	agentManagerClusterRoleName = "threeport-agent-manager-role"
+	// agentMetricsReaderClusterRoleName is the base name of the agent's metrics role.
+	agentMetricsReaderClusterRoleName = "threeport-agent-metrics-reader"
+	// agentProxyClusterRoleName is the base name of the agent's proxy role.
+	agentProxyClusterRoleName = "threeport-agent-proxy-role"
+)
 
 // agentManagerBindingName returns the name of the agent's manager
 // ClusterRoleBinding.  It is cluster-scoped, so it is qualified with the
