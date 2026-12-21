@@ -598,9 +598,11 @@ func columnEmpty(valueOf func(context.Context, reflect.Value) (interface{}, bool
 	return zero
 }
 
-// beforeDelete rejects a child deleting itself.  A deleted child's pool stays
-// reserved on this control plane's own instance, since the clusters the child
-// allocated from it may outlive the child.
+// beforeDelete rejects a child deleting itself, and refuses to delete the
+// genesis control plane instance or one another instance names as its parent,
+// as RefuseDelete does before a delete is scheduled.  A deleted child's pool
+// stays reserved on this control plane's own instance, since the clusters the
+// child allocated from it may outlive the child.
 func (c *ControlPlaneInstance) beforeDelete(tx *gorm.DB) error {
 	// load the stored row and reject a child deleting itself
 	stored, err := storedControlPlane(tx, c)
@@ -608,6 +610,11 @@ func (c *ControlPlaneInstance) beforeDelete(tx *gorm.DB) error {
 		return err
 	}
 	if err := ChildControlPlaneRequest(stored); err != nil {
+		return err
+	}
+
+	// refuse the genesis control plane and a parent on a session without the request's scopes
+	if err := refuseGenesisOrParentDelete(lib.NewCleanSession(tx), stored); err != nil {
 		return err
 	}
 

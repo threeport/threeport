@@ -133,9 +133,16 @@ func refuseProtectedDelete(definition any, query func(dest any) *gorm.DB) error 
 // The API server sets it. Those runtimes are stored in that control plane's own database.
 var ChildRuntimeNames func(*ControlPlaneInstance) ([]string, error)
 
-// RefuseDelete refuses to delete a control plane while a kubernetes runtime it manages is stored.
-// The runtime it runs on does not count.
+// RefuseDelete refuses to delete the genesis control plane, a control plane
+// another control plane instance names as its parent, and a control plane
+// while a kubernetes runtime it manages is stored.  The runtime it runs on
+// does not count.
 func (c *ControlPlaneInstance) RefuseDelete(db *gorm.DB) error {
+	// the genesis control plane and a parent are refused before the runtimes are read
+	if err := refuseGenesisOrParentDelete(definitionSession(db), c); err != nil {
+		return err
+	}
+
 	// a child's runtimes are in its own database, not this one
 	if c.IsSelf == nil || !*c.IsSelf {
 		return refuseChildRuntimes(c)
@@ -153,6 +160,60 @@ func (c *ControlPlaneInstance) RefuseDelete(db *gorm.DB) error {
 		return fmt.Errorf("failed to read kubernetes runtime instances: %w", result.Error)
 	}
 	return runtimeDeleteRefused(names)
+}
+
+// ErrMsgGenesisDeleteRefused is the reason a delete of the genesis control
+// plane instance is refused through the API.
+const ErrMsgGenesisDeleteRefused = "it is the genesis control plane instance - use `tptctl down` to delete it"
+
+// refuseGenesisOrParentDelete refuses to delete the genesis control plane
+// instance, and a control plane instance that another control plane instance
+// stores as its parent.  A child that is soft deleted no longer counts; one
+// whose delete is only scheduled still does, like a kubernetes runtime
+// instance in the same state, so the parent is deleted once its children are
+// gone.  db must be a session free of the request's query scopes.
+func refuseGenesisOrParentDelete(db *gorm.DB, c *ControlPlaneInstance) error {
+	// the genesis control plane is deleted with tptctl down, not the API
+	if c.Genesis != nil && *c.Genesis {
+		return &DeleteRefusedError{Err: util.NewConflictError(fmt.Sprintf(
+			"control plane instance %s %s: %s",
+			controlPlaneInstanceLabel(c), ErrMsgDeleteBlocked, ErrMsgGenesisDeleteRefused,
+		))}
+	}
+
+	// a row that was never stored has no children
+	if c.ID == nil {
+		return nil
+	}
+
+	// read the names of the control plane instances that name this one as their parent
+	var names []string
+	if result := db.Model(&ControlPlaneInstance{}).
+		Where("parent_control_plane_instance_id = ? AND id <> ?", *c.ID, *c.ID).
+		Order("name").
+		Pluck("name", &names); result.Error != nil {
+		return fmt.Errorf("failed to read child control plane instances: %w", result.Error)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+
+	return &DeleteRefusedError{Err: util.NewConflictError(fmt.Sprintf(
+		"control plane instance %s %s while control plane instances name it as their parent: %s",
+		controlPlaneInstanceLabel(c), ErrMsgDeleteBlocked, strings.Join(names, ", "),
+	))}
+}
+
+// controlPlaneInstanceLabel names a control plane instance in a refusal: its
+// name, or its id when it has no name.
+func controlPlaneInstanceLabel(c *ControlPlaneInstance) string {
+	if c.Name != nil && *c.Name != "" {
+		return *c.Name
+	}
+	if c.ID != nil {
+		return fmt.Sprintf("%d", *c.ID)
+	}
+	return ""
 }
 
 // refuseChildRuntimes refuses deletion while the child still manages a kubernetes runtime.
