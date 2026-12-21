@@ -57,8 +57,9 @@ func AssertInstallContract(t testing.TB, root *cobra.Command) {
 
 // checkInstallArgs resolves the command the arguments name and parses them with
 // it, returning the error the job's run would stop on before the command runs.
-// The command's flags are left as they were found, so each case sees what the
-// job would see, and so does any test that runs after this one.
+// The command's flags start from their defaults, as the job starts them, and are
+// left as they were found, so a test that ran before this one cannot change the
+// result, and this one cannot change a test that runs after it.
 func checkInstallArgs(root *cobra.Command, args []string) error {
 	command, rest, err := root.Find(args)
 	if err != nil {
@@ -90,12 +91,13 @@ type flagState struct {
 	changed bool
 }
 
-// saveFlags records the value and set state of every flag of the command, and
-// returns the function that puts them back.  A required flag is satisfied by
-// being set, and a value one case parsed is what the next case's argument
-// validation would read, so neither may carry from one case to the next.  Map
-// valued flags are not restored, as their values cannot be set back to what they
-// held.
+// saveFlags clears every flag of the command to its default, as the install job
+// starts it, and returns the function that puts back what the flags held.  A
+// required flag is satisfied by being set, and argument validation reads flag
+// values, so a flag an earlier test or case parsed on this shared command must not
+// count here.  The caller's state is restored afterwards for the same reason.  Map
+// valued flags are neither cleared nor restored, as their values cannot be set to
+// a given value.
 func saveFlags(command *cobra.Command) func() {
 	// include the inherited flags, which parsing also sets
 	command.InheritedFlags()
@@ -107,22 +109,45 @@ func saveFlags(command *cobra.Command) func() {
 			state.slice = append([]string(nil), slice.GetSlice()...)
 		}
 		saved = append(saved, state)
+
+		// start from the default, with the flag not set
+		defaults := flagState{flag: flag, value: flag.DefValue}
+		if _, ok := flag.Value.(pflag.SliceValue); ok {
+			defaults.slice = sliceDefault(flag.DefValue)
+		}
+		defaults.apply()
 	})
 
 	return func() {
 		for _, state := range saved {
-			switch value := state.flag.Value.(type) {
-			case pflag.SliceValue:
-				_ = value.Replace(state.slice)
-			default:
-				if strings.HasPrefix(state.flag.Value.Type(), "stringTo") {
-					break
-				}
-				_ = value.Set(state.value)
-			}
-			state.flag.Changed = state.changed
+			state.apply()
 		}
 	}
+}
+
+// apply sets the flag to the state's value and set state.
+func (state flagState) apply() {
+	switch value := state.flag.Value.(type) {
+	case pflag.SliceValue:
+		_ = value.Replace(state.slice)
+	default:
+		if strings.HasPrefix(state.flag.Value.Type(), "stringTo") {
+			break
+		}
+		_ = value.Set(state.value)
+	}
+	state.flag.Changed = state.changed
+}
+
+// sliceDefault returns the elements of a list flag's default, which pflag
+// writes as [a,b].
+func sliceDefault(defaultValue string) []string {
+	trimmed := strings.TrimSuffix(strings.TrimPrefix(defaultValue, "["), "]")
+	if trimmed == "" {
+		return []string{}
+	}
+
+	return strings.Split(trimmed, ",")
 }
 
 // commandNotFoundError reports that the plugin has no command for the job's first argument.

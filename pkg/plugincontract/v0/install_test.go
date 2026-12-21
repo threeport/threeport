@@ -3,6 +3,7 @@ package plugincontract
 import (
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -211,4 +212,56 @@ func TestAssertInstallContractTellsTheAuthorToMakeTheFlagOptional(t *testing.T) 
 	assert.Contains(t, r.errors[0], "must be optional")
 	assert.Contains(t, r.errors[0], "Remove the required marker")
 	assert.NotContains(t, r.errors[0], "give it a default.")
+}
+
+// TestAssertInstallContractIgnoresFlagsAnEarlierTestSet covers a command shared
+// with other tests, one of which parsed a required flag the job never passes.
+// The flag is not set in the job, so it must still fail the contract.
+func TestAssertInstallContractIgnoresFlagsAnEarlierTestSet(t *testing.T) {
+	root := pluginRoot(func(install *cobra.Command) {
+		install.Flags().String("region", "", "")
+		require.NoError(t, install.MarkFlagRequired("region"))
+	})
+	install, _, err := root.Find([]string{"install"})
+	require.NoError(t, err)
+	require.NoError(t, install.ParseFlags([]string{"--region=eu-west-1"}))
+
+	r := check(t, root)
+	require.NotEmpty(t, r.errors, "the earlier parse must not satisfy the required flag")
+	assert.Contains(t, r.errors[0], `required flag(s) "region" not set`)
+
+	// the earlier test's state is still there for it
+	assert.True(t, install.Flags().Lookup("region").Changed)
+	region, err := install.Flags().GetString("region")
+	require.NoError(t, err)
+	assert.Equal(t, "eu-west-1", region)
+}
+
+// TestAssertInstallContractIgnoresValuesAnEarlierTestSet covers the same shared
+// command with a flag value an earlier test parsed: the job passes no module
+// namespace in one case, and argument validation must not see that value.
+func TestAssertInstallContractIgnoresValuesAnEarlierTestSet(t *testing.T) {
+	var seen []string
+	root := pluginRoot(func(install *cobra.Command) {
+		install.Flags().StringSlice("label", []string{"a"}, "")
+		install.Args = func(command *cobra.Command, _ []string) error {
+			labels, err := command.Flags().GetStringSlice("label")
+			require.NoError(t, err)
+			seen = append(seen, command.Flag(installer.ModuleNamespaceFlag).Value.String()+"|"+strings.Join(labels, ","))
+			return nil
+		}
+	})
+	install, _, err := root.Find([]string{"install"})
+	require.NoError(t, err)
+	require.NoError(t, install.ParseFlags([]string{"--module-namespace=earlier", "--label=x,y"}))
+
+	require.Empty(t, check(t, root).errors)
+
+	assert.Equal(t, []string{"|a", "contract-test|a"}, seen)
+	namespace, err := install.Flags().GetString(installer.ModuleNamespaceFlag)
+	require.NoError(t, err)
+	assert.Equal(t, "earlier", namespace, "the earlier test's value is put back")
+	labels, err := install.Flags().GetStringSlice("label")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"x", "y"}, labels)
 }
