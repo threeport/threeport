@@ -87,6 +87,9 @@ func runtimeOn(t *testing.T, db *gorm.DB, provider, name string) *uint {
 		// over it.
 		Location:                      util.Ptr("Local"),
 		KubernetesRuntimeDefinitionID: definition.ID,
+		// created reconciled, as for a cluster that already exists, so a
+		// cloud runtime is not refused for having no provider account
+		Reconciliation: Reconciliation{Reconciled: util.Ptr(true)},
 	}
 	require.NoError(t, db.Create(instance).Error)
 

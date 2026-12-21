@@ -180,7 +180,83 @@ func (k *KubernetesRuntimeInstance) beforeCreate(tx *gorm.DB) error {
 		return util.NewBadRequestError(err.Error())
 	}
 
+	if err := validateRuntimeInfraProviderAccount(tx, k); err != nil {
+		return err
+	}
+
 	return validateRuntimeNetworkCidr(tx, k.NetworkCidr, nil)
+}
+
+// validateRuntimeInfraProviderAccount refuses a kubernetes runtime instance on
+// EKS, GKE or OKE when the provider account its definition names is not
+// registered.  A named account is the AWS, GCP or OCI provider of that name,
+// and an empty name is the default provider for that cloud, as the kubernetes
+// runtime controller reads it.  Without the account the controller retries
+// the instance indefinitely, and the caller has already been told the create
+// succeeded.
+//
+// An instance created already reconciled is left alone: the API does not hand
+// it to the controller, so the account is never read for it.  Genesis
+// registers its own runtime that way before it registers the account, the
+// provider-specific runtime creates register the generic instance that way
+// under an account they name themselves, and onboarding a child control plane
+// copies reconciled runtimes before their accounts.
+func validateRuntimeInfraProviderAccount(tx *gorm.DB, k *KubernetesRuntimeInstance) error {
+	if util.PtrEqual(k.Reconciled, true) || k.KubernetesRuntimeDefinitionID == nil {
+		return nil
+	}
+
+	var definition KubernetesRuntimeDefinition
+	result := lib.NewCleanSession(tx).
+		Select("name", "infra_provider", "infra_provider_account_name").
+		Limit(1).
+		Find(&definition, *k.KubernetesRuntimeDefinitionID)
+	if result.Error != nil {
+		return fmt.Errorf("failed to read the kubernetes runtime definition: %w", result.Error)
+	}
+	if result.RowsAffected == 0 || definition.InfraProvider == nil {
+		// a missing definition is refused by its foreign key
+		return nil
+	}
+
+	var model any
+	var cloud string
+	switch *definition.InfraProvider {
+	case KubernetesRuntimeInfraProviderEKS:
+		model, cloud = &AwsProvider{}, "AWS"
+	case KubernetesRuntimeInfraProviderGKE:
+		model, cloud = &GcpProvider{}, "GCP"
+	case KubernetesRuntimeInfraProviderOKE:
+		model, cloud = &OciProvider{}, "OCI"
+	default:
+		return nil
+	}
+
+	accountName := util.DerefString(definition.InfraProviderAccountName)
+	query := lib.NewCleanSession(tx).Model(model)
+	if accountName != "" {
+		query = query.Where("name = ?", accountName)
+	} else {
+		query = query.Where("default_provider = ?", true)
+	}
+	var count int64
+	if err := query.Count(&count).Error; err != nil {
+		return fmt.Errorf("failed to look up the %s provider account: %w", cloud, err)
+	}
+	if count > 0 {
+		return nil
+	}
+
+	if accountName != "" {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"kubernetes runtime definition %s names infra provider account %s, and no %s provider has that name: register the account before creating the instance",
+			util.DerefString(definition.Name), accountName, cloud,
+		))
+	}
+	return util.NewBadRequestError(fmt.Sprintf(
+		"kubernetes runtime definition %s names no infra provider account, and no %s provider is the default: register a default account, or name one on the definition, before creating the instance",
+		util.DerefString(definition.Name), cloud,
+	))
 }
 
 // beforeUpdate validates that no immutable fields are being changed

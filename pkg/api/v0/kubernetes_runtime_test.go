@@ -1,6 +1,7 @@
 package v0
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,7 +16,7 @@ import (
 // setupKubernetesRuntimeValidateDB returns an in-memory sqlite DB with
 // the kubernetes runtime tables migrated plus the AttachedObjectReference
 // table that the relationship hooks dispatcher needs to consult on every
-// update. Also plants a fresh encryption key in the env so the encrypt
+// update, and the provider account tables an instance create reads. Also plants a fresh encryption key in the env so the encrypt
 // hooks that fire on the instance types can read it.
 func setupKubernetesRuntimeValidateDB(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -29,6 +30,9 @@ func setupKubernetesRuntimeValidateDB(t *testing.T) *gorm.DB {
 		&KubernetesRuntimeDefinition{},
 		&KubernetesRuntimeInstance{},
 		&AttachedObjectReference{},
+		&AwsProvider{},
+		&GcpProvider{},
+		&OciProvider{},
 	))
 	return db
 }
@@ -160,6 +164,145 @@ func TestKubernetesRuntimeInstance_beforeCreate_RejectsComponentSlot(t *testing.
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "component slots are set when the runtime is reconciled")
 	}
+}
+
+// createProviderAccount registers an account for a cloud runtime's infra
+// provider.
+func createProviderAccount(t *testing.T, db *gorm.DB, infraProvider, name string, defaultProvider bool) {
+	t.Helper()
+	var account any
+	switch infraProvider {
+	case KubernetesRuntimeInfraProviderEKS:
+		account = &AwsProvider{
+			Name:            util.Ptr(name),
+			AccountID:       util.Ptr("111111111111"),
+			DefaultProvider: util.Ptr(defaultProvider),
+			DefaultRegion:   util.Ptr("us-east-1"),
+		}
+	case KubernetesRuntimeInfraProviderGKE:
+		account = &GcpProvider{
+			Name:            util.Ptr(name),
+			ProjectID:       util.Ptr("test-project"),
+			DefaultProvider: util.Ptr(defaultProvider),
+			DefaultRegion:   util.Ptr("us-east1"),
+		}
+	case KubernetesRuntimeInfraProviderOKE:
+		account = &OciProvider{
+			Name:            util.Ptr(name),
+			UserOCID:        util.Ptr("ocid1.user"),
+			TenancyOCID:     util.Ptr("ocid1.tenancy"),
+			CompartmentOCID: util.Ptr("ocid1.compartment"),
+			KeyFingerprint:  util.Ptr("00:00"),
+			PrivateKey:      util.Ptr("private-key"),
+			DefaultProvider: util.Ptr(defaultProvider),
+			DefaultRegion:   util.Ptr("us-ashburn-1"),
+		}
+	default:
+		t.Fatalf("no provider account for infra provider %s", infraProvider)
+	}
+	require.NoError(t, db.Create(account).Error)
+}
+
+// TestKubernetesRuntimeInstance_beforeCreate_InfraProviderAccount refuses an
+// instance on EKS, GKE or OKE whose definition's account is not registered:
+// the named account, or the default one when none is named.  An instance on
+// kind, or one created reconciled, is not checked.
+func TestKubernetesRuntimeInstance_beforeCreate_InfraProviderAccount(t *testing.T) {
+	type account struct {
+		name            string
+		defaultProvider bool
+	}
+	cases := []struct {
+		name        string
+		accountName *string
+		accounts    []account
+		reconciled  *bool
+		wantErr     string
+	}{
+		{
+			name:        "named account missing",
+			accountName: util.Ptr("team"),
+			accounts:    []account{{name: "other", defaultProvider: true}},
+			wantErr:     "names infra provider account team, and no",
+		},
+		{
+			name:     "no name and no default account",
+			accounts: []account{{name: "other"}},
+			wantErr:  "names no infra provider account, and no",
+		},
+		{
+			name:        "empty name and no default account",
+			accountName: util.Ptr(""),
+			wantErr:     "names no infra provider account, and no",
+		},
+		{
+			name:        "named account present",
+			accountName: util.Ptr("team"),
+			accounts:    []account{{name: "team"}},
+		},
+		{
+			name:     "no name and a default account",
+			accounts: []account{{name: "default", defaultProvider: true}},
+		},
+		{
+			name:       "created reconciled with no account",
+			reconciled: util.Ptr(true),
+		},
+	}
+
+	for _, infraProvider := range []string{
+		KubernetesRuntimeInfraProviderEKS,
+		KubernetesRuntimeInfraProviderGKE,
+		KubernetesRuntimeInfraProviderOKE,
+	} {
+		for _, tc := range cases {
+			t.Run(infraProvider+"/"+tc.name, func(t *testing.T) {
+				db := setupKubernetesRuntimeValidateDB(t)
+				for _, a := range tc.accounts {
+					createProviderAccount(t, db, infraProvider, a.name, a.defaultProvider)
+				}
+				definition := &KubernetesRuntimeDefinition{
+					Definition:               Definition{Name: util.Ptr("test-krd")},
+					InfraProvider:            util.Ptr(infraProvider),
+					HighAvailability:         util.Ptr(false),
+					InfraProviderAccountName: tc.accountName,
+				}
+				require.NoError(t, db.Create(definition).Error, "a definition does not need its account")
+
+				instance := &KubernetesRuntimeInstance{
+					Instance:                      Instance{Name: util.Ptr("test-kri")},
+					Reconciliation:                Reconciliation{Reconciled: tc.reconciled},
+					Location:                      util.Ptr("Local"),
+					KubernetesRuntimeDefinitionID: definition.ID,
+				}
+				err := db.Create(instance).Error
+
+				if tc.wantErr == "" {
+					require.NoError(t, err)
+					return
+				}
+				require.Error(t, err)
+				var httpErr *util.HttpError
+				require.ErrorAs(t, err, &httpErr)
+				assert.Equal(t, http.StatusBadRequest, httpErr.GetStatusCode())
+				assert.Contains(t, err.Error(), tc.wantErr)
+				var count int64
+				require.NoError(t, db.Model(&KubernetesRuntimeInstance{}).Count(&count).Error)
+				assert.Zero(t, count, "a refused instance is not stored")
+			})
+		}
+	}
+
+	t.Run("kind needs no account", func(t *testing.T) {
+		db := setupKubernetesRuntimeValidateDB(t)
+		parent := createValidKRD(t, db, KubernetesRuntimeInfraProviderKind, false)
+		instance := &KubernetesRuntimeInstance{
+			Instance:                      Instance{Name: util.Ptr("test-kri")},
+			Location:                      util.Ptr("Local"),
+			KubernetesRuntimeDefinitionID: parent.ID,
+		}
+		require.NoError(t, db.Create(instance).Error)
+	})
 }
 
 // TestKubernetesRuntimeInstance_beforeUpdate_RejectsPatchLocation
