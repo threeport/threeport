@@ -3,6 +3,7 @@
 package plugincontract
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -33,17 +34,22 @@ func AssertInstallContract(t testing.TB, root *cobra.Command) {
 	module := &api.ModuleApi{ImageNamespace: &imageNamespace, ImageTag: &imageTag}
 
 	// the job passes a module namespace only when the request names one
-	for name, moduleNamespace := range map[string]string{
-		"default module namespace": "",
-		"custom module namespace":  "contract-test",
-	} {
-		args := installer.ModuleInstallArgs(module, moduleNamespace)
+	cases := []struct {
+		name            string
+		moduleNamespace string
+	}{
+		{"default module namespace", ""},
+		{"custom module namespace", "contract-test"},
+	}
+	for _, c := range cases {
+		args := installer.ModuleInstallArgs(module, c.moduleNamespace)
 		if err := checkInstallArgs(root, args); err != nil {
 			t.Errorf(
 				"the install job passes %v (%s) to the plugin, which cannot accept it: %v\n"+
 					"The control plane runs this command in the install job, so a flag the job "+
-					"does not pass must not be required.  Remove the required flag or give it a default.",
-				args, name, err,
+					"does not pass must be optional.  Remove the required marker from the flag, "+
+					"and give it a default if the install needs a value.",
+				args, c.name, err,
 			)
 		}
 	}
@@ -51,6 +57,8 @@ func AssertInstallContract(t testing.TB, root *cobra.Command) {
 
 // checkInstallArgs resolves the command the arguments name and parses them with
 // it, returning the error the job's run would stop on before the command runs.
+// The command's flags are left as they were found, so each case sees what the
+// job would see, and so does any test that runs after this one.
 func checkInstallArgs(root *cobra.Command, args []string) error {
 	command, rest, err := root.Find(args)
 	if err != nil {
@@ -59,9 +67,7 @@ func checkInstallArgs(root *cobra.Command, args []string) error {
 	if command == root {
 		return &commandNotFoundError{name: args[0]}
 	}
-
-	// forget what an earlier case set, so each case is checked on its own
-	resetFlags(command)
+	defer saveFlags(command)()
 
 	if err := command.ParseFlags(rest); err != nil {
 		return err
@@ -76,12 +82,47 @@ func checkInstallArgs(root *cobra.Command, args []string) error {
 	return command.ValidateFlagGroups()
 }
 
-// resetFlags marks every flag of the command as not set.  A required flag is
-// satisfied by being set, so a flag one case set must not satisfy the next.
-func resetFlags(command *cobra.Command) {
+// flagState is what parsing can change on one flag.
+type flagState struct {
+	flag    *pflag.Flag
+	value   string
+	slice   []string
+	changed bool
+}
+
+// saveFlags records the value and set state of every flag of the command, and
+// returns the function that puts them back.  A required flag is satisfied by
+// being set, and a value one case parsed is what the next case's argument
+// validation would read, so neither may carry from one case to the next.  Map
+// valued flags are not restored, as their values cannot be set back to what they
+// held.
+func saveFlags(command *cobra.Command) func() {
+	// include the inherited flags, which parsing also sets
+	command.InheritedFlags()
+
+	var saved []flagState
 	command.Flags().VisitAll(func(flag *pflag.Flag) {
-		flag.Changed = false
+		state := flagState{flag: flag, value: flag.Value.String(), changed: flag.Changed}
+		if slice, ok := flag.Value.(pflag.SliceValue); ok {
+			state.slice = append([]string(nil), slice.GetSlice()...)
+		}
+		saved = append(saved, state)
 	})
+
+	return func() {
+		for _, state := range saved {
+			switch value := state.flag.Value.(type) {
+			case pflag.SliceValue:
+				_ = value.Replace(state.slice)
+			default:
+				if strings.HasPrefix(state.flag.Value.Type(), "stringTo") {
+					break
+				}
+				_ = value.Set(state.value)
+			}
+			state.flag.Changed = state.changed
+		}
+	}
 }
 
 // commandNotFoundError reports that the plugin has no command for the job's first argument.

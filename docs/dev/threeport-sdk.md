@@ -67,8 +67,9 @@ This document covers three distinct things:
 > `cmd/<module>/cmd/install_contract_gen_test.go`.  It parses those arguments
 > with the module's `rootCmd` and fails on an unknown flag or a missing required
 > flag.  It needs no cluster and runs with the module's other tests.  To pass
-> it, give a flag you add to `install` a default, or read it from an install
-> hook.  A module that maintains its own contract test lists the file in
+> it, make a flag you add to `install` optional: do not mark it required, and
+> give it a default if the install needs a value.  A default alone does not
+> satisfy a required flag.  A module that maintains its own contract test lists the file in
 > `ExcludeFiles`.  See [Installation](architecture/modules.md#installation) for
 > how the control plane runs module installs.
 

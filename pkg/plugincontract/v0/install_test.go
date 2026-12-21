@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -138,4 +139,76 @@ func TestAssertInstallContractSetsTheInstallJobVariable(t *testing.T) {
 	})
 	assert.Equal(t, "true", seen, "the variable is set while the test runs")
 	assert.Empty(t, os.Getenv(installer.ModuleInstallJobEnv), "and restored afterwards")
+}
+
+// TestAssertInstallContractCasesDoNotShareFlagValues covers the argument
+// validation of the install command, which reads flag values: the job passes no
+// module namespace in one case, so a value an earlier case parsed must not show.
+func TestAssertInstallContractCasesDoNotShareFlagValues(t *testing.T) {
+	var seen []string
+	root := pluginRoot(func(install *cobra.Command) {
+		install.Args = func(command *cobra.Command, _ []string) error {
+			seen = append(seen, command.Flag(installer.ModuleNamespaceFlag).Value.String())
+			return nil
+		}
+	})
+
+	// a second run starts from whatever the first left behind
+	require.Empty(t, check(t, root).errors)
+	require.Empty(t, check(t, root).errors)
+
+	assert.Equal(t, []string{"", "contract-test", "", "contract-test"}, seen)
+}
+
+// TestAssertInstallContractLeavesTheCommandAsItFoundIt covers the command a
+// module's other tests share: flag values and set state are put back, including
+// a flag with a non-empty default and a list flag.
+func TestAssertInstallContractLeavesTheCommandAsItFoundIt(t *testing.T) {
+	root := pluginRoot(func(install *cobra.Command) {
+		install.Flags().StringSlice("label", []string{"a", "b"}, "")
+	})
+	install, _, err := root.Find([]string{"install"})
+	require.NoError(t, err)
+
+	// cobra merges the inherited flags in on first use, which is not a change to a value
+	install.InheritedFlags()
+
+	type state struct {
+		value   string
+		changed bool
+	}
+	snapshot := func() map[string]state {
+		states := map[string]state{}
+		install.Flags().VisitAll(func(flag *pflag.Flag) {
+			states[flag.Name] = state{value: flag.Value.String(), changed: flag.Changed}
+		})
+		return states
+	}
+	before := snapshot()
+
+	require.Empty(t, check(t, root).errors)
+
+	assert.Equal(t, before, snapshot())
+	tag, err := install.Flags().GetString("control-plane-image-tag")
+	require.NoError(t, err)
+	assert.Equal(t, "v0.0.0", tag, "the default is back, not the job's tag")
+	labels, err := install.Flags().GetStringSlice("label")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b"}, labels)
+}
+
+// TestAssertInstallContractTellsTheAuthorToMakeTheFlagOptional covers the advice
+// in the failure: a default does not satisfy a required flag, so the message
+// must not suggest one alone.
+func TestAssertInstallContractTellsTheAuthorToMakeTheFlagOptional(t *testing.T) {
+	root := pluginRoot(func(install *cobra.Command) {
+		install.Flags().String("region", "us-east-1", "")
+		require.NoError(t, install.MarkFlagRequired("region"))
+	})
+
+	r := check(t, root)
+	require.NotEmpty(t, r.errors, "a default does not satisfy a required flag")
+	assert.Contains(t, r.errors[0], "must be optional")
+	assert.Contains(t, r.errors[0], "Remove the required marker")
+	assert.NotContains(t, r.errors[0], "give it a default.")
 }
