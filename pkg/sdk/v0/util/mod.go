@@ -108,20 +108,31 @@ func CheckModuleVersion(goModPath, sdkVersion, sdkCommit string) (VersionCheck, 
 		}, nil
 	}
 
-	// a replace directive decides what code is built
+	// a replace directive decides what code is built. Go applies one: the
+	// replacement of the required version, and a replacement of that exact
+	// version wins over one for every version. It does not chain, so a
+	// replacement's own version is never looked up again
+	required := pin
+	var replacement *modfile.Replace
 	for _, rep := range goModFile.Replace {
-		if rep.Old.Path != threeportGoPath || (rep.Old.Version != "" && rep.Old.Version != pin) {
-			continue
+		switch {
+		case rep.Old.Path != threeportGoPath:
+		case rep.Old.Version == required:
+			replacement = rep
+		case rep.Old.Version == "" && (replacement == nil || replacement.Old.Version == ""):
+			replacement = rep
 		}
-		if rep.New.Version == "" {
+	}
+	if replacement != nil {
+		if replacement.New.Version == "" {
 			return VersionCheck{
 				Warning: fmt.Sprintf(
 					"%s replaces %s with the local path %s, so the SDK version cannot be checked",
-					goModPath, threeportGoPath, rep.New.Path,
+					goModPath, threeportGoPath, replacement.New.Path,
 				),
 			}, nil
 		}
-		pin = rep.New.Version
+		pin = replacement.New.Version
 	}
 
 	sdkVersion = strings.TrimSpace(sdkVersion)
