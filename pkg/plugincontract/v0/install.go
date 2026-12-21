@@ -3,6 +3,7 @@
 package plugincontract
 
 import (
+	"encoding/csv"
 	"strings"
 	"testing"
 
@@ -113,7 +114,13 @@ func saveFlags(command *cobra.Command) func() {
 		// start from the default, with the flag not set
 		defaults := flagState{flag: flag, value: flag.DefValue}
 		if _, ok := flag.Value.(pflag.SliceValue); ok {
-			defaults.slice = sliceDefault(flag.DefValue)
+			elements, decoded := sliceDefault(flag.DefValue)
+			if !decoded {
+				// leave the value, rather than reset it to something the flag did not default to
+				flag.Changed = false
+				return
+			}
+			defaults.slice = elements
 		}
 		defaults.apply()
 	})
@@ -139,15 +146,24 @@ func (state flagState) apply() {
 	state.flag.Changed = state.changed
 }
 
-// sliceDefault returns the elements of a list flag's default, which pflag
-// writes as [a,b].
-func sliceDefault(defaultValue string) []string {
+// sliceDefault returns the elements of a list flag's default.  pflag writes the
+// default as [a,b], with the elements CSV encoded, so an element that holds a
+// comma or a quote is quoted.  It reports false for a default it cannot decode.
+// A default that is one empty string is written the same as an empty list, so it
+// decodes as an empty list.
+func sliceDefault(defaultValue string) ([]string, bool) {
 	trimmed := strings.TrimSuffix(strings.TrimPrefix(defaultValue, "["), "]")
 	if trimmed == "" {
-		return []string{}
+		return []string{}, true
 	}
 
-	return strings.Split(trimmed, ",")
+	// read it as pflag does when it sets the flag from a string
+	elements, err := csv.NewReader(strings.NewReader(trimmed)).Read()
+	if err != nil {
+		return nil, false
+	}
+
+	return elements, true
 }
 
 // commandNotFoundError reports that the plugin has no command for the job's first argument.

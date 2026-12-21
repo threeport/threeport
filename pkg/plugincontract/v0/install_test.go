@@ -265,3 +265,71 @@ func TestAssertInstallContractIgnoresValuesAnEarlierTestSet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"x", "y"}, labels)
 }
+
+// TestSliceDefaultDecodesWhatPflagWrites covers the default text of list flags:
+// decoding it must give back the elements the flag was declared with, including
+// elements that hold the characters pflag quotes.
+func TestSliceDefaultDecodesWhatPflagWrites(t *testing.T) {
+	defaults := map[string][]string{
+		"none":             {},
+		"one":              {"a"},
+		"two":              {"a", "b"},
+		"comma in element": {"a,b"},
+		"comma and more":   {"a,b", "c"},
+		"quote in element": {`say "hi"`},
+		"space":            {"a b", "c"},
+	}
+	for name, want := range defaults {
+		t.Run("StringSlice "+name, func(t *testing.T) {
+			flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+			flags.StringSlice("list", want, "")
+
+			got, ok := sliceDefault(flags.Lookup("list").DefValue)
+			require.True(t, ok)
+			assert.Equal(t, want, got)
+		})
+		t.Run("StringArray "+name, func(t *testing.T) {
+			flags := pflag.NewFlagSet("test", pflag.ContinueOnError)
+			flags.StringArray("list", want, "")
+
+			got, ok := sliceDefault(flags.Lookup("list").DefValue)
+			require.True(t, ok)
+			assert.Equal(t, want, got)
+		})
+	}
+
+	got, ok := sliceDefault(`["unterminated]`)
+	assert.False(t, ok, "a default that cannot be decoded is reported, not guessed at")
+	assert.Nil(t, got)
+}
+
+// TestAssertInstallContractKeepsACommaInASliceDefault covers an optional list
+// flag whose one default element holds a comma: the job starts the command with
+// that element, so argument validation must see it after an earlier test parsed
+// another value.
+func TestAssertInstallContractKeepsACommaInASliceDefault(t *testing.T) {
+	var seen [][]string
+	root := pluginRoot(func(install *cobra.Command) {
+		install.Flags().StringSlice("label", []string{"a,b"}, "")
+		install.Flags().StringArray("header", []string{"x,y", `q"r`}, "")
+		install.Args = func(command *cobra.Command, _ []string) error {
+			labels, err := command.Flags().GetStringSlice("label")
+			require.NoError(t, err)
+			headers, err := command.Flags().GetStringArray("header")
+			require.NoError(t, err)
+			seen = append(seen, labels, headers)
+			return nil
+		}
+	})
+	install, _, err := root.Find([]string{"install"})
+	require.NoError(t, err)
+	require.NoError(t, install.ParseFlags([]string{"--label=earlier", "--header=earlier"}))
+
+	require.Empty(t, check(t, root).errors)
+
+	want := [][]string{{"a,b"}, {"x,y", `q"r`}}
+	assert.Equal(t, append(append([][]string{}, want...), want...), seen, "both cases start from the declared defaults")
+	labels, err := install.Flags().GetStringSlice("label")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"earlier"}, labels, "the earlier test's value is put back")
+}
