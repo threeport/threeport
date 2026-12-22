@@ -164,7 +164,33 @@ func (w *KubernetesWorkloadInstance) beforeUpdate(tx *gorm.DB) error {
 				"delete and recreate the instance to change its namespace",
 		)
 	}
-	return nil
+
+	return refuseBlockedDeletionSchedule(tx)
+}
+
+// refuseBlockedDeletionSchedule returns a BlockedDeleteError when an update
+// schedules the deletion of an instance that something still references.
+//
+// An instance that joins a namespace locks its owner and commits a reference
+// to it. Taking the same lock here means either this sees that reference, or
+// the join sees the owner being deleted.
+func refuseBlockedDeletionSchedule(tx *gorm.DB) error {
+	// leave an update that schedules nothing alone
+	incoming, ok := lib.IncomingValues(tx).(*KubernetesWorkloadInstance)
+	if !ok || incoming.DeletionScheduled == nil {
+		return nil
+	}
+
+	// lock the row, and leave a deletion that is already scheduled alone
+	stored, err := lib.LockObjectInDB(tx)
+	if err != nil {
+		return err
+	}
+	if stored.(*KubernetesWorkloadInstance).DeletionScheduled != nil {
+		return nil
+	}
+
+	return CheckBlockingAttachedObjectReferences(lib.NewCleanSession(tx), stored)
 }
 
 // validateKustomizeOverlaySize enforces MaxKustomizeOverlayBytes with an

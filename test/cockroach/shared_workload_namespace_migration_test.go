@@ -41,8 +41,11 @@ func TestSharedWorkloadNamespaceMigratesAnExistingDatabase(t *testing.T) {
 	require.NoError(t, migrations.Down000019(ctx, sqlDb))
 
 	// store an instance in the older table
+	runtime, definition := createWorkloadParents(t, db)
 	require.NoError(t, db.Exec(
-		"INSERT INTO v0_kubernetes_workload_instances (name, kubernetes_runtime_instance_id, kubernetes_workload_definition_id) VALUES ('my-app', 1, 1)",
+		"INSERT INTO v0_kubernetes_workload_instances (name, kubernetes_runtime_instance_id, kubernetes_workload_definition_id) VALUES ('my-app', ?, ?)",
+		*runtime.ID,
+		*definition.ID,
 	).Error)
 
 	// the column is added, and the instance keeps its own namespace

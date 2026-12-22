@@ -237,6 +237,13 @@ func TestNamespaceOwner_BlocksDeletingTheOwner(t *testing.T) {
 	var blocked *BlockedDeleteError
 	require.ErrorAs(t, CheckBlockingAttachedObjectReferences(db, owner), &blocked)
 
+	// so does the write that schedules it, for a join after the first check
+	scheduled := &KubernetesWorkloadInstance{
+		Reconciliation: Reconciliation{DeletionScheduled: util.Ptr(time.Now())},
+	}
+	require.ErrorAs(t, db.Model(owner).Updates(scheduled).Error, &blocked)
+	require.NoError(t, db.Model(instance).Updates(scheduled).Error)
+
 	// nothing blocks deleting the instance that joined
 	require.NoError(t, CheckBlockingAttachedObjectReferences(db, instance))
 }
