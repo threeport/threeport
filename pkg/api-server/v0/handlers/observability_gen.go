@@ -572,6 +572,15 @@ func (h Handler) DeleteLoggingDefinition(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&loggingDefinition).Updates(&scheduledLoggingDefinition)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -1192,6 +1201,15 @@ func (h Handler) DeleteLoggingInstance(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&loggingInstance).Updates(&scheduledLoggingInstance)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -1818,6 +1836,15 @@ func (h Handler) DeleteMetricsDefinition(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&metricsDefinition).Updates(&scheduledMetricsDefinition)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -2438,6 +2465,15 @@ func (h Handler) DeleteMetricsInstance(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&metricsInstance).Updates(&scheduledMetricsInstance)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -3064,6 +3100,15 @@ func (h Handler) DeleteObservabilityDashboardDefinition(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&observabilityDashboardDefinition).Updates(&scheduledObservabilityDashboardDefinition)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -3684,6 +3729,15 @@ func (h Handler) DeleteObservabilityDashboardInstance(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&observabilityDashboardInstance).Updates(&scheduledObservabilityDashboardInstance)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -4310,6 +4364,15 @@ func (h Handler) DeleteObservabilityStackDefinition(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&observabilityStackDefinition).Updates(&scheduledObservabilityStackDefinition)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
@@ -4930,6 +4993,15 @@ func (h Handler) DeleteObservabilityStackInstance(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&observabilityStackInstance).Updates(&scheduledObservabilityStackInstance)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}

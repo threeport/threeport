@@ -1072,6 +1072,15 @@ func (h Handler) DeleteGcpGkeKubernetesRuntimeInstance(c echo.Context) error {
 		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
 			return db.Model(&gcpGkeKubernetesRuntimeInstance).Updates(&scheduledGcpGkeKubernetesRuntimeInstance)
 		}); result.Error != nil {
+			// surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check
+			var blockedErr *api_v0.BlockedDeleteError
+			if errors.As(result.Error, &blockedErr) {
+				return RespondBlockedDelete(
+					c,
+					h.RequestDB(c),
+					blockedErr,
+				)
+			}
 			h.Logger.Error("handler error: error creating scheduled deletion", zap.Error(result.Error))
 			return apiserver_lib.ResponseStatus500(c, nil, result.Error, fullyQualifiedType)
 		}
