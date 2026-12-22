@@ -245,6 +245,11 @@ func (k *KubernetesWorkloadInstance) RelationshipTaggedForeignKeys() []Relations
 		ObjectID:     k.KubernetesWorkloadDefinitionID,
 		ObjectType:   new(KubernetesWorkloadDefinition).GetFullyQualifiedType(),
 		Relationship: RelationshipRequires,
+	}, {
+		FieldName:    "NamespaceKubernetesWorkloadInstanceID",
+		ObjectID:     k.NamespaceKubernetesWorkloadInstanceID,
+		ObjectType:   new(KubernetesWorkloadInstance).GetFullyQualifiedType(),
+		Relationship: RelationshipRequires,
 	}}
 }
 

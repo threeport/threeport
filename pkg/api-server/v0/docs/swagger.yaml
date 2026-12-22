@@ -2031,6 +2031,14 @@ definitions:
       Name:
         description: An arbitrary name the instance
         type: string
+      NamespaceKubernetesWorkloadInstanceID:
+        description: |-
+          The kubernetes workload instance whose namespace this instance deploys
+          into.  That instance owns the namespace and can't be deleted while this
+          one exists.  It must run in the same kubernetes runtime.  When unset,
+          this instance has a namespace of its own.  It can only be set when the
+          instance is created.
+        type: integer
       Reconciled:
         description: Indicates if object is considered to be reconciled by the object's
           controller.
