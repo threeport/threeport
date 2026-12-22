@@ -158,7 +158,7 @@ func diffDefinition() *api.KubernetesWorkloadDefinition {
 func TestProposedWorkloadObjects_RejectsADocumentWithoutAnInstance(t *testing.T) {
 	// the document names no workload instance
 	document := configMapDocument
-	_, err := proposedWorkloadObjects(&document, nil, nil, nil, nil)
+	_, err := proposedWorkloadObjects(&document, nil, nil, nil, "", nil)
 
 	// the instance is what selects the workload
 	require.ErrorIs(t, err, errWorkloadInstanceUnset)
@@ -173,6 +173,7 @@ func TestProposedWorkloadObjects_LabelsAnInstanceDocument(t *testing.T) {
 		diffInstance(),
 		diffDefinition(),
 		nil,
+		"",
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)
@@ -197,6 +198,7 @@ func TestProposedWorkloadObjects_RendersAnOverlayWithoutStoringIt(t *testing.T) 
 		instance,
 		diffDefinition(),
 		nil,
+		"",
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)
@@ -217,6 +219,7 @@ func TestProposedWorkloadObjects_UsesStoredResources(t *testing.T) {
 		diffInstance(),
 		diffDefinition(),
 		[]api.KubernetesWorkloadResourceInstance{{JSONDefinition: &jsonDefinition}},
+		"",
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)

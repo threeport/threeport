@@ -189,11 +189,13 @@ func workloadObjectLabel(object *unstructured.Unstructured) string {
 
 // proposedWorkloadObjects builds the objects a workload diff compares to the cluster.
 // It applies an instance overlay for the comparison and does not store that result.
+// An empty shared namespace places the objects in the instance's own namespace.
 func proposedWorkloadObjects(
 	yamlDocument *string,
 	workloadInstance *api.KubernetesWorkloadInstance,
 	workloadDefinition *api.KubernetesWorkloadDefinition,
 	stored []api.KubernetesWorkloadResourceInstance,
+	shared string,
 	isNamespaced func(string) (bool, error),
 ) ([]*unstructured.Unstructured, error) {
 	// build the proposed resources
@@ -214,12 +216,7 @@ func proposedWorkloadObjects(
 	}
 
 	// place and label the resources the way a deploy would
-	placed, err := kube.SetNamespacesWith(
-		&resourceInstances,
-		workloadInstance.Name,
-		workloadInstance.ID,
-		isNamespaced,
-	)
+	placed, err := placeResources(workloadInstance, &resourceInstances, shared, isNamespaced)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set namespaces on proposed objects: %w", err)
 	}

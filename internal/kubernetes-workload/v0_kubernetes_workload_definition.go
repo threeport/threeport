@@ -322,7 +322,11 @@ func updateInstanceResources(
 	placed := []v0.KubernetesWorkloadResourceInstance{}
 	if len(renderedAfter) > 0 {
 		toPlace := append([]v0.KubernetesWorkloadResourceInstance{}, renderedAfter...)
-		processed, err := kube.SetNamespacesWith(&toPlace, k8sWorkloadInstance.Name, k8sWorkloadInstance.ID, isNamespaced)
+		shared, err := sharedNamespace(r, k8sWorkloadInstance)
+		if err != nil {
+			return "", err
+		}
+		processed, err := placeResources(k8sWorkloadInstance, &toPlace, shared, isNamespaced)
 		if err != nil {
 			return "", fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err)
 		}

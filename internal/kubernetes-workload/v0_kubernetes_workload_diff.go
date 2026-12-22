@@ -156,11 +156,16 @@ func kubernetesWorkloadDiffObjects(
 	}
 
 	// build the objects the comparison reads
+	shared, err := sharedNamespace(r, workloadInstance)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	objects, err = proposedWorkloadObjects(
 		kubernetesWorkloadDiff.YAMLDocument,
 		workloadInstance,
 		workloadDefinition,
 		stored,
+		shared,
 		isNamespaced,
 	)
 	if err != nil {

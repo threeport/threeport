@@ -118,12 +118,27 @@ func v0KubernetesWorkloadInstanceCreated(
 		return controller.Retry(fmt.Errorf("failed to get kubernetes API discovery client for kubernetes runtime instance: %w", err))
 	}
 
+	// wait for a shared namespace to be created by the workload that owns it
+	shared, err := sharedNamespace(r, k8sWorkloadInstance)
+	if errors.Is(err, errNamespaceOwnerNotReady) {
+		log.V(1).Info(
+			"waiting on the owner of a shared namespace",
+			"namespaceKubernetesWorkloadInstanceID", *k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID,
+		)
+		return controller.Requeue(controller.Requeue30s)
+	}
+	if err != nil {
+		return controller.Retry(err)
+	}
+
 	// manipulate namespace on kube resources as needed
-	processedWRIs, err := kube.SetNamespaces(
+	processedWRIs, err := placeResources(
+		k8sWorkloadInstance,
 		&k8sWorkloadResourceInstances,
-		k8sWorkloadInstance.Name,
-		k8sWorkloadInstance.ID,
-		discoveryClient,
+		shared,
+		func(jsonDef string) (bool, error) {
+			return kube.IsNamespaced(jsonDef, discoveryClient)
+		},
 	)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err))
@@ -139,6 +154,20 @@ func v0KubernetesWorkloadInstanceCreated(
 	)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to create dynamic kube API client: %w", err))
+	}
+
+	// refuse a name collision in a shared namespace before creating anything,
+	// since every retry records the resources created ahead of a failure again
+	if shared != "" {
+		for _, wri := range *processedWRIs {
+			kubeObject, err := labelledKubeObject(&wri, k8sWorkloadDefinition, k8sWorkloadInstance)
+			if err != nil {
+				return controller.Retry(err)
+			}
+			if err := refusePeerObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
+				return controller.Retry(err)
+			}
+		}
 	}
 
 	// create each resource in the target kubernetes runtime instance
@@ -161,6 +190,12 @@ func v0KubernetesWorkloadInstanceCreated(
 					Note:   util.Ptr(fmt.Sprintf("failed to create Kubernetes resource for kubernetes workload instance: %s", err)),
 				},
 			})
+		}
+
+		// check whose object it is before recording it as this instance's - one
+		// that was there before the create is left as it was
+		if err := refusePeerObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
+			return controller.Retry(err)
 		}
 
 		// create object in threeport API
@@ -318,11 +353,17 @@ func v0KubernetesWorkloadInstanceUpdated(
 	// manipulate namespace on kube resources as needed
 	processedWRIs := &[]v0.KubernetesWorkloadResourceInstance{}
 	if len(applied) > 0 {
-		processedWRIs, err = kube.SetNamespaces(
+		shared, err := sharedNamespace(r, k8sWorkloadInstance)
+		if err != nil {
+			return controller.Retry(err)
+		}
+		processedWRIs, err = placeResources(
+			k8sWorkloadInstance,
 			&applied,
-			k8sWorkloadInstance.Name,
-			k8sWorkloadInstance.ID,
-			discoveryClient,
+			shared,
+			func(jsonDef string) (bool, error) {
+				return kube.IsNamespaced(jsonDef, discoveryClient)
+			},
 		)
 		if err != nil {
 			return controller.Retry(fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err))
@@ -368,7 +409,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		if wri.ScheduledForDeletion != nil {
 
 			// delete kube resource
-			if err := kube.DeleteResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
+			if err := deleteOwnObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper, log); err != nil {
 				return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 
@@ -385,6 +426,9 @@ func v0KubernetesWorkloadInstanceUpdated(
 
 		} else {
 			// otherwise, it needs to be created or updated
+			if err := refusePeerObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
+				return controller.Retry(err)
+			}
 			if _, err := kube.CreateOrUpdateResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
 				return controller.Retry(fmt.Errorf("failed to create or update Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
@@ -470,33 +514,15 @@ func v0KubernetesWorkloadInstanceDeleted(
 	}
 
 	// delete each kubernetes workload resource instance and resource in the target kubernetes runtime instance
-	for _, wri := range *k8sWorkloadResourceInstances {
-		// marshal the resource instance json
-		jsonDefinition, err := wri.JSONDefinition.MarshalJSON()
-		if err != nil {
-			return controller.Retry(fmt.Errorf("failed to marshal json for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-
-		// build kube unstructured object from json
-		kubeObject := &unstructured.Unstructured{Object: map[string]interface{}{}}
-		if err := kubeObject.UnmarshalJSON(jsonDefinition); err != nil {
-			return controller.Retry(fmt.Errorf("failed to unmarshal json to kubernetes unstructured object for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-
-		// delete kube resource
-		if err := kube.DeleteResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
-			return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-
-		// delete each kubernetes workload resource instance in threeport API
-		_, err = client.DeleteKubernetesWorkloadResourceInstance(r.APIClient, r.APIServer, *wri.ID)
-		if err != nil {
-			return controller.Retry(fmt.Errorf("failed to delete kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-		log.V(1).Info(
-			"kubernetes workload resource instance deleted",
-			"kubernetesWorkloadResourceInstanceID", wri.ID,
-		)
+	if err := deleteResourceInstances(
+		r,
+		k8sWorkloadInstance,
+		*k8sWorkloadResourceInstances,
+		dynamicKubeClient,
+		*mapper,
+		log,
+	); err != nil {
+		return controller.Retry(err)
 	}
 
 	// delete the ThreeportWorkload resource to inform the threeport-agent the

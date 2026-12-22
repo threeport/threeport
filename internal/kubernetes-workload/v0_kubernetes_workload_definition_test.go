@@ -148,7 +148,11 @@ func (f *fakeThreeportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		respond(http.StatusOK, found...)
 	case strings.HasPrefix(r.URL.Path, v0.PathKubernetesWorkloadInstances+"/"):
-		instance := f.instances[pathID(v0.PathKubernetesWorkloadInstances)]
+		instance, found := f.instances[pathID(v0.PathKubernetesWorkloadInstances)]
+		if !found {
+			respond(http.StatusNotFound)
+			return
+		}
 		_ = json.NewDecoder(r.Body).Decode(instance)
 		respond(http.StatusOK, *instance)
 
@@ -167,8 +171,13 @@ func (f *fakeThreeportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.wris[*wri.ID] = &wri
 		respond(http.StatusCreated, wri)
 	case strings.HasPrefix(r.URL.Path, v0.PathKubernetesWorkloadResourceInstances+"/"):
-		wri := f.wris[pathID(v0.PathKubernetesWorkloadResourceInstances)]
-		_ = json.NewDecoder(r.Body).Decode(wri)
+		id := pathID(v0.PathKubernetesWorkloadResourceInstances)
+		wri := f.wris[id]
+		if r.Method == http.MethodDelete {
+			delete(f.wris, id)
+		} else {
+			_ = json.NewDecoder(r.Body).Decode(wri)
+		}
 		respond(http.StatusOK, *wri)
 
 	default:
