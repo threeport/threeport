@@ -729,9 +729,10 @@ Available Commands:
   install     Install the Wordpress module to an existing Threeport control plane
 
 Flags:
-  -h, --help                      help for wordpress
-      --provider-config string    Path to infra provider config directory (default is $HOME/.threeport/).
-      --threeport-config string   Path to config file (default is $HOME/.threeport/config.yaml). Can also be set with environment variable THREEPORT_CONFIG
+  -i, --control-plane-name string   Optional. Name of control plane. Will default to current control plane if not provided.
+  -h, --help                        help for wordpress
+      --provider-config string      Path to infra provider config directory (default is $HOME/.threeport/).
+      --threeport-config string     Path to config file (default is $HOME/.threeport/config.yaml). Can also be set with environment variable THREEPORT_CONFIG
 
 Additional help topics:
   wordpress update     Update a Threeport Wordpress object
@@ -841,6 +842,18 @@ If you don't aleady have one, install a Threeport control plane for testing.
     ```
     tptctl wordpress install
     ```
+
+Every command of the plugin accepts `-i/--control-plane-name`, which chooses the
+control plane in your Threeport config to connect to. It defaults to the current
+control plane, as in `tptctl`.
+
+To install the module on a child of the connected control plane instead, name the
+child with `--child-control-plane-name`. The connected control plane's controller
+then runs the install on the child:
+
+```bash
+tptctl wordpress install --child-control-plane-name <child name>
+```
 
 ## Use the WordPress Module
 

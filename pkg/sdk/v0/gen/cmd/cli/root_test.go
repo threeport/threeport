@@ -320,6 +320,7 @@ func TestRootCmdHonorsARootGoExclusion(t *testing.T) {
 	assert.Contains(t, output, "skipped for "+rootGenPath)
 	assert.Contains(t, output, "remove "+rootPath+" from ExcludeFiles", "the developer must be told how to migrate")
 	assert.Contains(t, output, "AuthenticateToGkeAsOperator", "the module keeps its own root command, so it owns this call")
+	assert.Contains(t, output, "-i/--control-plane-name", "the module keeps its own root command, so it must declare the flag")
 	assert.NotContains(t, output, "conflicts with the generated", "root.go is the module's only root command")
 }
 
@@ -421,3 +422,18 @@ func TestRootCmdExcludedButPresentStillWarns(t *testing.T) {
 }
 
 func rootPtr[T any](v T) *T { return &v }
+
+// TestRootCmdDeclaresControlPlaneName covers -i/--control-plane-name, which the
+// root command declares as a persistent flag so that every command of the plugin
+// accepts it.
+func TestRootCmdDeclaresControlPlaneName(t *testing.T) {
+	generateRootCmd(t)
+
+	src, err := os.ReadFile(rootGenPath)
+	require.NoError(t, err)
+	assert.Regexp(
+		t,
+		`rootCmd\.PersistentFlags\(\)\.StringVarP\(\s*&cliArgs\.ControlPlaneName,\s*"control-plane-name",\s*"i",`,
+		string(src),
+	)
+}
