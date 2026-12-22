@@ -41,6 +41,11 @@ type KubernetesWorkloadInstanceValues struct {
 	// explicitly set to something different (in which case the API
 	// rejects the change with its own immutability error).
 	KustomizeOverlay *string
+	// The kubernetes workload instance whose namespace this instance
+	// deploys into. That instance owns the namespace and can't be deleted
+	// while this one exists. Only its name is read, and it can only be set
+	// when the instance is created.
+	NamespaceKubernetesWorkloadInstance *KubernetesWorkloadInstanceValues
 }
 
 // Get gets kubernetes workload instances from the Threeport API.
@@ -97,6 +102,19 @@ func (w *KubernetesWorkloadInstanceConfig) Get(
 			}
 		}
 
+		// get the kubernetes workload instance that owns the namespace
+		var namespaceOwner *KubernetesWorkloadInstanceValues
+		if k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
+			owner, err := client_v0.GetKubernetesWorkloadInstanceByID(
+				apiClient,
+				apiEndpoint,
+				*k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID,
+			)
+			if err == nil {
+				namespaceOwner = &KubernetesWorkloadInstanceValues{Name: owner.Name}
+			}
+		}
+
 		// determine the kubernetes workload instance status
 		instanceStatusDetail := status.GetKubernetesWorkloadInstanceStatus(
 			apiClient,
@@ -111,12 +129,13 @@ func (w *KubernetesWorkloadInstanceConfig) Get(
 
 		k8sWorkloadInstanceConfig := KubernetesWorkloadInstanceConfig{
 			KubernetesWorkloadInstance: KubernetesWorkloadInstanceValues{
-				Name:                         k8sWorkloadInstance.Name,
-				KubernetesRuntimeInstance:    kubernetesRuntimeInstance,
-				KubernetesWorkloadDefinition: k8sWorkloadDefinition,
-				Status:                       util.Ptr(string(instanceStatusDetail.Status)),
-				Age:                          util.Ptr(util.GetAgeFormatted(k8sWorkloadInstance.CreatedAt)),
-				KustomizeOverlay:             k8sWorkloadInstance.KustomizeOverlay,
+				Name:                                k8sWorkloadInstance.Name,
+				KubernetesRuntimeInstance:           kubernetesRuntimeInstance,
+				KubernetesWorkloadDefinition:        k8sWorkloadDefinition,
+				Status:                              util.Ptr(string(instanceStatusDetail.Status)),
+				Age:                                 util.Ptr(util.GetAgeFormatted(k8sWorkloadInstance.CreatedAt)),
+				KustomizeOverlay:                    k8sWorkloadInstance.KustomizeOverlay,
+				NamespaceKubernetesWorkloadInstance: namespaceOwner,
 			},
 		}
 		k8sWorkloadInstanceConfigs = append(k8sWorkloadInstanceConfigs, k8sWorkloadInstanceConfig)
@@ -246,6 +265,16 @@ func (w *KubernetesWorkloadInstanceConfig) Create(
 		return nil, err
 	}
 
+	// get the kubernetes workload instance that owns the namespace
+	namespaceOwnerID, err := getNamespaceOwnerID(
+		apiClient,
+		apiEndpoint,
+		k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	// check to see if threeport is managing namespace
 	jsonObjects, err := kube.GetJsonResourcesFromYamlDoc(*k8sWorkloadDefinition.YAMLDocument)
 	if err != nil {
@@ -260,6 +289,11 @@ func (w *KubernetesWorkloadInstanceConfig) Create(
 		if kubeObject.GetKind() == "Namespace" {
 			threeportManagedNs = false
 		}
+	}
+
+	// a shared namespace belongs to the instance that owns it
+	if !threeportManagedNs && namespaceOwnerID != nil {
+		return nil, errors.New("the kubernetes workload definition YAMLDocument must not include a Namespace when NamespaceKubernetesWorkloadInstance is set")
 	}
 
 	if !threeportManagedNs {
@@ -301,9 +335,10 @@ func (w *KubernetesWorkloadInstanceConfig) Create(
 		Instance: api_v0.Instance{
 			Name: k8sWorkloadInstanceValues.Name,
 		},
-		KubernetesRuntimeInstanceID:    kubernetesRuntimeInstance.ID,
-		KubernetesWorkloadDefinitionID: k8sWorkloadDefinition.ID,
-		KustomizeOverlay:               k8sWorkloadInstanceValues.KustomizeOverlay,
+		KubernetesRuntimeInstanceID:           kubernetesRuntimeInstance.ID,
+		KubernetesWorkloadDefinitionID:        k8sWorkloadDefinition.ID,
+		KustomizeOverlay:                      k8sWorkloadInstanceValues.KustomizeOverlay,
+		NamespaceKubernetesWorkloadInstanceID: namespaceOwnerID,
 	}
 
 	// create kubernetes workload instance
@@ -319,12 +354,13 @@ func (w *KubernetesWorkloadInstanceConfig) Create(
 	// construct kubernetes workload instance config
 	createdK8sWorkloadInstanceConfig := &KubernetesWorkloadInstanceConfig{
 		KubernetesWorkloadInstance: KubernetesWorkloadInstanceValues{
-			Name:                         createdK8sWorkloadInstance.Name,
-			KubernetesRuntimeInstance:    k8sWorkloadInstanceValues.KubernetesRuntimeInstance,
-			KubernetesWorkloadDefinition: k8sWorkloadInstanceValues.KubernetesWorkloadDefinition,
-			Status:                       util.Ptr(string(util.Deref(createdK8sWorkloadInstance.Status))),
-			Age:                          util.Ptr(util.GetAgeFormatted(createdK8sWorkloadInstance.CreatedAt)),
-			KustomizeOverlay:             createdK8sWorkloadInstance.KustomizeOverlay,
+			Name:                                createdK8sWorkloadInstance.Name,
+			KubernetesRuntimeInstance:           k8sWorkloadInstanceValues.KubernetesRuntimeInstance,
+			KubernetesWorkloadDefinition:        k8sWorkloadInstanceValues.KubernetesWorkloadDefinition,
+			Status:                              util.Ptr(string(util.Deref(createdK8sWorkloadInstance.Status))),
+			Age:                                 util.Ptr(util.GetAgeFormatted(createdK8sWorkloadInstance.CreatedAt)),
+			KustomizeOverlay:                    createdK8sWorkloadInstance.KustomizeOverlay,
+			NamespaceKubernetesWorkloadInstance: k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
 		},
 	}
 
@@ -407,6 +443,20 @@ func (w *KubernetesWorkloadInstanceConfig) Replace(
 		return nil, err
 	}
 
+	// keep the namespace owner when the config leaves it out, and let the API
+	// refuse a different one
+	namespaceOwnerID, err := getNamespaceOwnerID(
+		apiClient,
+		apiEndpoint,
+		k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if namespaceOwnerID == nil {
+		namespaceOwnerID = existingK8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID
+	}
+
 	// construct updated kubernetes workload instance object
 	// Start from the existing object, so the fields this replace does not set
 	// are kept: the reconciler's (Reconciled and the rest of Reconciliation,
@@ -420,6 +470,7 @@ func (w *KubernetesWorkloadInstanceConfig) Replace(
 	updatedK8sWorkloadInstance.KubernetesRuntimeInstanceID = kubernetesRuntimeInstance.ID
 	updatedK8sWorkloadInstance.KubernetesWorkloadDefinitionID = k8sWorkloadDefinition.ID
 	updatedK8sWorkloadInstance.KustomizeOverlay = kustomizeOverlay
+	updatedK8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID = namespaceOwnerID
 
 	// replace kubernetes workload instance
 	replacedK8sWorkloadInstance, err := client_v0.ReplaceKubernetesWorkloadInstance(
@@ -439,12 +490,13 @@ func (w *KubernetesWorkloadInstanceConfig) Replace(
 	// would have caused on every call.
 	updatedK8sWorkloadInstanceConfig := &KubernetesWorkloadInstanceConfig{
 		KubernetesWorkloadInstance: KubernetesWorkloadInstanceValues{
-			Name:                         replacedK8sWorkloadInstance.Name,
-			KubernetesRuntimeInstance:    k8sWorkloadInstanceValues.KubernetesRuntimeInstance,
-			KubernetesWorkloadDefinition: k8sWorkloadInstanceValues.KubernetesWorkloadDefinition,
-			Status:                       replacedK8sWorkloadInstance.Status,
-			Age:                          util.Ptr(util.GetAgeFormatted(replacedK8sWorkloadInstance.CreatedAt)),
-			KustomizeOverlay:             replacedK8sWorkloadInstance.KustomizeOverlay,
+			Name:                                replacedK8sWorkloadInstance.Name,
+			KubernetesRuntimeInstance:           k8sWorkloadInstanceValues.KubernetesRuntimeInstance,
+			KubernetesWorkloadDefinition:        k8sWorkloadInstanceValues.KubernetesWorkloadDefinition,
+			Status:                              replacedK8sWorkloadInstance.Status,
+			Age:                                 util.Ptr(util.GetAgeFormatted(replacedK8sWorkloadInstance.CreatedAt)),
+			KustomizeOverlay:                    replacedK8sWorkloadInstance.KustomizeOverlay,
+			NamespaceKubernetesWorkloadInstance: k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
 		},
 	}
 
@@ -510,5 +562,32 @@ func (w *KubernetesWorkloadInstanceConfig) Validate() error {
 		multiError.AppendError(errors.New("missing required field in config: KubernetesWorkloadDefinition.Name"))
 	}
 
+	// ensure the namespace owner is named when there is one
+	if k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance != nil &&
+		k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance.Name == nil {
+		multiError.AppendError(errors.New("missing required field in config: NamespaceKubernetesWorkloadInstance.Name"))
+	}
+
 	return multiError.Error()
+}
+
+// getNamespaceOwnerID returns the ID of the kubernetes workload instance a
+// config names as the owner of its namespace, or nil when it names none.
+func getNamespaceOwnerID(
+	apiClient *http.Client,
+	apiEndpoint string,
+	namespaceOwner *KubernetesWorkloadInstanceValues,
+) (*uint, error) {
+	// a config that names no owner has its own namespace
+	if namespaceOwner == nil {
+		return nil, nil
+	}
+
+	// look the owner up by name
+	owner, err := client_v0.GetKubernetesWorkloadInstanceByName(apiClient, apiEndpoint, *namespaceOwner.Name)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get kubernetes workload instance that owns the namespace with name %s: %w", *namespaceOwner.Name, err)
+	}
+
+	return owner.ID, nil
 }

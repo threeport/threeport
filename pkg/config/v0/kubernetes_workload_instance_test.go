@@ -821,3 +821,102 @@ func TestKustomizeOverlayWaitsForTheDefinitionsResources(t *testing.T) {
 		assert.False(t, wrote, "an unvalidated overlay must not reach the API")
 	})
 }
+
+// namespaceOwnerServer serves what creating and replacing an instance reads,
+// and keeps the instance each write sends.
+func namespaceOwnerServer(
+	t *testing.T,
+	yamlDocument string,
+	existing *api_v0.KubernetesWorkloadInstance,
+) (string, *api_v0.KubernetesWorkloadInstance) {
+	t.Helper()
+
+	// answer each lookup by path, and an instance lookup by name
+	written := &api_v0.KubernetesWorkloadInstance{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method != http.MethodGet:
+			_ = json.NewDecoder(r.Body).Decode(written)
+			response := *written
+			response.ID = util.Ptr(uint(3))
+			response.CreatedAt = util.Ptr(time.Now())
+			status := http.StatusOK
+			if r.Method == http.MethodPost {
+				status = http.StatusCreated
+			}
+			respondWithObjectStatus(t, w, response, status)
+		case strings.HasPrefix(r.URL.Path, api_v0.PathKubernetesRuntimeInstances):
+			respondWithObject(t, w, api_v0.KubernetesRuntimeInstance{
+				Common:   api_v0.Common{ID: util.Ptr(uint(2))},
+				Instance: api_v0.Instance{Name: util.Ptr("my-runtime")},
+			})
+		case r.URL.Path == api_v0.PathKubernetesWorkloadDefinitions:
+			respondWithObject(t, w, api_v0.KubernetesWorkloadDefinition{
+				Common:       api_v0.Common{ID: util.Ptr(uint(1))},
+				YAMLDocument: &yamlDocument,
+			})
+		case r.URL.Path == api_v0.PathKubernetesWorkloadInstances && r.URL.Query().Get("name") == "owner":
+			respondWithObject(t, w, api_v0.KubernetesWorkloadInstance{
+				Common:   api_v0.Common{ID: util.Ptr(uint(42))},
+				Instance: api_v0.Instance{Name: util.Ptr("owner")},
+			})
+		case r.URL.Path == api_v0.PathKubernetesWorkloadInstances && existing != nil:
+			respondWithObject(t, w, *existing)
+		default:
+			http.Error(w, "unexpected request: "+r.URL.String(), http.StatusNotImplemented)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	return strings.TrimPrefix(server.URL, "http://"), written
+}
+
+// TestKubernetesWorkloadInstanceConfig_NamespaceOwner covers how a config
+// names the instance whose namespace a new instance deploys into.
+func TestKubernetesWorkloadInstanceConfig_NamespaceOwner(t *testing.T) {
+	const deployment = "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: my-app\n"
+	const namespace = "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: my-app\n"
+	newConfig := func(owner *KubernetesWorkloadInstanceValues) *KubernetesWorkloadInstanceConfig {
+		return &KubernetesWorkloadInstanceConfig{
+			KubernetesWorkloadInstance: KubernetesWorkloadInstanceValues{
+				Name:                                util.Ptr("my-app"),
+				KubernetesWorkloadDefinition:        &KubernetesWorkloadDefinitionValues{Name: util.Ptr("my-app")},
+				NamespaceKubernetesWorkloadInstance: owner,
+			},
+		}
+	}
+	owner := &KubernetesWorkloadInstanceValues{Name: util.Ptr("owner")}
+
+	t.Run("create resolves the owner by name", func(t *testing.T) {
+		endpoint, written := namespaceOwnerServer(t, deployment, nil)
+		created, err := newConfig(owner).Create(&http.Client{}, endpoint)
+		require.NoError(t, err)
+		require.Equal(t, util.Ptr(uint(42)), written.NamespaceKubernetesWorkloadInstanceID)
+		require.Equal(t, owner, created.KubernetesWorkloadInstance.NamespaceKubernetesWorkloadInstance)
+	})
+
+	t.Run("create rejects manifests with a namespace of their own", func(t *testing.T) {
+		endpoint, written := namespaceOwnerServer(t, namespace+"---\n"+deployment, nil)
+		_, err := newConfig(owner).Create(&http.Client{}, endpoint)
+		require.ErrorContains(t, err, "must not include a Namespace")
+		require.Nil(t, written.Name, "nothing is written")
+	})
+
+	t.Run("an owner with no name is rejected", func(t *testing.T) {
+		err := newConfig(&KubernetesWorkloadInstanceValues{}).Validate()
+		require.ErrorContains(t, err, "NamespaceKubernetesWorkloadInstance.Name")
+	})
+
+	t.Run("replace keeps the owner when the config leaves it out", func(t *testing.T) {
+		endpoint, written := namespaceOwnerServer(t, deployment, &api_v0.KubernetesWorkloadInstance{
+			Common:                                api_v0.Common{ID: util.Ptr(uint(3))},
+			Instance:                              api_v0.Instance{Name: util.Ptr("my-app")},
+			KubernetesRuntimeInstanceID:           util.Ptr(uint(2)),
+			KubernetesWorkloadDefinitionID:        util.Ptr(uint(1)),
+			NamespaceKubernetesWorkloadInstanceID: util.Ptr(uint(42)),
+		})
+		_, err := newConfig(nil).Replace(&http.Client{}, endpoint, "my-app")
+		require.NoError(t, err)
+		require.Equal(t, util.Ptr(uint(42)), written.NamespaceKubernetesWorkloadInstanceID)
+	})
+}
