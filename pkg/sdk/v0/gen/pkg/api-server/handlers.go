@@ -250,6 +250,7 @@ func GenHandlers(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							))),
 							Id("result").Dot("Error").Op("!=").Nil(),
 						).BlockFunc(func(h *Group) {
+							emitBlockedDeleteCheck(h, gen.Module, blockedDeleteCheckSchedule)
 							if gen.Module {
 								h.Id("h").Dot("Handler").Dot("Logger").Dot("Error").Call(
 									Lit("handler error: error creating scheduled deletion"),
@@ -2185,13 +2186,14 @@ func postCommitReconcile(operation string, typeName string, isModule bool) *Stat
 
 // blockedDeleteCheckRole distinguishes the two contexts in which the
 // BlockedDeleteError catch is emitted: the sole blocking check for
-// non-reconciled types, or the backstop after the synchronous pre-check
-// for reconciled types.
+// non-reconciled types, or, after the synchronous pre-check for reconciled
+// types, the write that schedules the delete and the delete itself.
 type blockedDeleteCheckRole int
 
 const (
 	blockedDeleteCheckSole blockedDeleteCheckRole = iota
 	blockedDeleteCheckBackstop
+	blockedDeleteCheckSchedule
 )
 
 // paginationErrorResponse returns the body of the error branch a paginated
@@ -2242,6 +2244,8 @@ func emitBlockedDeleteCheck(h *Group, module bool, role blockedDeleteCheckRole) 
 		h.Comment("surface BlockedDeleteError from gorm hook - sole blocking check for non-reconciled types")
 	case blockedDeleteCheckBackstop:
 		h.Comment("surface BlockedDeleteError from gorm hook - backstop in case an attached object reference was created after the pre-check")
+	case blockedDeleteCheckSchedule:
+		h.Comment("surface BlockedDeleteError from gorm hook - an attached object reference was created after the pre-check")
 	}
 	h.Var().Id("blockedErr").Op("*").Qual(
 		"github.com/threeport/threeport/pkg/api/v0",
