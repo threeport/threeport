@@ -3,6 +3,7 @@ package v0
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"gorm.io/driver/sqlite"
@@ -139,6 +140,143 @@ func TestValidateKustomizeOverlayImmutable_Update(t *testing.T) {
 
 		instance.Name = util.Ptr("renamed")
 		err := db.Save(instance).Error
+		require.NoError(t, err)
+	})
+}
+
+// createNamespaceOwner stores an instance that has its own namespace.
+func createNamespaceOwner(t *testing.T, db *gorm.DB) *KubernetesWorkloadInstance {
+	t.Helper()
+
+	// name it apart from the instance under test
+	owner := newTestKubernetesWorkloadInstance()
+	owner.Name = util.Ptr("namespace-owner")
+	require.NoError(t, db.Create(owner).Error)
+
+	return owner
+}
+
+// TestNamespaceOwner_Create covers which instances can hold the namespace a
+// new instance deploys into.
+func TestNamespaceOwner_Create(t *testing.T) {
+	tests := []struct {
+		name      string
+		prepare   func(t *testing.T, db *gorm.DB, owner, instance *KubernetesWorkloadInstance)
+		expectErr string
+	}{
+		{
+			name:    "an instance with its own namespace is accepted",
+			prepare: func(*testing.T, *gorm.DB, *KubernetesWorkloadInstance, *KubernetesWorkloadInstance) {},
+		},
+		{
+			name: "an instance that does not exist is rejected",
+			prepare: func(_ *testing.T, _ *gorm.DB, owner, instance *KubernetesWorkloadInstance) {
+				instance.NamespaceKubernetesWorkloadInstanceID = util.Ptr(*owner.ID + 100)
+			},
+			expectErr: "not found",
+		},
+		{
+			name: "an instance in another runtime is rejected",
+			prepare: func(_ *testing.T, _ *gorm.DB, _, instance *KubernetesWorkloadInstance) {
+				instance.KubernetesRuntimeInstanceID = util.Ptr(uint(2))
+			},
+			expectErr: "same kubernetes runtime",
+		},
+		{
+			name: "an instance being deleted is rejected",
+			prepare: func(t *testing.T, db *gorm.DB, owner, _ *KubernetesWorkloadInstance) {
+				require.NoError(t, db.Model(owner).UpdateColumn("deletion_scheduled", time.Now()).Error)
+			},
+			expectErr: "is being deleted",
+		},
+		{
+			name: "an instance that shares a namespace itself is rejected",
+			prepare: func(t *testing.T, db *gorm.DB, owner, instance *KubernetesWorkloadInstance) {
+				joined := newTestKubernetesWorkloadInstance()
+				joined.Name = util.Ptr("joined")
+				joined.NamespaceKubernetesWorkloadInstanceID = owner.ID
+				require.NoError(t, db.Create(joined).Error)
+				instance.NamespaceKubernetesWorkloadInstanceID = joined.ID
+			},
+			expectErr: "use that instance instead",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// point a new instance at the owner, then apply the case
+			db := setupKubernetesWorkloadInstanceDB(t)
+			owner := createNamespaceOwner(t, db)
+			instance := newTestKubernetesWorkloadInstance()
+			instance.NamespaceKubernetesWorkloadInstanceID = owner.ID
+			tt.prepare(t, db, owner, instance)
+
+			// a rejection names its reason
+			err := db.Create(instance).Error
+			if tt.expectErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.expectErr)
+		})
+	}
+}
+
+// TestNamespaceOwner_BlocksDeletingTheOwner covers the relationship the field
+// declares, which keeps a namespace while another instance deploys into it.
+func TestNamespaceOwner_BlocksDeletingTheOwner(t *testing.T) {
+	// nothing blocks an owner no instance has joined
+	db := setupKubernetesWorkloadInstanceDB(t)
+	owner := createNamespaceOwner(t, db)
+	require.NoError(t, CheckBlockingAttachedObjectReferences(db, owner))
+
+	// an instance that joins blocks the owner's deletion
+	instance := newTestKubernetesWorkloadInstance()
+	instance.NamespaceKubernetesWorkloadInstanceID = owner.ID
+	require.NoError(t, db.Create(instance).Error)
+	var blocked *BlockedDeleteError
+	require.ErrorAs(t, CheckBlockingAttachedObjectReferences(db, owner), &blocked)
+
+	// nothing blocks deleting the instance that joined
+	require.NoError(t, CheckBlockingAttachedObjectReferences(db, instance))
+}
+
+// TestNamespaceOwner_ImmutableOnUpdate covers both update call shapes: the
+// namespace a running instance deploys into can't be set or cleared.
+func TestNamespaceOwner_ImmutableOnUpdate(t *testing.T) {
+	const expectErr = "can only be set when the instance is created"
+
+	t.Run("PATCH that sets an owner is rejected", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		owner := createNamespaceOwner(t, db)
+		instance := newTestKubernetesWorkloadInstance()
+		require.NoError(t, db.Create(instance).Error)
+
+		err := db.Model(instance).
+			Updates(&KubernetesWorkloadInstance{NamespaceKubernetesWorkloadInstanceID: owner.ID}).Error
+		require.ErrorContains(t, err, expectErr)
+	})
+
+	t.Run("PUT that clears the owner is rejected", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		owner := createNamespaceOwner(t, db)
+		instance := newTestKubernetesWorkloadInstance()
+		instance.NamespaceKubernetesWorkloadInstanceID = owner.ID
+		require.NoError(t, db.Create(instance).Error)
+
+		instance.NamespaceKubernetesWorkloadInstanceID = nil
+		require.Error(t, db.Save(instance).Error)
+	})
+
+	t.Run("PATCH that leaves the owner out is accepted", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		owner := createNamespaceOwner(t, db)
+		instance := newTestKubernetesWorkloadInstance()
+		instance.NamespaceKubernetesWorkloadInstanceID = owner.ID
+		require.NoError(t, db.Create(instance).Error)
+
+		err := db.Model(instance).
+			Updates(&KubernetesWorkloadInstance{Status: util.Ptr("Healthy")}).Error
 		require.NoError(t, err)
 	})
 }

@@ -3,9 +3,11 @@
 package v0
 
 import (
+	"errors"
 	"fmt"
 
 	gorm "gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -70,7 +72,63 @@ func (w *KubernetesWorkloadDefinition) afterDelete(tx *gorm.DB) error {
 // pkg/api/lib/v0/update_helpers.go), so KustomizeOverlay can be read
 // directly off w.
 func (w *KubernetesWorkloadInstance) beforeCreate(tx *gorm.DB) error {
-	return validateKustomizeOverlaySize(w.KustomizeOverlay)
+	if err := validateKustomizeOverlaySize(w.KustomizeOverlay); err != nil {
+		return err
+	}
+
+	return w.validateNamespaceOwner(tx)
+}
+
+// validateNamespaceOwner returns an error unless the instance this one shares
+// a namespace with can hold that namespace for as long as this one exists.
+func (w *KubernetesWorkloadInstance) validateNamespaceOwner(tx *gorm.DB) error {
+	// an instance that names no owner has its own namespace
+	if w.NamespaceKubernetesWorkloadInstanceID == nil {
+		return nil
+	}
+
+	// lock the owner so its deletion can't be scheduled before this commits
+	var owner KubernetesWorkloadInstance
+	ownerID := *w.NamespaceKubernetesWorkloadInstanceID
+	err := lib.NewCleanSession(tx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		First(&owner, ownerID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"NamespaceKubernetesWorkloadInstanceID %d not found", ownerID,
+		))
+	}
+	if err != nil {
+		return fmt.Errorf("failed to load namespace owner with ID %d: %w", ownerID, err)
+	}
+
+	// collect every reason the owner can't be used
+	multiError := util.MultiError{}
+	if owner.NamespaceKubernetesWorkloadInstanceID != nil {
+		multiError.AppendError(fmt.Errorf(
+			"kubernetes workload instance %d deploys into the namespace of instance %d - use that instance instead",
+			ownerID, *owner.NamespaceKubernetesWorkloadInstanceID,
+		))
+	}
+	if owner.DeletionScheduled != nil {
+		multiError.AppendError(fmt.Errorf(
+			"kubernetes workload instance %d is being deleted", ownerID,
+		))
+	}
+	if w.KubernetesRuntimeInstanceID == nil ||
+		owner.KubernetesRuntimeInstanceID == nil ||
+		*w.KubernetesRuntimeInstanceID != *owner.KubernetesRuntimeInstanceID {
+		multiError.AppendError(fmt.Errorf(
+			"kubernetes workload instance %d must run in the same kubernetes runtime", ownerID,
+		))
+	}
+	if err := multiError.Error(); err != nil {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"invalid NamespaceKubernetesWorkloadInstanceID: %s", err,
+		))
+	}
+
+	return nil
 }
 
 // beforeUpdate runs before the KubernetesWorkloadInstance is updated.
@@ -92,6 +150,18 @@ func (w *KubernetesWorkloadInstance) beforeUpdate(tx *gorm.DB) error {
 			"KustomizeOverlay is immutable once set: changing it does not currently re-render or " +
 				"re-apply the instance's resources, so the change is rejected rather than silently " +
 				"accepted and ignored - delete and recreate the instance to change it",
+		)
+	}
+
+	// refuse to move a running workload between namespaces
+	changed, err = lib.IsFieldChanged(tx, "NamespaceKubernetesWorkloadInstanceID")
+	if err != nil {
+		return err
+	}
+	if changed {
+		return util.NewBadRequestError(
+			"NamespaceKubernetesWorkloadInstanceID can only be set when the instance is created - " +
+				"delete and recreate the instance to change its namespace",
 		)
 	}
 	return nil
