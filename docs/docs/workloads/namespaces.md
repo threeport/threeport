@@ -258,6 +258,38 @@ instances to a Kubernetes cluster from a common kubernetes workload definition a
 When using unmanaged namespaces you are limited to one kubernetes workload instance per
 kubernetes workload definition in a single Kubernetes runtime instance.
 
+## Shared Namespaces
+
+By default, each kubernetes workload instance has a namespace of its own.  To
+deploy a second workload into the namespace of an existing one, name the existing
+instance in `NamespaceKubernetesWorkloadInstance`.
+
+```yaml
+KubernetesWorkloadInstance:
+  Name: nginx-sidekick
+  KubernetesWorkloadDefinition:
+    Name: nginx-sidekick
+  NamespaceKubernetesWorkloadInstance:
+    Name: managed-nginx-0
+```
+
+The named instance owns the namespace:
+
+* It can't be deleted while another instance deploys into its namespace.  Delete
+  the other instances first.
+* Deleting one of the other instances leaves the namespace in place.
+
+The following rules apply to the instance that joins a namespace:
+
+* It must run in the same Kubernetes runtime instance as the owner.
+* The owner must have a namespace of its own, not one it joined.
+* Its manifests must not include a Namespace resource.
+* It can only join a namespace when it's created.
+
+Two workloads in one namespace can't both have a resource of the same kind and
+name.  Threeport leaves the existing resource unchanged and records an event on
+the instance that tried to deploy the second one.
+
 ## Summary
 
 In this guide you have seen how to use managed namespaces in Threeport and the
