@@ -18,11 +18,13 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	fakedynamic "k8s.io/client-go/dynamic/fake"
+	kubetesting "k8s.io/client-go/testing"
 
 	"github.com/threeport/threeport/internal/agent"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
 	tp_errors "github.com/threeport/threeport/pkg/errors/v0"
+	kube "github.com/threeport/threeport/pkg/kube/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -184,6 +186,38 @@ func TestRefusePeerObject(t *testing.T) {
 			require.ErrorContains(t, err, "ConfigMap/shared/app belongs to kubernetes workload instance owner")
 		})
 	}
+}
+
+// TestRefuseLivePeerObject_KeepsAnObjectCreatedDuringAnUpdate covers a peer
+// that creates an object after an update looked for it and found none.
+func TestRefuseLivePeerObject_KeepsAnObjectCreatedDuringAnUpdate(t *testing.T) {
+	// the owner's object appears right before the first create
+	fixture := newSharedNamespaceFixture(t)
+	kubeClient, mapper := fakeCluster()
+	ownerObject := sharedConfigMap("app", *fixture.owner.ID)
+	configMaps := schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
+	kubeClient.PrependReactor("create", "configmaps", func(kubetesting.Action) (bool, runtime.Object, error) {
+		return false, nil, kubeClient.Tracker().Create(configMaps, ownerObject, sharedNamespaceName)
+	})
+
+	// the instance that joined applies an object of the same name
+	_, err := kube.CreateOrUpdateResourceIf(
+		sharedConfigMap("app", *fixture.joined.ID),
+		kubeClient,
+		mapper,
+		func(live *unstructured.Unstructured) error {
+			return refuseLivePeerObject(fixture.reconciler, fixture.joined, live)
+		},
+	)
+	require.ErrorContains(t, err, "belongs to kubernetes workload instance owner")
+
+	// the object is still the owner's
+	live, err := kubeClient.
+		Resource(configMaps).
+		Namespace(sharedNamespaceName).
+		Get(context.Background(), "app", metav1.GetOptions{})
+	require.NoError(t, err)
+	require.Equal(t, ownerObject.GetLabels(), live.GetLabels())
 }
 
 // TestDeleteResourceInstances_DeletesLastCreatedFirst covers the order of a

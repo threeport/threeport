@@ -124,18 +124,9 @@ func namespaceOwnerID(k8sWorkloadInstance *api.KubernetesWorkloadInstance) uint 
 func namespacePeerHolding(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
-	kubeObject *unstructured.Unstructured,
-	kubeClient dynamic.Interface,
-	mapper meta.RESTMapper,
+	live *unstructured.Unstructured,
 ) (string, error) {
 	// read which instance the live object is labelled for
-	live, err := kube.FindResource(kubeObject, kubeClient, mapper)
-	if err != nil {
-		return "", fmt.Errorf("failed to look for %s: %w", workloadObjectLabel(kubeObject), err)
-	}
-	if live == nil {
-		return "", nil
-	}
 	holderID, err := strconv.ParseUint(live.GetLabels()[agent.KubernetesWorkloadInstanceLabelKey], 10, 64)
 	if err != nil || uint(holderID) == *k8sWorkloadInstance.ID {
 		return "", nil
@@ -167,8 +158,27 @@ func refusePeerObject(
 	kubeClient dynamic.Interface,
 	mapper meta.RESTMapper,
 ) error {
+	// an object that isn't there is free to create
+	live, err := kube.FindResource(kubeObject, kubeClient, mapper)
+	if err != nil {
+		return fmt.Errorf("failed to look for %s: %w", workloadObjectLabel(kubeObject), err)
+	}
+	if live == nil {
+		return nil
+	}
+
+	return refuseLivePeerObject(r, k8sWorkloadInstance, live)
+}
+
+// refuseLivePeerObject returns an error when a workload instance that shares
+// this one's namespace holds an object read from the cluster.
+func refuseLivePeerObject(
+	r *controller.Reconciler,
+	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
+	live *unstructured.Unstructured,
+) error {
 	// find a peer that holds the object
-	peer, err := namespacePeerHolding(r, k8sWorkloadInstance, kubeObject, kubeClient, mapper)
+	peer, err := namespacePeerHolding(r, k8sWorkloadInstance, live)
 	if err != nil {
 		return err
 	}
@@ -178,7 +188,7 @@ func refusePeerObject(
 
 	return sharedNamespaceError(fmt.Sprintf(
 		"%s belongs to kubernetes workload instance %s, which shares this namespace - rename one of them",
-		workloadObjectLabel(kubeObject),
+		workloadObjectLabel(live),
 		peer,
 	))
 }
@@ -193,8 +203,17 @@ func deleteOwnObject(
 	mapper meta.RESTMapper,
 	log *logr.Logger,
 ) error {
+	// an object that isn't there needs no delete
+	live, err := kube.FindResource(kubeObject, kubeClient, mapper)
+	if err != nil {
+		return fmt.Errorf("failed to look for %s: %w", workloadObjectLabel(kubeObject), err)
+	}
+	if live == nil {
+		return nil
+	}
+
 	// leave an object this instance was refused
-	peer, err := namespacePeerHolding(r, k8sWorkloadInstance, kubeObject, kubeClient, mapper)
+	peer, err := namespacePeerHolding(r, k8sWorkloadInstance, live)
 	if err != nil {
 		return err
 	}

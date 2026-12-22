@@ -426,10 +426,14 @@ func v0KubernetesWorkloadInstanceUpdated(
 
 		} else {
 			// otherwise, it needs to be created or updated
-			if err := refusePeerObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
-				return controller.Retry(err)
-			}
-			if _, err := kube.CreateOrUpdateResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
+			if _, err := kube.CreateOrUpdateResourceIf(
+				kubeObject,
+				dynamicKubeClient,
+				*mapper,
+				func(live *unstructured.Unstructured) error {
+					return refuseLivePeerObject(r, k8sWorkloadInstance, live)
+				},
+			); err != nil {
 				return controller.Retry(fmt.Errorf("failed to create or update Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 		}
