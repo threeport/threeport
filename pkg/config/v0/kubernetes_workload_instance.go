@@ -105,13 +105,11 @@ func (w *KubernetesWorkloadInstanceConfig) Get(
 		// get the kubernetes workload instance that owns the namespace
 		var namespaceOwner *KubernetesWorkloadInstanceValues
 		if k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
-			owner, err := client_v0.GetKubernetesWorkloadInstanceByID(
-				apiClient,
-				apiEndpoint,
-				*k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID,
-			)
+			owner, err := client_v0.GetKubernetesWorkloadInstanceByID(apiClient, apiEndpoint, *k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
 			if err == nil {
-				namespaceOwner = &KubernetesWorkloadInstanceValues{Name: owner.Name}
+				namespaceOwner = &KubernetesWorkloadInstanceValues{
+					Name: owner.Name,
+				}
 			}
 		}
 
@@ -453,8 +451,16 @@ func (w *KubernetesWorkloadInstanceConfig) Replace(
 	if err != nil {
 		return nil, err
 	}
-	if namespaceOwnerID == nil {
+	namespaceOwner := k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance
+	if namespaceOwnerID == nil && existingK8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
 		namespaceOwnerID = existingK8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID
+		owner, err := client_v0.GetKubernetesWorkloadInstanceByID(apiClient, apiEndpoint, *namespaceOwnerID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get kubernetes workload instance that owns the namespace with ID %d: %w", *namespaceOwnerID, err)
+		}
+		namespaceOwner = &KubernetesWorkloadInstanceValues{
+			Name: owner.Name,
+		}
 	}
 
 	// construct updated kubernetes workload instance object
@@ -496,7 +502,7 @@ func (w *KubernetesWorkloadInstanceConfig) Replace(
 			Status:                              replacedK8sWorkloadInstance.Status,
 			Age:                                 util.Ptr(util.GetAgeFormatted(replacedK8sWorkloadInstance.CreatedAt)),
 			KustomizeOverlay:                    replacedK8sWorkloadInstance.KustomizeOverlay,
-			NamespaceKubernetesWorkloadInstance: k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
+			NamespaceKubernetesWorkloadInstance: namespaceOwner,
 		},
 	}
 

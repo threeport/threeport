@@ -855,7 +855,8 @@ func namespaceOwnerServer(
 				Common:       api_v0.Common{ID: util.Ptr(uint(1))},
 				YAMLDocument: &yamlDocument,
 			})
-		case r.URL.Path == api_v0.PathKubernetesWorkloadInstances && r.URL.Query().Get("name") == "owner":
+		case r.URL.Path == api_v0.PathKubernetesWorkloadInstances+"/42",
+			r.URL.Path == api_v0.PathKubernetesWorkloadInstances && r.URL.Query().Get("name") == "owner":
 			respondWithObject(t, w, api_v0.KubernetesWorkloadInstance{
 				Common:   api_v0.Common{ID: util.Ptr(uint(42))},
 				Instance: api_v0.Instance{Name: util.Ptr("owner")},
@@ -915,8 +916,9 @@ func TestKubernetesWorkloadInstanceConfig_NamespaceOwner(t *testing.T) {
 			KubernetesWorkloadDefinitionID:        util.Ptr(uint(1)),
 			NamespaceKubernetesWorkloadInstanceID: util.Ptr(uint(42)),
 		})
-		_, err := newConfig(nil).Replace(&http.Client{}, endpoint, "my-app")
+		replaced, err := newConfig(nil).Replace(&http.Client{}, endpoint, "my-app")
 		require.NoError(t, err)
 		require.Equal(t, util.Ptr(uint(42)), written.NamespaceKubernetesWorkloadInstanceID)
+		require.Equal(t, owner, replaced.KubernetesWorkloadInstance.NamespaceKubernetesWorkloadInstance)
 	})
 }
