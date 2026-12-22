@@ -185,7 +185,7 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		Id("debug").Bool(),
 		Id("controlPlaneImageRepo").String(),
 		Id("controlPlaneImageTag").String(),
-		Id("installControlPlaneName").String(),
+		Id("childControlPlaneName").String(),
 		Id("moduleNamespace").String(),
 		Id("imagePullSecretFile").String(),
 	)
@@ -281,7 +281,7 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				Line().Id("apiClient"),
 				Line().Id("apiEndpoint"),
 				Line().Id("encryptionKey"),
-				Line().Id("installControlPlaneName"),
+				Line().Id("childControlPlaneName"),
 				Line().Lit(moduleAPIName),
 				Line().Id("controlPlaneImageRepo"),
 				Line().Id("controlPlaneImageTag"),
@@ -423,11 +423,11 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Line(),
 		),
 		Id("installCmd").Dot("Flags").Call().Dot("StringVar").Call(
-			Line().Op("&").Id("installControlPlaneName"),
+			Line().Op("&").Id("childControlPlaneName"),
 			Line().List(
-				Lit("control-plane-name"),
+				Lit("child-control-plane-name"),
 				Lit(""),
-				Lit("Name of a child control plane. Empty installs on the connected control plane."),
+				Lit("Name of a child of the connected control plane to install on. Empty installs on the connected control plane."),
 			),
 			Line(),
 		),
