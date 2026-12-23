@@ -77,13 +77,15 @@ nothing is installed. As with the target, run `mage install:sdk` in a checkout o
 that code instead.
 
 For a pseudo-version, also link in the first 7 characters of the commit at the
-end of the version, so that the SDK reports which commit it is. For
-`v0.8.0-rc.3.0.20261217165859-eb239bfda049`, the install command is:
+end of the version, so that the SDK reports which commit it is. Set `version` and
+`bin` as above, then run this in place of the last command. This example is for
+`v0.8.0-rc.3.0.20261217165859-eb239bfda049`:
 
 ```bash
 go install \
   -ldflags=-X=github.com/threeport/threeport/internal/version.Commit=eb239bf \
-  github.com/threeport/threeport/cmd/sdk@$version
+  github.com/threeport/threeport/cmd/sdk@$version &&
+  mv "$bin/sdk" "$bin/threeport-sdk"
 ```
 
 ## Note for MacOS Users
