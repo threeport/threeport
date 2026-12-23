@@ -66,7 +66,7 @@ with `go install` instead:
 ```bash
 version=$(go list -m -f '{{if not .Replace}}{{.Version}}{{else if eq .Replace.Path .Path}}{{.Replace.Version}}{{end}}' github.com/threeport/threeport)
 bin=$(go env GOBIN)
-bin=${bin:-$(go env GOPATH)/bin}
+bin=${bin:-$(go env GOPATH | cut -d: -f1)/bin}
 go install github.com/threeport/threeport/cmd/sdk@${version:?go.mod replaces Threeport with a local checkout or a fork} &&
   mv "$bin/sdk" "$bin/threeport-sdk"
 ```
