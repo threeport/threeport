@@ -103,26 +103,26 @@ func (w *KubernetesWorkloadInstance) validateNamespaceOwner(tx *gorm.DB) error {
 	}
 
 	// collect every reason the owner can't be used
-	multiError := util.MultiError{}
+	var namespaceOwnerErrors []error
 	if owner.NamespaceKubernetesWorkloadInstanceID != nil {
-		multiError.AppendError(fmt.Errorf(
+		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
 			"kubernetes workload instance %d deploys into the namespace of instance %d - use that instance instead",
 			ownerID, *owner.NamespaceKubernetesWorkloadInstanceID,
 		))
 	}
 	if owner.DeletionScheduled != nil {
-		multiError.AppendError(fmt.Errorf(
+		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
 			"kubernetes workload instance %d is being deleted", ownerID,
 		))
 	}
 	if w.KubernetesRuntimeInstanceID == nil ||
 		owner.KubernetesRuntimeInstanceID == nil ||
 		*w.KubernetesRuntimeInstanceID != *owner.KubernetesRuntimeInstanceID {
-		multiError.AppendError(fmt.Errorf(
+		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
 			"kubernetes workload instance %d must run in the same kubernetes runtime", ownerID,
 		))
 	}
-	if err := multiError.Error(); err != nil {
+	if err := errors.Join(namespaceOwnerErrors...); err != nil {
 		return util.NewBadRequestError(fmt.Sprintf(
 			"invalid NamespaceKubernetesWorkloadInstanceID: %s", err,
 		))
