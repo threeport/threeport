@@ -64,12 +64,17 @@ compile against the new version, and then no mage target runs. Install the SDK
 with `go install` instead:
 
 ```bash
-version=$(go list -m -f '{{.Version}}' github.com/threeport/threeport)
+version=$(go list -m -f '{{if not .Replace}}{{.Version}}{{else if eq .Replace.Path .Path}}{{.Replace.Version}}{{end}}' github.com/threeport/threeport)
 bin=$(go env GOBIN)
 bin=${bin:-$(go env GOPATH)/bin}
-go install github.com/threeport/threeport/cmd/sdk@$version
-mv "$bin/sdk" "$bin/threeport-sdk"
+go install github.com/threeport/threeport/cmd/sdk@${version:?go.mod replaces Threeport with a local checkout or a fork} &&
+  mv "$bin/sdk" "$bin/threeport-sdk"
 ```
+
+If `go.mod` replaces Threeport with another version, this installs that version.
+If it replaces Threeport with a local checkout or a fork, `version` is empty and
+nothing is installed. As with the target, run `mage install:sdk` in a checkout of
+that code instead.
 
 For a pseudo-version, also link in the first 7 characters of the commit at the
 end of the version, so that the SDK reports which commit it is. For
