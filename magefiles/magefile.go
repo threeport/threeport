@@ -1012,10 +1012,6 @@ var moduleTestInputs = []string{"sdk-config.yaml", "README.md", "testdata"}
 // so where a test of them has to sit: the functions it covers are unexported.
 const moduleTestConfigPackage = "pkg/config/v0"
 
-// moduleTestInstallerPackage is the generated module's installer package,
-// whose generated test checks the module's database network policy.
-const moduleTestInstallerPackage = "pkg/installer/v0"
-
 // ModuleGen generates a Threeport module and type-checks it. Generated module
 // code calls this repository's exported API, so a changed signature fails here.
 func (Test) ModuleGen() error {
@@ -1037,7 +1033,13 @@ func (Test) ModuleGen() error {
 		return err
 	}
 
-	// run the tests copied into the generated module. Type-checking does not
+	// build the module the way its generated CI workflow does
+	if err := runModuleWorkflowStep("Build"); err != nil {
+		return err
+	}
+
+	// run all of the module's tests, as its CI workflow does, including the
+	// tests copied into the generated module. Type-checking does not
 	// reach what they cover: the generated config abstractions have failed at
 	// run time in ways that compile perfectly well.
 	//
@@ -1047,9 +1049,7 @@ func (Test) ModuleGen() error {
 	// was a pass for.
 	if err := util.RunCommandStreamOutputInDir(
 		moduleTestPath,
-		"go", "test", "-count=1",
-		"./"+moduleTestConfigPackage+"/...",
-		"./"+moduleTestInstallerPackage+"/...",
+		"go", "test", "-count=1", "./...",
 	); err != nil {
 		return fmt.Errorf("failed to test the generated module: %w", err)
 	}
@@ -1062,6 +1062,44 @@ func (Test) ModuleGen() error {
 	fmt.Println("module generated and type-checked successfully")
 
 	return nil
+}
+
+// runModuleWorkflowStep runs the command of a named step in the generated
+// module's SDK check workflow, so a command that fails on a freshly generated
+// module fails here rather than in every module's CI.
+func runModuleWorkflowStep(name string) error {
+	// read the generated workflow
+	path := filepath.Join(moduleTestPath, ".github", "workflows", "threeport-sdk-check.yml")
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("failed to read the generated SDK check workflow: %w", err)
+	}
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(content, &workflow); err != nil {
+		return fmt.Errorf("failed to parse the generated SDK check workflow: %w", err)
+	}
+
+	// run the step's command with the shell GitHub Actions uses
+	for _, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			if step.Name != name || step.Run == "" {
+				continue
+			}
+			if err := util.RunCommandStreamOutputInDir(moduleTestPath, "bash", "-e", "-c", step.Run); err != nil {
+				return fmt.Errorf("failed to run the SDK check workflow's %s step: %w", name, err)
+			}
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the generated SDK check workflow has no %s step to run", name)
 }
 
 // controlPlaneConfigProblems returns errors when the Threeport config is
