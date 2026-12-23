@@ -143,8 +143,8 @@ func TestSharedNamespace(t *testing.T) {
 	})
 }
 
-// TestRefusePeerObject covers which live objects stop an instance's deploy.
-func TestRefusePeerObject(t *testing.T) {
+// TestCheckKubernetesWorkloadResourceInstanceCollision covers which live objects stop an instance's deploy.
+func TestCheckKubernetesWorkloadResourceInstanceCollision(t *testing.T) {
 	tests := []struct {
 		name    string
 		holder  func(f *sharedNamespaceFixture) uint
@@ -170,7 +170,7 @@ func TestRefusePeerObject(t *testing.T) {
 			kubeClient, mapper := fakeCluster(objects...)
 
 			// the instance that joined deploys an object of the same name
-			err := refusePeerObject(
+			err := checkKubernetesWorkloadResourceInstanceCollision(
 				fixture.reconciler,
 				fixture.joined,
 				sharedConfigMap("app", *fixture.joined.ID),
@@ -183,14 +183,13 @@ func TestRefusePeerObject(t *testing.T) {
 			}
 
 			// a refusal names the object and the instance that holds it
-			require.ErrorContains(t, err, "ConfigMap/shared/app belongs to kubernetes workload instance owner")
+			require.ErrorContains(t, err, "ConfigMap/shared/app is already deployed by kubernetes workload instance owner")
 		})
 	}
 }
 
-// TestRefuseLivePeerObject_KeepsAnObjectCreatedDuringAnUpdate covers a peer
-// that creates an object after an update looked for it and found none.
-func TestRefuseLivePeerObject_KeepsAnObjectCreatedDuringAnUpdate(t *testing.T) {
+// TestCheckKubernetesWorkloadResourceInstanceCollisionWithLiveObject_KeepsAnObjectCreatedDuringAnUpdate covers an object another kubernetes workload instance creates after an update found none.
+func TestCheckKubernetesWorkloadResourceInstanceCollisionWithLiveObject_KeepsAnObjectCreatedDuringAnUpdate(t *testing.T) {
 	// the owner's object appears right before the first create
 	fixture := newSharedNamespaceFixture(t)
 	kubeClient, mapper := fakeCluster()
@@ -206,10 +205,10 @@ func TestRefuseLivePeerObject_KeepsAnObjectCreatedDuringAnUpdate(t *testing.T) {
 		kubeClient,
 		mapper,
 		func(live *unstructured.Unstructured) error {
-			return refuseLivePeerObject(fixture.reconciler, fixture.joined, live)
+			return checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(fixture.reconciler, fixture.joined, live)
 		},
 	)
-	require.ErrorContains(t, err, "belongs to kubernetes workload instance owner")
+	require.ErrorContains(t, err, "is already deployed by kubernetes workload instance owner")
 
 	// the object is still the owner's
 	live, err := kubeClient.

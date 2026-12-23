@@ -119,9 +119,9 @@ func namespaceOwnerID(k8sWorkloadInstance *api.KubernetesWorkloadInstance) uint 
 	return *k8sWorkloadInstance.ID
 }
 
-// namespacePeerHolding returns the name of another workload instance that
-// shares this one's namespace and holds the live Kubernetes object, or "".
-func namespacePeerHolding(
+// getCollidingKubernetesWorkloadInstanceName returns the name of another kubernetes
+// workload instance in the shared namespace that deployed the live object, or "".
+func getCollidingKubernetesWorkloadInstanceName(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	live *unstructured.Unstructured,
@@ -149,9 +149,9 @@ func namespacePeerHolding(
 	return *holder.Name, nil
 }
 
-// refusePeerObject returns an error when a workload instance that shares this
-// one's namespace holds the live Kubernetes object.
-func refusePeerObject(
+// checkKubernetesWorkloadResourceInstanceCollision returns an error when another
+// kubernetes workload instance in the shared namespace deployed the same object.
+func checkKubernetesWorkloadResourceInstanceCollision(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	kubeObject *unstructured.Unstructured,
@@ -167,35 +167,43 @@ func refusePeerObject(
 		return nil
 	}
 
-	return refuseLivePeerObject(r, k8sWorkloadInstance, live)
+	return checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
+		r,
+		k8sWorkloadInstance,
+		live,
+	)
 }
 
-// refuseLivePeerObject returns an error when a workload instance that shares
-// this one's namespace holds an object read from the cluster.
-func refuseLivePeerObject(
+// checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject returns an error
+// when another kubernetes workload instance in the shared namespace deployed the live object.
+func checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	live *unstructured.Unstructured,
 ) error {
-	// find a peer that holds the object
-	peer, err := namespacePeerHolding(r, k8sWorkloadInstance, live)
+	// find another kubernetes workload instance that deployed the object
+	collidingKubernetesWorkloadInstanceName, err := getCollidingKubernetesWorkloadInstanceName(
+		r,
+		k8sWorkloadInstance,
+		live,
+	)
 	if err != nil {
 		return err
 	}
-	if peer == "" {
+	if collidingKubernetesWorkloadInstanceName == "" {
 		return nil
 	}
 
 	return sharedNamespaceError(fmt.Sprintf(
-		"%s belongs to kubernetes workload instance %s, which shares this namespace - rename one of them",
+		"%s is already deployed by kubernetes workload instance %s in the same namespace - rename it in one of the kubernetes workload definitions",
 		workloadObjectLabel(live),
-		peer,
+		collidingKubernetesWorkloadInstanceName,
 	))
 }
 
-// deleteOwnObject deletes a Kubernetes object unless a workload instance that
-// shares this one's namespace holds it.
-func deleteOwnObject(
+// deleteKubernetesObjectUnlessColliding deletes a Kubernetes object unless another
+// kubernetes workload instance in the shared namespace deployed it.
+func deleteKubernetesObjectUnlessColliding(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	kubeObject *unstructured.Unstructured,
@@ -213,15 +221,19 @@ func deleteOwnObject(
 	}
 
 	// leave an object this instance was refused
-	peer, err := namespacePeerHolding(r, k8sWorkloadInstance, live)
+	collidingKubernetesWorkloadInstanceName, err := getCollidingKubernetesWorkloadInstanceName(
+		r,
+		k8sWorkloadInstance,
+		live,
+	)
 	if err != nil {
 		return err
 	}
-	if peer != "" {
+	if collidingKubernetesWorkloadInstanceName != "" {
 		log.Info(
 			"left kubernetes resource that belongs to another workload in place",
 			"resource", workloadObjectLabel(kubeObject),
-			"kubernetesWorkloadInstance", peer,
+			"kubernetesWorkloadInstance", collidingKubernetesWorkloadInstanceName,
 		)
 		return nil
 	}
@@ -248,7 +260,7 @@ func deleteResourceInstances(
 		}
 
 		// delete kube resource
-		if err := deleteOwnObject(r, k8sWorkloadInstance, kubeObject, kubeClient, mapper, log); err != nil {
+		if err := deleteKubernetesObjectUnlessColliding(r, k8sWorkloadInstance, kubeObject, kubeClient, mapper, log); err != nil {
 			return fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", *resourceInstance.ID, err)
 		}
 

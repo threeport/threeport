@@ -164,7 +164,7 @@ func v0KubernetesWorkloadInstanceCreated(
 			if err != nil {
 				return controller.Retry(err)
 			}
-			if err := refusePeerObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
+			if err := checkKubernetesWorkloadResourceInstanceCollision(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
 				return controller.Retry(err)
 			}
 		}
@@ -194,7 +194,7 @@ func v0KubernetesWorkloadInstanceCreated(
 
 		// check whose object it is before recording it as this instance's - one
 		// that was there before the create is left as it was
-		if err := refusePeerObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
+		if err := checkKubernetesWorkloadResourceInstanceCollision(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper); err != nil {
 			return controller.Retry(err)
 		}
 
@@ -409,7 +409,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		if wri.ScheduledForDeletion != nil {
 
 			// delete kube resource
-			if err := deleteOwnObject(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper, log); err != nil {
+			if err := deleteKubernetesObjectUnlessColliding(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper, log); err != nil {
 				return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 
@@ -431,7 +431,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 				dynamicKubeClient,
 				*mapper,
 				func(live *unstructured.Unstructured) error {
-					return refuseLivePeerObject(r, k8sWorkloadInstance, live)
+					return checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(r, k8sWorkloadInstance, live)
 				},
 			); err != nil {
 				return controller.Retry(fmt.Errorf("failed to create or update Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
