@@ -107,6 +107,29 @@ func TestAModulePluginBuildStampsTheHeadVersion(t *testing.T) {
 	assert.Less(t, stamp, output, "the ldflags have to come before the output flag")
 }
 
+// TestOnlyAModuleInstallsTheMatchingSdk covers that a module's magefile has a
+// target that installs the SDK its go.mod pins. Core Threeport pins no SDK and
+// installs the one in its own tree.
+func TestOnlyAModuleInstallsTheMatchingSdk(t *testing.T) {
+	for _, module := range []bool{true, false} {
+		// generate the magefile into a scratch directory
+		t.Chdir(t.TempDir())
+		require.NoError(t, GenMagefile(
+			&gen.Generator{Module: module, ModulePath: "example.com/widget-module"},
+			&sdk.SdkConfig{ModuleName: "Widget", ApiNamespace: "widget.example.com"},
+		))
+		generated, err := os.ReadFile(filepath.Join("magefiles", "magefile_gen.go"))
+		require.NoError(t, err)
+
+		if module {
+			assert.Contains(t, string(generated), "func (Install) ThreeportSdk() error")
+			assert.Contains(t, string(generated), "util.InstallThreeportSdk()")
+		} else {
+			assert.NotContains(t, string(generated), "ThreeportSdk")
+		}
+	}
+}
+
 // generatedBuildFunctions runs GenMagefile() in a temporary directory and
 // returns the source of each function declared on the Build type, keyed by
 // function name.
