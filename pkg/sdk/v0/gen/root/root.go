@@ -19,5 +19,13 @@ func GenRoot(generator *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		return fmt.Errorf("failed to write Dockerfile at project root: %w", err)
 	}
 
+	// write the workflow that checks a module for SDK drift. Core Threeport
+	// pins no SDK version to check against
+	if generator.Module {
+		if err := GenSdkCheckWorkflow(generator, sdkConfig); err != nil {
+			return fmt.Errorf("failed to generate SDK check workflow: %w", err)
+		}
+	}
+
 	return nil
 }
