@@ -22,6 +22,7 @@ import (
 	fakedynamic "k8s.io/client-go/dynamic/fake"
 	kubetesting "k8s.io/client-go/testing"
 
+	"github.com/threeport/threeport/internal/agent"
 	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	apiserver_lib "github.com/threeport/threeport/pkg/api-server/lib/v0"
 	api "github.com/threeport/threeport/pkg/api/v0"
@@ -176,6 +177,64 @@ func TestDeleteUnusedNamespace_ReportsAFailedDelete(t *testing.T) {
 		reconciler, testHelmWorkloadInstance(7), releaseNamespaceName, kubeClient, mapper, &log,
 	)
 	require.ErrorContains(t, err, "delete refused")
+}
+
+// TestDeleteChartNamespaces covers which namespaces are deleted with a helm
+// workload, and that a retry deletes one an earlier attempt could not.
+func TestDeleteChartNamespaces(t *testing.T) {
+	// chartNamespaceObject returns a namespace as helm deploys it
+	chartNamespaceObject := func(name, instanceID, releaseName string) *unstructured.Unstructured {
+		namespace := &unstructured.Unstructured{}
+		namespace.SetAPIVersion("v1")
+		namespace.SetKind("Namespace")
+		namespace.SetName(name)
+		namespace.SetLabels(map[string]string{agent.HelmWorkloadInstanceLabelKey: instanceID})
+		namespace.SetAnnotations(map[string]string{helmReleaseNameAnnotation: releaseName})
+		return namespace
+	}
+
+	// store the chart's namespace beside ones that are not its own
+	reconciler := fakeReconciler(t, map[string][]apiserver_lib.Object{
+		api.PathHelmWorkloadInstances:       nil,
+		api.PathKubernetesWorkloadInstances: nil,
+	})
+	kubeClient, mapper := fakeNamespaceCluster(t)
+	for _, namespace := range []*unstructured.Unstructured{
+		chartNamespaceObject("extra", "7", "chart-release"),
+		chartNamespaceObject("another-instance", "8", "chart-release"),
+		chartNamespaceObject("another-control-plane", "7", "other-release"),
+	} {
+		require.NoError(t, kubeClient.Tracker().Add(namespace))
+	}
+
+	// refuse the first delete
+	refused := false
+	kubeClient.PrependReactor("delete", "namespaces", func(kubetesting.Action) (bool, runtime.Object, error) {
+		if refused {
+			return false, nil, nil
+		}
+		refused = true
+		return true, nil, errors.New("delete refused")
+	})
+
+	// the first attempt reports the failure and the retry succeeds
+	log := logr.Discard()
+	deleteNamespaces := func() error {
+		return deleteChartNamespaces(reconciler, testHelmWorkloadInstance(7), kubeClient, mapper, &log)
+	}
+	require.ErrorContains(t, deleteNamespaces(), "delete refused")
+	require.NoError(t, deleteNamespaces())
+
+	// only the chart's namespace is gone
+	remaining, err := kubeClient.
+		Resource(namespacesResource).
+		List(context.Background(), metav1.ListOptions{})
+	require.NoError(t, err)
+	var names []string
+	for _, namespace := range remaining.Items {
+		names = append(names, namespace.GetName())
+	}
+	require.ElementsMatch(t, []string{releaseNamespaceName, "another-instance", "another-control-plane"}, names)
 }
 
 // namespaceOwnerReconciler returns a reconciler whose Threeport API holds a

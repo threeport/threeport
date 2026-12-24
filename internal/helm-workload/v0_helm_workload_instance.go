@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	yamlserailizer "k8s.io/apimachinery/pkg/runtime/serializer/yaml"
 	"k8s.io/client-go/dynamic"
 
@@ -43,6 +44,10 @@ import (
 const (
 	HelmRepoConfigFile = "/var/helm/repository.yaml"
 	HelmValuesDir      = "/tmp/helm"
+
+	// helmReleaseNameAnnotation is the annotation helm sets on each object of a
+	// release to record the release name
+	helmReleaseNameAnnotation = "meta.helm.sh/release-name"
 )
 
 // v0HelmWorkloadInstanceCreated performs reconciliation when a v0 HelmWorkloadInstance
@@ -76,7 +81,7 @@ func v0HelmWorkloadInstanceCreated(
 	releaseNamespace := *helmWorkloadInstance.ReleaseNamespace
 
 	// get helm action config, env settings and kube client
-	actionConf, settings, kubeClient, _, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
+	actionConf, settings, kubeClient, mapper, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to get a helm action config: %w", err))
 	}
@@ -130,12 +135,23 @@ func v0HelmWorkloadInstanceCreated(
 	// deploy the helm workload
 	release, err := install.Run(chart, helmValues)
 	if err != nil {
-		if _, uninstallErr := uninstallHelmRelease(
+		if uninstallErr := uninstallHelmRelease(
 			install.ReleaseName,
 			actionConf,
 			log,
 		); uninstallErr != nil {
 			return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w after failed to install helm chart: %w", uninstallErr, err))
+		}
+
+		// delete the namespaces the uninstall left in place
+		if namespaceErr := deleteChartNamespaces(
+			r,
+			helmWorkloadInstance,
+			kubeClient,
+			mapper,
+			log,
+		); namespaceErr != nil {
+			return controller.Retry(fmt.Errorf("failed to delete chart namespaces: %w after failed to install helm chart: %w", namespaceErr, err))
 		}
 		return controller.Retry(fmt.Errorf("failed to install helm chart: %w", err))
 	}
@@ -487,12 +503,11 @@ func v0HelmWorkloadInstanceDeleted(
 	}
 
 	// uninstall helm release
-	namespaces, err := uninstallHelmRelease(
+	if err := uninstallHelmRelease(
 		helmReleaseName(helmWorkloadInstance),
 		actionConf,
 		log,
-	)
-	if err != nil {
+	); err != nil {
 		return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w", err))
 	}
 
@@ -521,17 +536,25 @@ func v0HelmWorkloadInstanceDeleted(
 		log.Error(err, "failed to remove files written to disk")
 	}
 
-	// Delete the release namespace and any the chart declared.
+	// delete the namespaces the chart declared
+	if err := deleteChartNamespaces(
+		r,
+		helmWorkloadInstance,
+		kubeClient,
+		mapper,
+		log,
+	); err != nil {
+		return controller.Retry(fmt.Errorf("failed to delete chart namespaces: %w", err))
+	}
+
+	// Delete the release namespace.
 	// A namespace that another workload owns is deleted with that workload.
 	if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID == nil &&
 		util.Deref(helmWorkloadInstance.ReleaseNamespace) != "" {
-		namespaces = append(namespaces, *helmWorkloadInstance.ReleaseNamespace)
-	}
-	for _, namespace := range namespaces {
 		if err := deleteUnusedNamespace(
 			r,
 			helmWorkloadInstance,
-			namespace,
+			*helmWorkloadInstance.ReleaseNamespace,
 			kubeClient,
 			mapper,
 			log,
@@ -541,6 +564,51 @@ func v0HelmWorkloadInstanceDeleted(
 	}
 
 	return controller.Complete()
+}
+
+// deleteChartNamespaces deletes the namespaces that a helm workload instance's
+// chart declared, unless another workload uses them.
+//
+// Helm leaves these namespaces in place when it uninstalls the release.  They
+// are found by their metadata in the cluster, so a retry finds them after the
+// release is gone.
+func deleteChartNamespaces(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+	kubeClient dynamic.Interface,
+	mapper *meta.RESTMapper,
+	log *logr.Logger,
+) error {
+	// list the namespaces labelled for the instance
+	namespaces, err := kubeClient.
+		Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).
+		List(context.Background(), metav1.ListOptions{
+			LabelSelector: fmt.Sprintf("%s=%d", agent.HelmWorkloadInstanceLabelKey, *helmWorkloadInstance.ID),
+		})
+	if err != nil {
+		return fmt.Errorf("failed to list namespaces of helm workload instance with ID %d: %w", *helmWorkloadInstance.ID, err)
+	}
+
+	for _, namespace := range namespaces.Items {
+		// skip an instance with the same ID in another control plane
+		if namespace.GetAnnotations()[helmReleaseNameAnnotation] != helmReleaseName(helmWorkloadInstance) {
+			continue
+		}
+
+		// delete the namespace if nothing else uses it
+		if err := deleteUnusedNamespace(
+			r,
+			helmWorkloadInstance,
+			namespace.GetName(),
+			kubeClient,
+			mapper,
+			log,
+		); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // deleteUnusedNamespace deletes a namespace unless a workload other than the
@@ -579,19 +647,18 @@ func deleteUnusedNamespace(
 	return nil
 }
 
-// uninstallHelmRelease uninstalls a named helm release.  It returns the names of
-// the namespaces the chart declared, which helm leaves in place.
+// uninstallHelmRelease uninstalls a named helm release.  Helm leaves the
+// namespaces the chart declared in place.
 func uninstallHelmRelease(
 	releaseName string,
 	actionConf *action.Configuration,
 	log *logr.Logger,
-) ([]string, error) {
+) error {
 	// set up uninstall action
 	uninstall := action.NewUninstall(actionConf)
 
 	// run uninstall action
-	response, err := uninstall.Run(releaseName)
-	if err != nil {
+	if _, err := uninstall.Run(releaseName); err != nil {
 		// If the release is not found, log a warning and continue — the
 		// Kubernetes resources may have already been removed or the Helm
 		// release was never successfully stored (e.g. a failed prior install).
@@ -600,12 +667,12 @@ func uninstallHelmRelease(
 		// visible instead of masking them as successful uninstalls.
 		if errors.Is(err, driver.ErrReleaseNotFound) {
 			log.Info("helm release not found during uninstall — may have been removed already", "releaseName", releaseName)
-			return nil, nil
+			return nil
 		}
-		return nil, fmt.Errorf("failed to uninstall helm chart: %w", err)
+		return fmt.Errorf("failed to uninstall helm chart: %w", err)
 	}
 
-	return manifestNamespaces(response.Release.Manifest)
+	return nil
 }
 
 // getHelmActionConfig returns a helm action config and cli env settings to use

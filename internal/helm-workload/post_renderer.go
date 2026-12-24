@@ -207,25 +207,3 @@ func (p *ThreeportPostRenderer) placeObject(
 
 	return labelled, nil
 }
-
-// manifestNamespaces returns the names of the namespaces a release manifest
-// declares.
-func manifestNamespaces(manifest string) ([]string, error) {
-	var namespaces []string
-	for _, document := range releaseutil.SplitManifests(manifest) {
-		// decode the document
-		var object map[string]interface{}
-		if err := yaml.Unmarshal([]byte(document), &object); err != nil {
-			return nil, fmt.Errorf("failed to decode release manifest: %w", err)
-		}
-
-		// keep the name of a namespace
-		kubeObject := unstructured.Unstructured{Object: object}
-		if object != nil && kubeObject.GetKind() == workload_util.NamespaceKind {
-			namespaces = append(namespaces, kubeObject.GetName())
-		}
-	}
-	sort.Strings(namespaces)
-
-	return namespaces, nil
-}

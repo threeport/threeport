@@ -138,10 +138,13 @@ func TestPostRendererKeepsAChartNamespace(t *testing.T) {
 	// only the namespace is kept
 	require.Equal(t, 1, strings.Count(rendered.String(), "helm.sh/resource-policy: keep"))
 
-	// the uninstall is told which namespaces to clean up
-	namespaces, err := manifestNamespaces(rendered.String())
-	require.NoError(t, err)
-	require.Equal(t, []string{"extra"}, namespaces)
+	// it carries the label the cleanup finds it by
+	documents := strings.Split(rendered.String(), "---\n")
+	for _, document := range documents {
+		if strings.Contains(document, "kind: Namespace") {
+			require.Contains(t, document, agent.HelmWorkloadInstanceLabelKey+": \"7\"")
+		}
+	}
 }
 
 // TestPostRendererRefusesANamespaceInASharedOne covers a chart that declares a
