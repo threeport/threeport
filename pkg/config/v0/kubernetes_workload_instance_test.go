@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -931,5 +933,25 @@ func TestKubernetesWorkloadInstanceConfig_NamespaceOwner(t *testing.T) {
 		})
 		_, err := newConfig(nil).Get(&http.Client{}, endpoint)
 		require.ErrorContains(t, err, "with ID 43 that owns the namespace")
+	})
+
+	t.Run("a defined instance passes the owner to its instance", func(t *testing.T) {
+		// write the manifests the config points to
+		yamlPath := filepath.Join(t.TempDir(), "my-app.yaml")
+		require.NoError(t, os.WriteFile(yamlPath, []byte(deployment), 0o600))
+		endpoint, written := namespaceOwnerServer(t, deployment, nil)
+		config := &KubernetesWorkloadConfig{KubernetesWorkload: KubernetesWorkloadValues{
+			Name:                                util.Ptr("my-app"),
+			YAMLDocument:                        &yamlPath,
+			WorkloadConfigPath:                  util.Ptr(""),
+			NamespaceKubernetesWorkloadInstance: owner,
+		}}
+
+		// the owner reaches the API and comes back in the config
+		created, err := config.Create(&http.Client{}, endpoint)
+		require.NoError(t, err)
+		require.Equal(t, util.Ptr(uint(42)), written.NamespaceKubernetesWorkloadInstanceID)
+		require.Len(t, *created, 1)
+		require.Equal(t, owner, (*created)[0].KubernetesWorkload.NamespaceKubernetesWorkloadInstance)
 	})
 }
