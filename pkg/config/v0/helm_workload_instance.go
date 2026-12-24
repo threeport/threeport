@@ -34,6 +34,11 @@ type HelmWorkloadInstanceValues struct {
 	HelmWorkloadConfigPath    *string
 	Status                    *string
 	Age                       *string
+	// The kubernetes workload instance whose namespace the chart is deployed
+	// into. That instance owns the namespace and can't be deleted while this
+	// one exists. Only its name is read, and it can only be set when the
+	// instance is created. ReleaseNamespace must then be left unset.
+	NamespaceKubernetesWorkloadInstance *KubernetesWorkloadInstanceValues
 }
 
 // Get gets helm workload instances from the Threeport API.
@@ -90,6 +95,17 @@ func (h *HelmWorkloadInstanceConfig) Get(
 			}
 		}
 
+		// get the kubernetes workload instance that owns the namespace
+		var namespaceOwner *KubernetesWorkloadInstanceValues
+		if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
+			owner, err := client_v0.GetKubernetesWorkloadInstanceByID(apiClient, apiEndpoint, *helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+			if err == nil {
+				namespaceOwner = &KubernetesWorkloadInstanceValues{
+					Name: owner.Name,
+				}
+			}
+		}
+
 		// get helm workload status
 		instanceStatusDetail := status.GetKubernetesWorkloadInstanceStatus(
 			apiClient,
@@ -104,13 +120,14 @@ func (h *HelmWorkloadInstanceConfig) Get(
 
 		helmWorkloadInstanceConfig := HelmWorkloadInstanceConfig{
 			HelmWorkloadInstance: HelmWorkloadInstanceValues{
-				Name:                      helmWorkloadInstance.Name,
-				ValuesDocument:            helmWorkloadInstance.ValuesDocument,
-				ReleaseNamespace:          helmWorkloadInstance.ReleaseNamespace,
-				KubernetesRuntimeInstance: kubernetesRuntimeInstance,
-				HelmWorkloadDefinition:    helmWorkloadDefinition,
-				Status:                    util.Ptr(string(instanceStatusDetail.Status)),
-				Age:                       util.Ptr(util.GetAgeFormatted(helmWorkloadInstance.CreatedAt)),
+				Name:                                helmWorkloadInstance.Name,
+				ValuesDocument:                      helmWorkloadInstance.ValuesDocument,
+				ReleaseNamespace:                    helmWorkloadInstance.ReleaseNamespace,
+				KubernetesRuntimeInstance:           kubernetesRuntimeInstance,
+				HelmWorkloadDefinition:              helmWorkloadDefinition,
+				Status:                              util.Ptr(string(instanceStatusDetail.Status)),
+				Age:                                 util.Ptr(util.GetAgeFormatted(helmWorkloadInstance.CreatedAt)),
+				NamespaceKubernetesWorkloadInstance: namespaceOwner,
 			},
 		}
 		helmWorkloadInstanceConfigs = append(helmWorkloadInstanceConfigs, helmWorkloadInstanceConfig)
@@ -155,13 +172,24 @@ func (h *HelmWorkloadInstanceConfig) Create(
 		)
 	}
 
+	// get the kubernetes workload instance that owns the namespace
+	namespaceOwnerID, err := getNamespaceOwnerID(
+		apiClient,
+		apiEndpoint,
+		helmWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	// construct helm workload instance object
 	helmWorkloadInstance := api_v0.HelmWorkloadInstance{
 		Instance: api_v0.Instance{
 			Name: helmWorkloadInstanceValues.Name,
 		},
-		KubernetesRuntimeInstanceID: kubernetesRuntimeInstance.ID,
-		HelmWorkloadDefinitionID:    helmWorkloadDefinition.ID,
+		KubernetesRuntimeInstanceID:           kubernetesRuntimeInstance.ID,
+		HelmWorkloadDefinitionID:              helmWorkloadDefinition.ID,
+		NamespaceKubernetesWorkloadInstanceID: namespaceOwnerID,
 	}
 	if helmWorkloadInstanceValues.ReleaseNamespace != nil {
 		helmWorkloadInstance.ReleaseNamespace = helmWorkloadInstanceValues.ReleaseNamespace
@@ -200,11 +228,12 @@ func (h *HelmWorkloadInstanceConfig) Create(
 	// construct helm workload instance config
 	createdHelmWorkloadInstanceConfig := &HelmWorkloadInstanceConfig{
 		HelmWorkloadInstance: HelmWorkloadInstanceValues{
-			Age:                    util.Ptr(util.GetAgeFormatted(createdHelmWorkloadInstance.CreatedAt)),
-			Name:                   createdHelmWorkloadInstance.Name,
-			Values:                 createdHelmWorkloadInstance.ValuesDocument,
-			ReleaseNamespace:       createdHelmWorkloadInstance.ReleaseNamespace,
-			HelmWorkloadDefinition: &helmWorkloadDefinitionValues,
+			Age:                                 util.Ptr(util.GetAgeFormatted(createdHelmWorkloadInstance.CreatedAt)),
+			Name:                                createdHelmWorkloadInstance.Name,
+			Values:                              createdHelmWorkloadInstance.ValuesDocument,
+			ReleaseNamespace:                    createdHelmWorkloadInstance.ReleaseNamespace,
+			HelmWorkloadDefinition:              &helmWorkloadDefinitionValues,
+			NamespaceKubernetesWorkloadInstance: helmWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
 		},
 	}
 
@@ -268,6 +297,32 @@ func (h *HelmWorkloadInstanceConfig) Replace(
 		)
 	}
 
+	// keep the namespace and its owner when the config leaves them out, and let
+	// the API refuse different ones
+	releaseNamespace := existingHelmWorkloadInstance.ReleaseNamespace
+	if helmWorkloadInstanceValues.ReleaseNamespace != nil {
+		releaseNamespace = helmWorkloadInstanceValues.ReleaseNamespace
+	}
+	namespaceOwnerID, err := getNamespaceOwnerID(
+		apiClient,
+		apiEndpoint,
+		helmWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance,
+	)
+	if err != nil {
+		return nil, err
+	}
+	namespaceOwner := helmWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance
+	if namespaceOwnerID == nil && existingHelmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
+		namespaceOwnerID = existingHelmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID
+		owner, err := client_v0.GetKubernetesWorkloadInstanceByID(apiClient, apiEndpoint, *namespaceOwnerID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get kubernetes workload instance that owns the namespace with ID %d: %w", *namespaceOwnerID, err)
+		}
+		namespaceOwner = &KubernetesWorkloadInstanceValues{
+			Name: owner.Name,
+		}
+	}
+
 	// construct updated helm workload instance object
 	// Start from the existing object, so the fields this replace does not set
 	// are kept: the reconciler's (Reconciled and the rest of Reconciliation,
@@ -280,8 +335,8 @@ func (h *HelmWorkloadInstanceConfig) Replace(
 	updatedHelmWorkloadInstance.Name = helmWorkloadInstanceValues.Name
 	updatedHelmWorkloadInstance.KubernetesRuntimeInstanceID = kubernetesRuntimeInstance.ID
 	updatedHelmWorkloadInstance.HelmWorkloadDefinitionID = helmWorkloadDefinition.ID
-
-	updatedHelmWorkloadInstance.ReleaseNamespace = helmWorkloadInstanceValues.ReleaseNamespace
+	updatedHelmWorkloadInstance.ReleaseNamespace = releaseNamespace
+	updatedHelmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID = namespaceOwnerID
 
 	// get helm instance values for update
 	values, err := GetValuesFromDocumentOrInline(helmWorkloadInstanceValues.Values, helmWorkloadInstanceValues.ValuesDocument, helmWorkloadInstanceValues.HelmWorkloadConfigPath)
@@ -303,10 +358,11 @@ func (h *HelmWorkloadInstanceConfig) Replace(
 	// construct updated helm workload instance config
 	updatedHelmWorkloadInstanceConfig := &HelmWorkloadInstanceConfig{
 		HelmWorkloadInstance: HelmWorkloadInstanceValues{
-			Age:              util.Ptr(util.GetAgeFormatted(replacedHelmWorkloadInstance.CreatedAt)),
-			Name:             replacedHelmWorkloadInstance.Name,
-			Values:           replacedHelmWorkloadInstance.ValuesDocument,
-			ReleaseNamespace: replacedHelmWorkloadInstance.ReleaseNamespace,
+			Age:                                 util.Ptr(util.GetAgeFormatted(replacedHelmWorkloadInstance.CreatedAt)),
+			Name:                                replacedHelmWorkloadInstance.Name,
+			Values:                              replacedHelmWorkloadInstance.ValuesDocument,
+			ReleaseNamespace:                    replacedHelmWorkloadInstance.ReleaseNamespace,
+			NamespaceKubernetesWorkloadInstance: namespaceOwner,
 		},
 	}
 
@@ -361,22 +417,28 @@ func (h *HelmWorkloadInstanceConfig) Delete(
 // Validate validates inputs to create helm workload instances.
 func (h *HelmWorkloadInstanceConfig) Validate() error {
 	helmWorkloadInstanceValues := h.HelmWorkloadInstance
-	multiError := util.MultiError{}
+	var validationErrors []error
 
 	// ensure name is set
 	if helmWorkloadInstanceValues.Name == nil {
-		multiError.AppendError(errors.New("missing required field in config: Name"))
+		validationErrors = append(validationErrors, errors.New("missing required field in config: Name"))
 	}
 
 	// ensure helm workload definition name is set
 	if helmWorkloadInstanceValues.HelmWorkloadDefinition == nil || helmWorkloadInstanceValues.HelmWorkloadDefinition.Name == nil {
-		multiError.AppendError(errors.New("missing required field in config: HelmWorkloadDefinition.Name"))
+		validationErrors = append(validationErrors, errors.New("missing required field in config: HelmWorkloadDefinition.Name"))
 	}
 
 	// ensure values or values document is set
 	if helmWorkloadInstanceValues.Values != nil && helmWorkloadInstanceValues.ValuesDocument != nil {
-		multiError.AppendError(errors.New("cannot set both Values and ValuesDocument"))
+		validationErrors = append(validationErrors, errors.New("cannot set both Values and ValuesDocument"))
 	}
 
-	return multiError.Error()
+	// ensure the namespace owner is named when there is one
+	if helmWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance != nil &&
+		helmWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance.Name == nil {
+		validationErrors = append(validationErrors, errors.New("missing required field in config: NamespaceKubernetesWorkloadInstance.Name"))
+	}
+
+	return errors.Join(validationErrors...)
 }

@@ -168,6 +168,16 @@ func (p *ThreeportPostRenderer) AppendAdditionalResources(
 func (p *ThreeportPostRenderer) placeObject(
 	kubeObject *unstructured.Unstructured,
 ) (*unstructured.Unstructured, error) {
+	// refuse a second namespace when another workload owns this one
+	if kubeObject.GetKind() == workload_util.NamespaceKind &&
+		p.HelmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
+		return nil, workload_util.SharedNamespaceError(fmt.Sprintf(
+			"failed to deploy into shared namespace %s: the chart must not include Namespace %s",
+			util.Deref(p.HelmWorkloadInstance.ReleaseNamespace),
+			kubeObject.GetName(),
+		))
+	}
+
 	// set the namespace
 	if p.HelmWorkloadInstance.ReleaseNamespace != nil {
 		kubeObject.SetNamespace(*p.HelmWorkloadInstance.ReleaseNamespace)

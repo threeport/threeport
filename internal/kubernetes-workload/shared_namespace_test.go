@@ -272,6 +272,37 @@ func TestCheckKubernetesWorkloadResourceInstanceCollision_WithAHelmWorkload(t *t
 	}
 }
 
+// TestCheckKubernetesWorkloadResourceInstanceCollision_WithAClusterScopedHelmObject
+// covers an object outside any namespace that a helm workload deployed.
+func TestCheckKubernetesWorkloadResourceInstanceCollision_WithAClusterScopedHelmObject(t *testing.T) {
+	// label a live object for a helm workload released into the namespace
+	fixture := newSharedNamespaceFixture(t)
+	helmWorkloadInstance := fixture.addHelmWorkloadInstance("chart")
+	live := &unstructured.Unstructured{}
+	live.SetAPIVersion("rbac.authorization.k8s.io/v1")
+	live.SetKind("ClusterRole")
+	live.SetName("app")
+	live.SetLabels(map[string]string{
+		agent.HelmWorkloadInstanceLabelKey: fmt.Sprint(*helmWorkloadInstance.ID),
+	})
+	check := func(kubernetesWorkloadInstance *api.KubernetesWorkloadInstance) error {
+		return checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
+			fixture.reconciler,
+			kubernetesWorkloadInstance,
+			live,
+		)
+	}
+
+	// a helm workload that joined no namespace has no peers
+	require.NoError(t, check(fixture.owner))
+
+	// workloads that share the owner's namespace keep each other's objects
+	helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID = fixture.owner.ID
+	require.ErrorContains(t, check(fixture.owner), "helm workload instance chart")
+	require.ErrorContains(t, check(fixture.joined), "helm workload instance chart")
+	require.NoError(t, check(fixture.unrelated))
+}
+
 // TestCheckKubernetesWorkloadResourceInstanceCollisionWithLiveObject_KeepsAnObjectCreatedDuringAnUpdate covers an object another kubernetes workload instance creates after an update found none.
 func TestCheckKubernetesWorkloadResourceInstanceCollisionWithLiveObject_KeepsAnObjectCreatedDuringAnUpdate(t *testing.T) {
 	// the owner's object appears right before the first create

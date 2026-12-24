@@ -34,6 +34,7 @@ import (
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
+	tp_errors "github.com/threeport/threeport/pkg/errors/v0"
 	kube "github.com/threeport/threeport/pkg/kube/v0"
 	installer "github.com/threeport/threeport/pkg/threeport-installer/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -63,15 +64,16 @@ func v0HelmWorkloadInstanceCreated(
 
 	// Resolve the release namespace before initialising the Helm action config
 	// so the tracking secret is stored in the same namespace on both install and
-	// uninstall. Auto-generate a namespace when none is specified, and persist
-	// it on helmWorkloadInstance so the API record is updated after install.
-	var releaseNamespace string
-	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
-		releaseNamespace = *helmWorkloadInstance.ReleaseNamespace
-	} else {
-		releaseNamespace = fmt.Sprintf("%s-%s", *helmWorkloadInstance.Name, util.RandomAlphaString(10))
-		helmWorkloadInstance.ReleaseNamespace = &releaseNamespace
+	// uninstall. It is persisted on the API record after the install.
+	err = setReleaseNamespace(r, helmWorkloadInstance)
+	if errors.Is(err, workload_util.ErrNamespaceOwnerNotReady) {
+		log.Info("helm workload instance waiting on its namespace owner to deploy")
+		return controller.Requeue(controller.Requeue30s)
 	}
+	if err != nil {
+		return controller.Retry(fmt.Errorf("failed to get release namespace: %w", err))
+	}
+	releaseNamespace := *helmWorkloadInstance.ReleaseNamespace
 
 	// get helm action config, env settings and kube client
 	actionConf, settings, kubeClient, _, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
@@ -105,7 +107,8 @@ func v0HelmWorkloadInstanceCreated(
 	install.ReleaseName = helmReleaseName(helmWorkloadInstance)
 	install.Namespace = releaseNamespace
 
-	install.CreateNamespace = true
+	// a namespace that another workload owns is there already
+	install.CreateNamespace = helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID == nil
 	install.DependencyUpdate = true
 	install.PostRenderer = &ThreeportPostRenderer{
 		HelmWorkloadDefinition: helmWorkloadDefinition,
@@ -234,6 +237,53 @@ func v0HelmWorkloadInstanceCreated(
 	}
 
 	return controller.Complete()
+}
+
+// setReleaseNamespace sets the namespace a chart is installed into: the one of
+// the namespace owner, the one the user chose, or a generated one.
+func setReleaseNamespace(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+) error {
+	// the owner decides the namespace when there is one
+	if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
+		shared, err := workload_util.GetSharedNamespace(r, helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+		if err != nil {
+			return err
+		}
+		helmWorkloadInstance.ReleaseNamespace = &shared
+		return nil
+	}
+
+	// generate a namespace when none is specified
+	if util.Deref(helmWorkloadInstance.ReleaseNamespace) == "" {
+		helmWorkloadInstance.ReleaseNamespace = util.Ptr(
+			fmt.Sprintf("%s-%s", *helmWorkloadInstance.Name, util.RandomAlphaString(10)),
+		)
+	}
+
+	return nil
+}
+
+// installedReleaseNamespace returns the namespace a release was installed into,
+// or "" when it is not known.
+func installedReleaseNamespace(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+) (string, error) {
+	// use the namespace recorded after the install
+	if util.Deref(helmWorkloadInstance.ReleaseNamespace) != "" {
+		return *helmWorkloadInstance.ReleaseNamespace, nil
+	}
+
+	// nothing was installed when the owner has no namespace
+	shared, err := workload_util.GetSharedNamespace(r, helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+	var withEvent *tp_errors.ErrWithEvent
+	if errors.Is(err, workload_util.ErrNamespaceOwnerNotReady) || errors.As(err, &withEvent) {
+		return "", nil
+	}
+
+	return shared, err
 }
 
 // v0HelmWorkloadInstanceUpdated performs reconciliation when a v0 HelmWorkloadInstance
@@ -416,15 +466,17 @@ func v0HelmWorkloadInstanceDeleted(
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	// If ReleaseNamespace was never persisted (install failed before
+	// If the release namespace is not known (install failed before
 	// UpdateHelmWorkloadInstance was reached), we cannot look up the exact Helm
 	// storage namespace. Fall back to the controller default so we can still
 	// obtain a kube client; the uninstall will get ErrReleaseNotFound and
 	// continue gracefully, and namespace deletion is skipped below.
-	releaseNamespace := cli.New().Namespace()
-	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
-		releaseNamespace = *helmWorkloadInstance.ReleaseNamespace
-	} else {
+	releaseNamespace, err := installedReleaseNamespace(r, helmWorkloadInstance)
+	if err != nil {
+		return controller.Retry(fmt.Errorf("failed to get release namespace: %w", err))
+	}
+	if releaseNamespace == "" {
+		releaseNamespace = cli.New().Namespace()
 		log.Info("helm workload instance has no persisted release namespace — install likely failed before completion; proceeding with best-effort cleanup")
 	}
 
@@ -469,8 +521,10 @@ func v0HelmWorkloadInstanceDeleted(
 		log.Error(err, "failed to remove files written to disk")
 	}
 
-	// delete the release namespace and any the chart declared
-	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
+	// Delete the release namespace and any the chart declared.
+	// A namespace that another workload owns is deleted with that workload.
+	if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID == nil &&
+		util.Deref(helmWorkloadInstance.ReleaseNamespace) != "" {
 		namespaces = append(namespaces, *helmWorkloadInstance.ReleaseNamespace)
 	}
 	for _, namespace := range namespaces {

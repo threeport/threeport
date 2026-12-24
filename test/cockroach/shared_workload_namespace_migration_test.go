@@ -23,21 +23,24 @@ func TestSharedWorkloadNamespaceMigratesAnExistingDatabase(t *testing.T) {
 	ctx := context.WithValue(context.Background(), "gormdb", db)
 	sqlDb, err := db.DB()
 	require.NoError(t, err)
-	hasColumn := func() bool {
-		return db.Migrator().HasColumn(
-			&api_v0.KubernetesWorkloadInstance{},
-			"namespace_kubernetes_workload_instance_id",
-		)
+	requireColumn := func(expected bool) {
+		t.Helper()
+		for _, model := range []any{&api_v0.KubernetesWorkloadInstance{}, &api_v0.HelmWorkloadInstance{}} {
+			require.Equal(t, expected, db.Migrator().HasColumn(
+				model,
+				"namespace_kubernetes_workload_instance_id",
+			))
+		}
 	}
 
 	// a new install builds the column from the model
 	require.NoError(t, migrations.Up000001(ctx, nil))
-	require.True(t, hasColumn())
+	requireColumn(true)
 	require.NoError(t, migrations.Up000019(ctx, sqlDb))
 
 	// the down migration removes it, and removes nothing a second time
 	require.NoError(t, migrations.Down000019(ctx, sqlDb))
-	assert.False(t, hasColumn())
+	requireColumn(false)
 	require.NoError(t, migrations.Down000019(ctx, sqlDb))
 
 	// store an instance in the older table
@@ -50,7 +53,7 @@ func TestSharedWorkloadNamespaceMigratesAnExistingDatabase(t *testing.T) {
 
 	// the column is added, and the instance keeps its own namespace
 	require.NoError(t, migrations.Up000019(ctx, sqlDb))
-	require.True(t, hasColumn())
+	requireColumn(true)
 	var instance api_v0.KubernetesWorkloadInstance
 	require.NoError(t, db.Where("name = ?", "my-app").First(&instance).Error)
 	assert.Nil(t, instance.NamespaceKubernetesWorkloadInstanceID)

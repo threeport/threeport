@@ -12,37 +12,81 @@ import (
 )
 
 // TestAJoinBlocksAConcurrentDeleteOfTheNamespaceOwner covers an owner whose
-// deletion is scheduled while another instance is joining its namespace: the
+// deletion is scheduled while another workload is joining its namespace: the
 // delete waits for the join to commit, and is then refused.
 func TestAJoinBlocksAConcurrentDeleteOfTheNamespaceOwner(t *testing.T) {
 	t.Parallel()
 
+	t.Run("kubernetes workload", func(t *testing.T) {
+		checkJoinBlocksDelete(
+			t,
+			"shared_kubernetes_workload_namespace_delete",
+			func(owner *api_v0.KubernetesWorkloadInstance, _ *api_v0.HelmWorkloadDefinition) any {
+				return &api_v0.KubernetesWorkloadInstance{
+					Instance:                              api_v0.Instance{Name: util.Ptr("joined")},
+					KubernetesRuntimeInstanceID:           owner.KubernetesRuntimeInstanceID,
+					KubernetesWorkloadDefinitionID:        owner.KubernetesWorkloadDefinitionID,
+					NamespaceKubernetesWorkloadInstanceID: owner.ID,
+				}
+			},
+		)
+	})
+
+	t.Run("helm workload", func(t *testing.T) {
+		checkJoinBlocksDelete(
+			t,
+			"shared_helm_workload_namespace_delete",
+			func(owner *api_v0.KubernetesWorkloadInstance, definition *api_v0.HelmWorkloadDefinition) any {
+				return &api_v0.HelmWorkloadInstance{
+					Instance:                              api_v0.Instance{Name: util.Ptr("joined")},
+					KubernetesRuntimeInstanceID:           owner.KubernetesRuntimeInstanceID,
+					HelmWorkloadDefinitionID:              definition.ID,
+					NamespaceKubernetesWorkloadInstanceID: owner.ID,
+				}
+			},
+		)
+	})
+}
+
+// checkJoinBlocksDelete schedules the deletion of a namespace owner while a
+// transaction that creates the workload given is open.
+func checkJoinBlocksDelete(
+	t *testing.T,
+	databaseName string,
+	newJoined func(*api_v0.KubernetesWorkloadInstance, *api_v0.HelmWorkloadDefinition) any,
+) {
+	t.Helper()
+
 	// create the tables and store an owner
-	db := freshDatabase(t, "shared_workload_namespace_delete")
+	db := freshDatabase(t, databaseName)
 	require.NoError(t, db.AutoMigrate(
 		&api_v0.KubernetesRuntimeDefinition{},
 		&api_v0.KubernetesRuntimeInstance{},
 		&api_v0.KubernetesWorkloadDefinition{},
 		&api_v0.KubernetesWorkloadInstance{},
+		&api_v0.HelmWorkloadDefinition{},
+		&api_v0.HelmWorkloadInstance{},
 		&api_v0.AttachedObjectReference{},
 	))
 	runtime, definition := createWorkloadParents(t, db)
-	newInstance := func(name string, ownerID *uint) *api_v0.KubernetesWorkloadInstance {
-		return &api_v0.KubernetesWorkloadInstance{
-			Instance:                              api_v0.Instance{Name: &name},
-			KubernetesRuntimeInstanceID:           runtime.ID,
-			KubernetesWorkloadDefinitionID:        definition.ID,
-			NamespaceKubernetesWorkloadInstanceID: ownerID,
-		}
+	helmWorkloadDefinition := &api_v0.HelmWorkloadDefinition{
+		Definition: api_v0.Definition{Name: util.Ptr("chart")},
+		Repo:       util.Ptr("https://charts.example.com"),
+		Chart:      util.Ptr("chart"),
 	}
-	owner := newInstance("owner", nil)
+	require.NoError(t, db.Create(helmWorkloadDefinition).Error)
+	owner := &api_v0.KubernetesWorkloadInstance{
+		Instance:                       api_v0.Instance{Name: util.Ptr("owner")},
+		KubernetesRuntimeInstanceID:    runtime.ID,
+		KubernetesWorkloadDefinitionID: definition.ID,
+	}
 	require.NoError(t, db.Create(owner).Error)
 	require.NoError(t, api_v0.CheckBlockingAttachedObjectReferences(db, owner))
 
 	// schedule the owner's deletion while a join is open
 	deleted := make(chan error, 1)
 	require.NoError(t, db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(newInstance("joined", owner.ID)).Error; err != nil {
+		if err := tx.Create(newJoined(owner, helmWorkloadDefinition)).Error; err != nil {
 			return err
 		}
 		go func() {

@@ -40,6 +40,11 @@ type HelmWorkloadValues struct {
 	// Gateway                   *GatewayDefinitionValues
 	Status *string
 	Age    *string
+	// The kubernetes workload instance whose namespace the chart is deployed
+	// into. That instance owns the namespace and can't be deleted while this
+	// workload exists. Only its name is read, and it can only be set when the
+	// workload is created. ReleaseNamespace must then be left unset.
+	NamespaceKubernetesWorkloadInstance *KubernetesWorkloadInstanceValues
 }
 
 // Get gets a helm workload definition and instance from the Threeport API.
@@ -266,6 +271,7 @@ func (h *HelmWorkloadConfig) GetOperations(
 			HelmWorkloadDefinition: &HelmWorkloadDefinitionValues{
 				Name: helmWorkloadValues.Name,
 			},
+			NamespaceKubernetesWorkloadInstance: helmWorkloadValues.NamespaceKubernetesWorkloadInstance,
 		},
 	}
 	operations.AppendOperation(util.Operation{
@@ -322,19 +328,20 @@ func mapToHelmWorkloadDefinedInstances(
 			if instName == defName && *inst.HelmWorkloadInstance.HelmWorkloadDefinition.Name == *def.HelmWorkloadDefinition.Name {
 				helmWorkloadConfig := HelmWorkloadConfig{
 					HelmWorkload: HelmWorkloadValues{
-						Name:                      inst.HelmWorkloadInstance.Name,
-						Repo:                      def.HelmWorkloadDefinition.Repo,
-						Chart:                     def.HelmWorkloadDefinition.Chart,
-						ChartVersion:              def.HelmWorkloadDefinition.ChartVersion,
-						DefinitionValues:          def.HelmWorkloadDefinition.Values,
-						DefinitionValuesDocument:  def.HelmWorkloadDefinition.ValuesDocument,
-						InstanceValues:            inst.HelmWorkloadInstance.Values,
-						InstanceValuesDocument:    inst.HelmWorkloadInstance.ValuesDocument,
-						HelmWorkloadConfigPath:    inst.HelmWorkloadInstance.HelmWorkloadConfigPath,
-						ReleaseNamespace:          inst.HelmWorkloadInstance.ReleaseNamespace,
-						KubernetesRuntimeInstance: inst.HelmWorkloadInstance.KubernetesRuntimeInstance,
-						Status:                    inst.HelmWorkloadInstance.Status,
-						Age:                       inst.HelmWorkloadInstance.Age,
+						Name:                                inst.HelmWorkloadInstance.Name,
+						Repo:                                def.HelmWorkloadDefinition.Repo,
+						Chart:                               def.HelmWorkloadDefinition.Chart,
+						ChartVersion:                        def.HelmWorkloadDefinition.ChartVersion,
+						DefinitionValues:                    def.HelmWorkloadDefinition.Values,
+						DefinitionValuesDocument:            def.HelmWorkloadDefinition.ValuesDocument,
+						InstanceValues:                      inst.HelmWorkloadInstance.Values,
+						InstanceValuesDocument:              inst.HelmWorkloadInstance.ValuesDocument,
+						HelmWorkloadConfigPath:              inst.HelmWorkloadInstance.HelmWorkloadConfigPath,
+						ReleaseNamespace:                    inst.HelmWorkloadInstance.ReleaseNamespace,
+						KubernetesRuntimeInstance:           inst.HelmWorkloadInstance.KubernetesRuntimeInstance,
+						Status:                              inst.HelmWorkloadInstance.Status,
+						Age:                                 inst.HelmWorkloadInstance.Age,
+						NamespaceKubernetesWorkloadInstance: inst.HelmWorkloadInstance.NamespaceKubernetesWorkloadInstance,
 					},
 				}
 				helmWorkloadConfigs = append(helmWorkloadConfigs, helmWorkloadConfig)

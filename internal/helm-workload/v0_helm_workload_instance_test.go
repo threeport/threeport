@@ -22,6 +22,7 @@ import (
 	fakedynamic "k8s.io/client-go/dynamic/fake"
 	kubetesting "k8s.io/client-go/testing"
 
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	apiserver_lib "github.com/threeport/threeport/pkg/api-server/lib/v0"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
@@ -175,4 +176,112 @@ func TestDeleteUnusedNamespace_ReportsAFailedDelete(t *testing.T) {
 		reconciler, testHelmWorkloadInstance(7), releaseNamespaceName, kubeClient, mapper, &log,
 	)
 	require.ErrorContains(t, err, "delete refused")
+}
+
+// namespaceOwnerReconciler returns a reconciler whose Threeport API holds a
+// namespace owner with the resources given.
+func namespaceOwnerReconciler(
+	t *testing.T,
+	reconciled bool,
+	resourceInstances ...apiserver_lib.Object,
+) *controller.Reconciler {
+	t.Helper()
+
+	return fakeReconciler(t, map[string][]apiserver_lib.Object{
+		api.PathKubernetesWorkloadInstances + "/3": {api.KubernetesWorkloadInstance{
+			Common:         api.Common{ID: util.Ptr(uint(3))},
+			Instance:       api.Instance{Name: util.Ptr("owner")},
+			Reconciliation: api.Reconciliation{Reconciled: &reconciled},
+		}},
+		api.PathKubernetesWorkloadResourceInstances: resourceInstances,
+	})
+}
+
+// deployedNamespace returns the namespace as its owner's resource instance.
+func deployedNamespace() api.KubernetesWorkloadResourceInstance {
+	return api.KubernetesWorkloadResourceInstance{
+		JSONDefinition: util.Ptr(datatypes.JSON(releaseNamespaceManifest)),
+	}
+}
+
+// joinedHelmWorkloadInstance returns an instance that shares the namespace of
+// a kubernetes workload instance and has not been installed.
+func joinedHelmWorkloadInstance() *api.HelmWorkloadInstance {
+	helmWorkloadInstance := testHelmWorkloadInstance(7)
+	helmWorkloadInstance.ReleaseNamespace = nil
+	helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID = util.Ptr(uint(3))
+
+	return helmWorkloadInstance
+}
+
+// TestSetReleaseNamespace covers where a chart is installed.
+func TestSetReleaseNamespace(t *testing.T) {
+	t.Run("a namespace the user chose is kept", func(t *testing.T) {
+		helmWorkloadInstance := testHelmWorkloadInstance(7)
+		require.NoError(t, setReleaseNamespace(fakeReconciler(t, nil), helmWorkloadInstance))
+		require.Equal(t, releaseNamespaceName, *helmWorkloadInstance.ReleaseNamespace)
+	})
+
+	t.Run("a namespace is generated when none is chosen", func(t *testing.T) {
+		helmWorkloadInstance := testHelmWorkloadInstance(7)
+		helmWorkloadInstance.ReleaseNamespace = nil
+		require.NoError(t, setReleaseNamespace(fakeReconciler(t, nil), helmWorkloadInstance))
+		require.True(t, strings.HasPrefix(*helmWorkloadInstance.ReleaseNamespace, "chart-"))
+	})
+
+	t.Run("the namespace of the owner is used", func(t *testing.T) {
+		helmWorkloadInstance := joinedHelmWorkloadInstance()
+		reconciler := namespaceOwnerReconciler(t, true, deployedNamespace())
+		require.NoError(t, setReleaseNamespace(reconciler, helmWorkloadInstance))
+		require.Equal(t, releaseNamespaceName, *helmWorkloadInstance.ReleaseNamespace)
+	})
+
+	t.Run("an owner that has not deployed is waited for", func(t *testing.T) {
+		helmWorkloadInstance := joinedHelmWorkloadInstance()
+		err := setReleaseNamespace(namespaceOwnerReconciler(t, false), helmWorkloadInstance)
+		require.ErrorIs(t, err, workload_util.ErrNamespaceOwnerNotReady)
+		require.Nil(t, helmWorkloadInstance.ReleaseNamespace)
+	})
+}
+
+// TestInstalledReleaseNamespace covers where an uninstall looks for a release.
+func TestInstalledReleaseNamespace(t *testing.T) {
+	tests := []struct {
+		name                 string
+		reconciler           *controller.Reconciler
+		helmWorkloadInstance *api.HelmWorkloadInstance
+		expected             string
+	}{
+		{
+			name:                 "the namespace recorded at install",
+			reconciler:           fakeReconciler(t, nil),
+			helmWorkloadInstance: testHelmWorkloadInstance(7),
+			expected:             releaseNamespaceName,
+		},
+		{
+			name:                 "the namespace of the owner when none was recorded",
+			reconciler:           namespaceOwnerReconciler(t, true, deployedNamespace()),
+			helmWorkloadInstance: joinedHelmWorkloadInstance(),
+			expected:             releaseNamespaceName,
+		},
+		{
+			name:                 "none when the owner has not deployed",
+			reconciler:           namespaceOwnerReconciler(t, false),
+			helmWorkloadInstance: joinedHelmWorkloadInstance(),
+		},
+		{
+			name:                 "none when the owner has no namespace",
+			reconciler:           namespaceOwnerReconciler(t, true),
+			helmWorkloadInstance: joinedHelmWorkloadInstance(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// look the namespace up
+			namespace, err := installedReleaseNamespace(tt.reconciler, tt.helmWorkloadInstance)
+			require.NoError(t, err)
+			require.Equal(t, tt.expected, namespace)
+		})
+	}
 }

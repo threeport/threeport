@@ -69,7 +69,11 @@ func getCollidingWorkloadInstance(
 	live *unstructured.Unstructured,
 ) (string, error) {
 	// check for a helm workload instance
-	collidingHelmWorkloadInstanceName, err := getCollidingHelmWorkloadInstanceName(r, live)
+	collidingHelmWorkloadInstanceName, err := getCollidingHelmWorkloadInstanceName(
+		r,
+		k8sWorkloadInstance,
+		live,
+	)
 	if err != nil {
 		return "", err
 	}
@@ -101,9 +105,10 @@ func getCollidingWorkloadInstance(
 }
 
 // getCollidingHelmWorkloadInstanceName returns the name of the helm workload
-// instance that released the live object into its namespace, or "".
+// instance that released the live object, or "" when the object is free to use.
 func getCollidingHelmWorkloadInstanceName(
 	r *controller.Reconciler,
+	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	live *unstructured.Unstructured,
 ) (string, error) {
 	// read which instance the live object is labelled for
@@ -119,6 +124,14 @@ func getCollidingHelmWorkloadInstanceName(
 	}
 	if err != nil {
 		return "", fmt.Errorf("failed to get helm workload instance with ID %d: %w", helmWorkloadInstanceID, err)
+	}
+
+	// an object outside any namespace collides between workloads that share one
+	if live.GetNamespace() == "" {
+		if util.Deref(helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID) != namespaceOwnerID(k8sWorkloadInstance) {
+			return "", nil
+		}
+		return *helmWorkloadInstance.Name, nil
 	}
 
 	// an object outside the release namespace was not put there by the release

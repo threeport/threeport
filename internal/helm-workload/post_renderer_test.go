@@ -12,6 +12,7 @@ import (
 
 	"github.com/threeport/threeport/internal/agent"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
+	tp_errors "github.com/threeport/threeport/pkg/errors/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
@@ -141,4 +142,24 @@ func TestPostRendererKeepsAChartNamespace(t *testing.T) {
 	namespaces, err := manifestNamespaces(rendered.String())
 	require.NoError(t, err)
 	require.Equal(t, []string{"extra"}, namespaces)
+}
+
+// TestPostRendererRefusesANamespaceInASharedOne covers a chart that declares a
+// namespace while its instance deploys into one that another workload owns.
+func TestPostRendererRefusesANamespaceInASharedOne(t *testing.T) {
+	// render the chart for an instance that joined a namespace
+	renderer := testPostRenderer()
+	renderer.HelmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID = util.Ptr(uint(3))
+	manifests := renderedChart()
+	manifests.WriteString(chartNamespace)
+	_, err := renderer.Run(manifests)
+
+	// the user gets an event that says why
+	var withEvent *tp_errors.ErrWithEvent
+	require.ErrorAs(t, err, &withEvent)
+	require.Contains(t, *withEvent.Event.Note, "a-namespace")
+
+	// a chart with no namespace is rendered
+	_, err = renderer.Run(renderedChart())
+	require.NoError(t, err)
 }

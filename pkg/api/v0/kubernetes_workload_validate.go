@@ -154,7 +154,11 @@ func (w *KubernetesWorkloadInstance) beforeCreate(tx *gorm.DB) error {
 	}
 
 	// refuse a namespace this instance can't join
-	if err := w.validateNamespaceOwner(tx); err != nil {
+	if err := validateNamespaceOwner(
+		tx,
+		w.NamespaceKubernetesWorkloadInstanceID,
+		w.KubernetesRuntimeInstanceID,
+	); err != nil {
 		return err
 	}
 
@@ -199,17 +203,21 @@ func (w *KubernetesWorkloadInstance) validateJoinedManifest(tx *gorm.DB) error {
 	return nil
 }
 
-// validateNamespaceOwner returns an error unless the instance this one shares
-// a namespace with can hold that namespace for as long as this one exists.
-func (w *KubernetesWorkloadInstance) validateNamespaceOwner(tx *gorm.DB) error {
-	// an instance that names no owner has its own namespace
-	if w.NamespaceKubernetesWorkloadInstanceID == nil {
+// validateNamespaceOwner returns an error unless the instance a workload shares
+// a namespace with can hold that namespace for as long as the workload exists.
+func validateNamespaceOwner(
+	tx *gorm.DB,
+	namespaceKubernetesWorkloadInstanceID *uint,
+	kubernetesRuntimeInstanceID *uint,
+) error {
+	// a workload that names no owner has its own namespace
+	if namespaceKubernetesWorkloadInstanceID == nil {
 		return nil
 	}
 
 	// lock the owner so its deletion can't be scheduled before this commits
 	var owner KubernetesWorkloadInstance
-	ownerID := *w.NamespaceKubernetesWorkloadInstanceID
+	ownerID := *namespaceKubernetesWorkloadInstanceID
 	err := lib.NewCleanSession(tx).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
 		First(&owner, ownerID).Error
@@ -235,9 +243,9 @@ func (w *KubernetesWorkloadInstance) validateNamespaceOwner(tx *gorm.DB) error {
 			"kubernetes workload instance %d is being deleted", ownerID,
 		))
 	}
-	if w.KubernetesRuntimeInstanceID == nil ||
+	if kubernetesRuntimeInstanceID == nil ||
 		owner.KubernetesRuntimeInstanceID == nil ||
-		*w.KubernetesRuntimeInstanceID != *owner.KubernetesRuntimeInstanceID {
+		*kubernetesRuntimeInstanceID != *owner.KubernetesRuntimeInstanceID {
 		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
 			"kubernetes workload instance %d must run in the same kubernetes runtime", ownerID,
 		))
@@ -274,7 +282,18 @@ func (w *KubernetesWorkloadInstance) beforeUpdate(tx *gorm.DB) error {
 	}
 
 	// refuse to move a running workload between namespaces
-	changed, err = lib.IsFieldChanged(tx, "NamespaceKubernetesWorkloadInstanceID")
+	if err := refuseNamespaceOwnerChange(tx); err != nil {
+		return err
+	}
+
+	return refuseBlockedDeletionSchedule(tx)
+}
+
+// refuseNamespaceOwnerChange returns an error when an update changes which
+// instance owns the namespace a workload deploys into.
+func refuseNamespaceOwnerChange(tx *gorm.DB) error {
+	// compare the owner with the stored one
+	changed, err := lib.IsFieldChanged(tx, "NamespaceKubernetesWorkloadInstanceID")
 	if err != nil {
 		return err
 	}
@@ -285,7 +304,7 @@ func (w *KubernetesWorkloadInstance) beforeUpdate(tx *gorm.DB) error {
 		)
 	}
 
-	return refuseBlockedDeletionSchedule(tx)
+	return nil
 }
 
 // refuseBlockedDeletionSchedule returns a BlockedDeleteError when an update
