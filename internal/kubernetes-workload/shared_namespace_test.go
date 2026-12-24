@@ -260,6 +260,15 @@ func TestCheckKubernetesWorkloadResourceInstanceCollision_WithAHelmWorkload(t *t
 			refused: true,
 		},
 		{
+			name: "a release still being installed into the namespace it joined",
+			prepare: func(f *sharedNamespaceFixture, helmWorkloadInstance *api.HelmWorkloadInstance) {
+				f.addResource(f.owner, sharedNamespaceManifest)
+				helmWorkloadInstance.ReleaseNamespace = nil
+				helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID = f.owner.ID
+			},
+			refused: true,
+		},
+		{
 			name: "a release that is gone",
 			prepare: func(f *sharedNamespaceFixture, helmWorkloadInstance *api.HelmWorkloadInstance) {
 				delete(f.api.helms, *helmWorkloadInstance.ID)

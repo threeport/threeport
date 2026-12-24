@@ -136,7 +136,11 @@ func getCollidingHelmWorkloadInstanceName(
 	}
 
 	// an object outside the release namespace was not put there by the release
-	if util.Deref(helmWorkloadInstance.ReleaseNamespace) != live.GetNamespace() {
+	releaseNamespace, err := workload_util.InstalledReleaseNamespace(r, helmWorkloadInstance)
+	if err != nil {
+		return "", fmt.Errorf("failed to get release namespace of helm workload instance with ID %d: %w", helmWorkloadInstanceID, err)
+	}
+	if releaseNamespace != live.GetNamespace() {
 		return "", nil
 	}
 
