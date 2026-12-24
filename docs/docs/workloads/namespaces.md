@@ -300,7 +300,9 @@ The following rules apply to the instance that joins a namespace:
 
 Two workloads in one namespace can't both have a resource of the same kind and
 name.  Threeport leaves the existing resource unchanged and records an event on
-the instance that tried to deploy the second one.
+the instance that tried to deploy the second one.  A kubernetes workload instance
+that joins a namespace is also refused a resource that already exists and wasn't
+deployed by Threeport, such as one created with `kubectl`.
 
 Workloads can also end up in one namespace because they use the same name for it,
 such as a helm workload instance with a `ReleaseNamespace` that a kubernetes

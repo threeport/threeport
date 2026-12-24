@@ -63,6 +63,8 @@ func namespaceOwnerID(k8sWorkloadInstance *api.KubernetesWorkloadInstance) uint 
 
 // getCollidingWorkloadInstance returns the kind and name of another workload
 // instance in the same namespace that deployed the live object, or "".
+// For an instance that joined a namespace, it also describes an object that no
+// workload instance deployed.
 func getCollidingWorkloadInstance(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
@@ -79,6 +81,16 @@ func getCollidingWorkloadInstance(
 	}
 	if collidingHelmWorkloadInstanceName != "" {
 		return "helm workload instance " + collidingHelmWorkloadInstanceName, nil
+	}
+
+	// an instance that joined a namespace takes over no object that threeport
+	// did not deploy, since deleting the instance would delete the object
+	_, deployedByKubernetesWorkload := live.GetLabels()[agent.KubernetesWorkloadInstanceLabelKey]
+	_, deployedByHelmWorkload := live.GetLabels()[agent.HelmWorkloadInstanceLabelKey]
+	if k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil &&
+		!deployedByKubernetesWorkload &&
+		!deployedByHelmWorkload {
+		return "something other than Threeport", nil
 	}
 
 	// read which instance the live object is labelled for
@@ -193,7 +205,7 @@ func checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
 	}
 
 	return workload_util.SharedNamespaceError(fmt.Sprintf(
-		"%s is already deployed by %s in the same namespace - rename it in one of the workload definitions",
+		"%s is already deployed by %s in the same namespace - rename it in the workload definition",
 		workloadObjectLabel(live),
 		collidingWorkloadInstance,
 	))

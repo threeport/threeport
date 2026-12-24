@@ -185,11 +185,11 @@ func TestCheckKubernetesWorkloadResourceInstanceCollision(t *testing.T) {
 		refusedBy string
 	}{
 		{name: "no live object", absent: true},
-		{name: "an object with no workload label", holder: func(*sharedNamespaceFixture) uint { return 0 }},
+		{name: "an object with no workload label", holder: func(*sharedNamespaceFixture) uint { return 0 }, refusedBy: "something other than Threeport"},
 		{name: "its own object", holder: func(f *sharedNamespaceFixture) uint { return *f.joined.ID }},
 		{name: "an object of an instance that is gone", holder: func(*sharedNamespaceFixture) uint { return 999 }},
-		{name: "an object of the namespace owner", holder: func(f *sharedNamespaceFixture) uint { return *f.owner.ID }, refusedBy: "owner"},
-		{name: "an object of an instance that uses the same namespace name", holder: func(f *sharedNamespaceFixture) uint { return *f.unrelated.ID }, refusedBy: "unrelated"},
+		{name: "an object of the namespace owner", holder: func(f *sharedNamespaceFixture) uint { return *f.owner.ID }, refusedBy: "kubernetes workload instance owner"},
+		{name: "an object of an instance that uses the same namespace name", holder: func(f *sharedNamespaceFixture) uint { return *f.unrelated.ID }, refusedBy: "kubernetes workload instance unrelated"},
 	}
 
 	for _, tt := range tests {
@@ -215,10 +215,28 @@ func TestCheckKubernetesWorkloadResourceInstanceCollision(t *testing.T) {
 				return
 			}
 
-			// a refusal names the object and the instance that holds it
-			require.ErrorContains(t, err, "ConfigMap/shared/app is already deployed by kubernetes workload instance "+tt.refusedBy)
+			// a refusal names the object and what deployed it
+			require.ErrorContains(t, err, "ConfigMap/shared/app is already deployed by "+tt.refusedBy)
 		})
 	}
+}
+
+// TestCheckKubernetesWorkloadResourceInstanceCollision_AdoptsAnUnlabelledObject
+// covers an instance with its own namespace, which can take over an object that
+// threeport did not deploy.
+func TestCheckKubernetesWorkloadResourceInstanceCollision_AdoptsAnUnlabelledObject(t *testing.T) {
+	// put an object with no workload label in the cluster
+	fixture := newSharedNamespaceFixture(t)
+	kubeClient, mapper := fakeCluster(sharedConfigMap("app", 0))
+
+	// the namespace owner deploys an object of the same name
+	require.NoError(t, checkKubernetesWorkloadResourceInstanceCollision(
+		fixture.reconciler,
+		fixture.owner,
+		sharedConfigMap("app", *fixture.owner.ID),
+		kubeClient,
+		mapper,
+	))
 }
 
 // TestCheckKubernetesWorkloadResourceInstanceCollision_WithAClusterScopedObject
@@ -436,6 +454,35 @@ func TestDeleteResourceInstances_LeavesAPeersObject(t *testing.T) {
 		Get(context.Background(), "app", metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Empty(t, fixture.api.wris)
+}
+
+// TestDeleteResourceInstances_LeavesAnUnlabelledObject covers an instance that
+// joined a namespace and recorded an object threeport did not deploy.
+func TestDeleteResourceInstances_LeavesAnUnlabelledObject(t *testing.T) {
+	// the live object has no workload label
+	fixture := newSharedNamespaceFixture(t)
+	manifest, err := sharedConfigMap("app", 0).MarshalJSON()
+	require.NoError(t, err)
+	resourceInstance := fixture.addResource(fixture.joined, string(manifest))
+	kubeClient, mapper := fakeCluster(sharedConfigMap("app", 0))
+
+	// delete the instance that joined
+	log := logr.Discard()
+	require.NoError(t, deleteResourceInstances(
+		fixture.reconciler,
+		fixture.joined,
+		[]api.KubernetesWorkloadResourceInstance{resourceInstance},
+		kubeClient,
+		mapper,
+		&log,
+	))
+
+	// the object stays
+	_, err = kubeClient.
+		Resource(schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}).
+		Namespace(sharedNamespaceName).
+		Get(context.Background(), "app", metav1.GetOptions{})
+	require.NoError(t, err)
 }
 
 // TestDeleteResourceInstances_KeepsANamespaceInUse covers which other workloads
