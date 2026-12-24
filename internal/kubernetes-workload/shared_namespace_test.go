@@ -652,3 +652,27 @@ func TestProposedWorkloadObjects_UsesTheSharedNamespace(t *testing.T) {
 	require.Len(t, objects, 1)
 	require.Equal(t, sharedNamespaceName, objects[0].GetNamespace())
 }
+
+// TestDefinitionUpdate_NamesTheInstanceItCannotPlace covers an update that an
+// instance sharing a namespace can't take: the event is recorded on the
+// definition, so its text has to say which instance failed.
+func TestDefinitionUpdate_NamesTheInstanceItCannotPlace(t *testing.T) {
+	// the plain instance joins an owner that has no namespace
+	fixture := newDefinitionUpdateFixture(t, yamlDocument(webService))
+	owner := &api.KubernetesWorkloadInstance{
+		Common:                         api.Common{ID: fixture.api.id()},
+		Instance:                       api.Instance{Name: util.Ptr("owner")},
+		Reconciliation:                 api.Reconciliation{Reconciled: util.Ptr(true)},
+		KubernetesWorkloadDefinitionID: util.Ptr(uint(99)),
+	}
+	fixture.api.instances[*owner.ID] = owner
+	plain := fixture.api.instances[fixture.plain]
+	plain.NamespaceKubernetesWorkloadInstanceID = owner.ID
+
+	// both the error and its event name the instance
+	err := fixture.update(yamlDocument(webService, webConfigMap))
+	var withEvent *tp_errors.ErrWithEvent
+	require.ErrorAs(t, err, &withEvent)
+	require.Contains(t, withEvent.Message, *plain.Name)
+	require.Contains(t, *withEvent.Event.Note, *plain.Name)
+}

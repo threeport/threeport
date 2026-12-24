@@ -191,7 +191,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	for _, k8sWorkloadInstance := range *k8sWorkloadInstances {
 		waitFor, err := updateInstanceResources(r, &k8sWorkloadInstance, *existingWRDs, plan.desired, log)
 		if err != nil {
-			return controller.Retry(err)
+			return controller.Retry(instanceUpdateError(&k8sWorkloadInstance, err))
 		}
 		if waitFor != "" {
 			waitingFor = append(waitingFor, waitFor)
@@ -243,6 +243,26 @@ func v0KubernetesWorkloadDefinitionUpdated(
 // instanceWaitRequeueDelay is how long, in seconds, a definition update waits
 // before trying again an instance it could not write yet.
 const instanceWaitRequeueDelay = 10
+
+// instanceUpdateError names the instance that a definition update failed on.
+// An event carried by the error is recorded on the definition, so it names the
+// instance too.
+func instanceUpdateError(k8sWorkloadInstance *v0.KubernetesWorkloadInstance, err error) error {
+	// name the instance in the event as well
+	var withEvent *tp_errors.ErrWithEvent
+	if errors.As(err, &withEvent) {
+		message := fmt.Sprintf(
+			"failed to update kubernetes workload instance %s: %s",
+			*k8sWorkloadInstance.Name,
+			withEvent.Message,
+		)
+		instanceEvent := withEvent.Event
+		instanceEvent.Note = &message
+		return &tp_errors.ErrWithEvent{Message: message, Event: instanceEvent}
+	}
+
+	return fmt.Errorf("failed to update kubernetes workload instance %s: %w", *k8sWorkloadInstance.Name, err)
+}
 
 // updateInstanceResources rewrites one instance's resource instances for a
 // change to its definition's resources and marks the instance for update.
