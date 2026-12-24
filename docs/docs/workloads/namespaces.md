@@ -273,7 +273,19 @@ KubernetesWorkloadInstance:
     Name: managed-nginx-0
 ```
 
-The named instance owns the namespace:
+A helm workload instance can join a namespace in the same way.  Leave its
+`ReleaseNamespace` unset, since the owner's namespace is used.
+
+```yaml
+HelmWorkloadInstance:
+  Name: nginx-metrics
+  HelmWorkloadDefinition:
+    Name: nginx-metrics
+  NamespaceKubernetesWorkloadInstance:
+    Name: managed-nginx-0
+```
+
+The named kubernetes workload instance owns the namespace:
 
 * It can't be deleted while another instance deploys into its namespace.  Delete
   the other instances first.
@@ -283,12 +295,19 @@ The following rules apply to the instance that joins a namespace:
 
 * It must run in the same Kubernetes runtime instance as the owner.
 * The owner must have a namespace of its own, not one it joined.
-* Its manifests must not include a Namespace resource.
+* Its manifests or helm chart must not include a Namespace resource.
 * It can only join a namespace when it's created.
 
 Two workloads in one namespace can't both have a resource of the same kind and
 name.  Threeport leaves the existing resource unchanged and records an event on
 the instance that tried to deploy the second one.
+
+Workloads can also end up in one namespace because they use the same name for it,
+such as a helm workload instance with a `ReleaseNamespace` that a kubernetes
+workload definition includes.  When you delete one of these workloads, Threeport
+leaves the namespace in place while another workload in the same Kubernetes
+runtime instance uses it.  The namespace is deleted with the last workload that
+uses it.
 
 ## Summary
 
