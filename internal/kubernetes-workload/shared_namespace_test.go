@@ -135,12 +135,7 @@ func fakeCluster(objects ...runtime.Object) (*fakedynamic.FakeDynamicClient, met
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, meta.RESTScopeNamespace)
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: workload_util.NamespaceKind}, meta.RESTScopeRoot)
 
-	// serve helm's release records too
-	return fakedynamic.NewSimpleDynamicClientWithCustomListKinds(
-		runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{{Version: "v1", Resource: "secrets"}: "SecretList"},
-		objects...,
-	), mapper
+	return fakedynamic.NewSimpleDynamicClient(runtime.NewScheme(), objects...), mapper
 }
 
 // TestSharedNamespace covers where an instance finds the namespace it joins.
@@ -489,19 +484,6 @@ func TestDeleteResourceInstances_LeavesAnUnlabelledObject(t *testing.T) {
 // keep the namespace that a deleted workload's manifests declare.
 func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 	now := util.Ptr(time.Now())
-	releaseRecord := func(helmWorkloadInstance *api.HelmWorkloadInstance) runtime.Object {
-		object := &unstructured.Unstructured{}
-		object.SetAPIVersion("v1")
-		object.SetKind("Secret")
-		object.SetNamespace(sharedNamespaceName)
-		object.SetName("sh.helm.release.v1.chart-release.v1")
-		object.SetLabels(map[string]string{
-			"owner": "helm",
-			"name":  workload_util.HelmReleaseName(helmWorkloadInstance),
-		})
-		return object
-	}
-
 	tests := []struct {
 		name    string
 		prepare func(f *sharedNamespaceFixture) []runtime.Object
@@ -536,9 +518,8 @@ func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 		{
 			name: "a helm workload deleted before its release is uninstalled",
 			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
-				helmWorkloadInstance := f.addHelmWorkloadInstance("chart")
-				helmWorkloadInstance.DeletionScheduled = now
-				return []runtime.Object{releaseRecord(helmWorkloadInstance)}
+				f.addHelmWorkloadInstance("chart").DeletionScheduled = now
+				return nil
 			},
 			kept: true,
 		},
@@ -547,6 +528,7 @@ func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
 				helmWorkloadInstance := f.addHelmWorkloadInstance("chart")
 				helmWorkloadInstance.DeletionScheduled = now
+				helmWorkloadInstance.DeletionAcknowledged = now
 				return nil
 			},
 		},

@@ -1,16 +1,11 @@
 package util
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/dynamic"
 
 	api "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
@@ -114,11 +109,6 @@ func InstalledReleaseNamespace(
 	return shared, err
 }
 
-// HelmReleaseName returns the name of a helm workload instance's release.
-func HelmReleaseName(helmWorkloadInstance *api.HelmWorkloadInstance) string {
-	return fmt.Sprintf("%s-release", *helmWorkloadInstance.Name)
-}
-
 // ManagedNamespace returns the name of the first Namespace among a set of
 // resources, or "" when there is none and threeport manages the namespace.
 //
@@ -159,7 +149,6 @@ func NamespaceUsedByAnotherWorkload(
 	r *controller.Reconciler,
 	workload NamespaceWorkload,
 	namespace string,
-	kubeClient dynamic.Interface,
 ) (bool, error) {
 	// check the helm workload instances released into the namespace
 	helmWorkloadInstances, err := client.GetHelmWorkloadInstances(r.APIClient, r.APIServer)
@@ -172,11 +161,9 @@ func NamespaceUsedByAnotherWorkload(
 			util.Deref(helmWorkloadInstance.ReleaseNamespace) != namespace {
 			continue
 		}
-		installed, err := helmReleaseInstalled(&helmWorkloadInstance, namespace, kubeClient)
-		if err != nil {
-			return false, err
-		}
-		if installed {
+
+		// the deletion is acknowledged once the release is uninstalled
+		if helmWorkloadInstance.DeletionAcknowledged == nil {
 			return true, nil
 		}
 	}
@@ -202,37 +189,6 @@ func NamespaceUsedByAnotherWorkload(
 	}
 
 	return false, nil
-}
-
-// helmReleaseInstalled reports whether a helm workload instance has, or is
-// about to have, a release in a namespace.
-//
-// Helm stores a release record before it creates the resources of the chart's
-// templates, and deletes the record after it uninstalls them.  So the record is
-// there during an install, and after an uninstall that failed.
-func helmReleaseInstalled(
-	helmWorkloadInstance *api.HelmWorkloadInstance,
-	namespace string,
-	kubeClient dynamic.Interface,
-) (bool, error) {
-	// an instance that is not being deleted keeps its release
-	if helmWorkloadInstance.DeletionScheduled == nil {
-		return true, nil
-	}
-
-	// look for the release records, one per revision
-	releaseName := HelmReleaseName(helmWorkloadInstance)
-	releaseRecords, err := kubeClient.
-		Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).
-		Namespace(namespace).
-		List(context.Background(), metav1.ListOptions{
-			LabelSelector: labels.Set{"owner": "helm", "name": releaseName}.String(),
-		})
-	if err != nil {
-		return false, fmt.Errorf("failed to list records of helm release %s: %w", releaseName, err)
-	}
-
-	return len(releaseRecords.Items) > 0, nil
 }
 
 // kubernetesWorkloadInstanceUsesNamespace reports whether a kubernetes workload

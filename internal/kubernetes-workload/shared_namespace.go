@@ -258,7 +258,6 @@ func deleteKubernetesObjectUnlessColliding(
 				KubernetesWorkloadInstanceID: *k8sWorkloadInstance.ID,
 			},
 			live.GetName(),
-			kubeClient,
 		)
 		if err != nil {
 			return fmt.Errorf("failed to check for other workloads in namespace %s: %w", live.GetName(), err)

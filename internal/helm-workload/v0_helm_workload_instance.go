@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"time"
 
 	"github.com/go-logr/logr"
 	"helm.sh/helm/v3/pkg/action"
@@ -108,7 +109,7 @@ func v0HelmWorkloadInstanceCreated(
 	}
 
 	// configure release name and namespace
-	install.ReleaseName = workload_util.HelmReleaseName(helmWorkloadInstance)
+	install.ReleaseName = helmReleaseName(helmWorkloadInstance)
 	install.Namespace = releaseNamespace
 
 	// a namespace that another workload owns is there already
@@ -318,7 +319,7 @@ func v0HelmWorkloadInstanceUpdated(
 		return controller.Retry(fmt.Errorf("failed to configure chart repository: %w", err))
 	}
 
-	releaseName := workload_util.HelmReleaseName(helmWorkloadInstance)
+	releaseName := helmReleaseName(helmWorkloadInstance)
 
 	// Render what an upgrade would apply, without applying it. helm's upgrade
 	// does not skip an upgrade that changes nothing: it re-applies the rendered
@@ -482,11 +483,17 @@ func v0HelmWorkloadInstanceDeleted(
 
 	// uninstall helm release
 	if err := uninstallHelmRelease(
-		workload_util.HelmReleaseName(helmWorkloadInstance),
+		helmReleaseName(helmWorkloadInstance),
 		actionConf,
 		log,
 	); err != nil {
 		return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w", err))
+	}
+
+	// record the uninstall before checking who else uses the namespace, so the
+	// last of the workloads deleted together finds the namespace unused
+	if err := acknowledgeUninstall(r, helmWorkloadInstance); err != nil {
+		return controller.Retry(err)
 	}
 
 	// delete the ThreeportWorkload resource to inform the threeport-agent the
@@ -544,6 +551,34 @@ func v0HelmWorkloadInstanceDeleted(
 	return controller.Complete()
 }
 
+// acknowledgeUninstall records that a helm workload instance's release is
+// uninstalled, so that it stops keeping its namespace.
+func acknowledgeUninstall(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+) error {
+	// an earlier attempt can have recorded it
+	if helmWorkloadInstance.DeletionAcknowledged != nil {
+		return nil
+	}
+
+	// update the instance in the Threeport API
+	if _, err := client.UpdateHelmWorkloadInstance(
+		r.APIClient,
+		r.APIServer,
+		&v0.HelmWorkloadInstance{
+			Common: v0.Common{ID: helmWorkloadInstance.ID},
+			Reconciliation: v0.Reconciliation{
+				DeletionAcknowledged: util.Ptr(time.Now().UTC()),
+			},
+		},
+	); err != nil {
+		return fmt.Errorf("failed to acknowledge uninstall of helm workload instance with ID %d: %w", *helmWorkloadInstance.ID, err)
+	}
+
+	return nil
+}
+
 // deleteChartNamespaces deletes the namespaces that a helm workload instance's
 // chart declared, unless another workload uses them.
 //
@@ -569,7 +604,7 @@ func deleteChartNamespaces(
 
 	for _, namespace := range namespaces.Items {
 		// skip an instance with the same ID in another control plane
-		if namespace.GetAnnotations()[helmReleaseNameAnnotation] != workload_util.HelmReleaseName(helmWorkloadInstance) {
+		if namespace.GetAnnotations()[helmReleaseNameAnnotation] != helmReleaseName(helmWorkloadInstance) {
 			continue
 		}
 
@@ -607,7 +642,6 @@ func deleteUnusedNamespace(
 			HelmWorkloadInstanceID:      *helmWorkloadInstance.ID,
 		},
 		namespace,
-		kubeClient,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to check for other workloads in namespace %s: %w", namespace, err)
@@ -739,6 +773,12 @@ func getHelmActionConfig(
 	}
 
 	return actionConfig, settings, kubeClient, mapper, nil
+}
+
+// helmReleaseName returns a standardized helm release name based on a helm
+// kubernetes workload instance name.
+func helmReleaseName(helmWorkloadInstance *v0.HelmWorkloadInstance) string {
+	return fmt.Sprintf("%s-release", *helmWorkloadInstance.Name)
 }
 
 // cleanLocalFiles removes all local files written by the helm workload instance

@@ -81,14 +81,7 @@ func fakeNamespaceCluster(t *testing.T) (*fakedynamic.FakeDynamicClient, *meta.R
 	namespace := &unstructured.Unstructured{}
 	require.NoError(t, namespace.UnmarshalJSON([]byte(releaseNamespaceManifest)))
 
-	return fakedynamic.NewSimpleDynamicClientWithCustomListKinds(
-		runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{
-			namespacesResource:                   "NamespaceList",
-			{Version: "v1", Resource: "secrets"}: "SecretList",
-		},
-		namespace,
-	), &restMapper
+	return fakedynamic.NewSimpleDynamicClient(runtime.NewScheme(), namespace), &restMapper
 }
 
 // testHelmWorkloadInstance returns an instance in the release namespace.
@@ -104,8 +97,11 @@ func testHelmWorkloadInstance(id uint) *api.HelmWorkloadInstance {
 // TestDeleteUnusedNamespace covers which workloads keep the release namespace
 // of a helm workload that is deleted.
 func TestDeleteUnusedNamespace(t *testing.T) {
+	uninstalling := testHelmWorkloadInstance(8)
+	uninstalling.DeletionScheduled = util.Ptr(time.Now())
 	uninstalled := testHelmWorkloadInstance(8)
 	uninstalled.DeletionScheduled = util.Ptr(time.Now())
+	uninstalled.DeletionAcknowledged = util.Ptr(time.Now())
 	kubernetesWorkloadInstance := api.KubernetesWorkloadInstance{
 		Common:                         api.Common{ID: util.Ptr(uint(3))},
 		KubernetesRuntimeInstanceID:    util.Ptr(uint(1)),
@@ -122,6 +118,11 @@ func TestDeleteUnusedNamespace(t *testing.T) {
 		{
 			name:                  "another helm workload",
 			helmWorkloadInstances: []apiserver_lib.Object{*testHelmWorkloadInstance(8)},
+			kept:                  true,
+		},
+		{
+			name:                  "another helm workload that is not uninstalled yet",
+			helmWorkloadInstances: []apiserver_lib.Object{*uninstalling},
 			kept:                  true,
 		},
 		{
@@ -163,6 +164,47 @@ func TestDeleteUnusedNamespace(t *testing.T) {
 			require.True(t, kubeerr.IsNotFound(err))
 		})
 	}
+}
+
+// TestAcknowledgeUninstall covers how an uninstall is recorded in the Threeport
+// API for the workloads that share the namespace.
+func TestAcknowledgeUninstall(t *testing.T) {
+	// keep each update the Threeport API gets
+	var updates []api.HelmWorkloadInstance
+	status := http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var update api.HelmWorkloadInstance
+		_ = json.NewDecoder(r.Body).Decode(&update)
+		updates = append(updates, update)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(apiserver_lib.Response{
+			Status: apiserver_lib.Status{Code: status},
+			Data:   []apiserver_lib.Object{update},
+		})
+	}))
+	t.Cleanup(server.Close)
+	reconciler := &controller.Reconciler{
+		APIClient: &http.Client{},
+		APIServer: strings.TrimPrefix(server.URL, "http://"),
+	}
+
+	// the update carries the acknowledgement and does not confirm the deletion
+	helmWorkloadInstance := testHelmWorkloadInstance(7)
+	require.NoError(t, acknowledgeUninstall(reconciler, helmWorkloadInstance))
+	require.Len(t, updates, 1)
+	require.NotNil(t, updates[0].DeletionAcknowledged)
+	require.Nil(t, updates[0].DeletionConfirmed)
+
+	// a failed update is returned, so the deletion is tried again
+	status = http.StatusInternalServerError
+	require.ErrorContains(t, acknowledgeUninstall(reconciler, helmWorkloadInstance), "failed to acknowledge uninstall")
+
+	// a retry after it was recorded sends nothing
+	updates = nil
+	helmWorkloadInstance.DeletionAcknowledged = util.Ptr(time.Now())
+	require.NoError(t, acknowledgeUninstall(reconciler, helmWorkloadInstance))
+	require.Empty(t, updates)
 }
 
 // TestDeleteUnusedNamespace_ReportsAFailedDelete covers a cluster that refuses

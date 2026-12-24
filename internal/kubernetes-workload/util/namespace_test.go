@@ -9,9 +9,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	fakedynamic "k8s.io/client-go/dynamic/fake"
 
 	apiserver "github.com/threeport/threeport/pkg/api-server/lib/v0"
 	api "github.com/threeport/threeport/pkg/api/v0"
@@ -24,11 +21,11 @@ import (
 func TestNamespaceUsedByAnotherWorkload_ReadsEveryPage(t *testing.T) {
 	// the first page holds a release that is uninstalled
 	const namespace = "shared"
-	helmWorkloadInstance := func(id uint, deletionScheduled *time.Time) api.HelmWorkloadInstance {
+	helmWorkloadInstance := func(id uint, deletionAcknowledged *time.Time) api.HelmWorkloadInstance {
 		return api.HelmWorkloadInstance{
 			Common:                      api.Common{ID: util.Ptr(id)},
 			Instance:                    api.Instance{Name: util.Ptr("chart")},
-			Reconciliation:              api.Reconciliation{DeletionScheduled: deletionScheduled},
+			Reconciliation:              api.Reconciliation{DeletionAcknowledged: deletionAcknowledged},
 			KubernetesRuntimeInstanceID: util.Ptr(uint(1)),
 			ReleaseNamespace:            util.Ptr(namespace),
 		}
@@ -47,10 +44,6 @@ func TestNamespaceUsedByAnotherWorkload_ReadsEveryPage(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(page)
 	}))
 	t.Cleanup(server.Close)
-	kubeClient := fakedynamic.NewSimpleDynamicClientWithCustomListKinds(
-		runtime.NewScheme(),
-		map[schema.GroupVersionResource]string{{Version: "v1", Resource: "secrets"}: "SecretList"},
-	)
 
 	// the release on the second page is found
 	used, err := NamespaceUsedByAnotherWorkload(
@@ -60,7 +53,6 @@ func TestNamespaceUsedByAnotherWorkload_ReadsEveryPage(t *testing.T) {
 		},
 		NamespaceWorkload{KubernetesRuntimeInstanceID: 1, KubernetesWorkloadInstanceID: 9},
 		namespace,
-		kubeClient,
 	)
 	require.NoError(t, err)
 	require.True(t, used)
