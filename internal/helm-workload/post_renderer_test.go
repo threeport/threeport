@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"gorm.io/datatypes"
+	"helm.sh/helm/v3/pkg/releaseutil"
 
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -81,4 +83,25 @@ func TestPostRendererKeepsChartOrder(t *testing.T) {
 	for i := 1; i < len(order); i++ {
 		require.Less(t, order[i-1], order[i], "the manifests are not in chart order")
 	}
+}
+
+// additionalConfigMap is a resource added to a chart's own.
+const additionalConfigMap = `{"apiVersion":"v1","kind":"ConfigMap","metadata":{"name":"added"}}`
+
+// TestPostRendererKeepsTheChartBesideAdditionalResources covers a chart with
+// resources added to it, such as the secrets of a secret instance: a manifest
+// that lost the chart would have helm delete everything the chart deployed.
+func TestPostRendererKeepsTheChartBesideAdditionalResources(t *testing.T) {
+	// add one resource to a chart of eight
+	renderer := testPostRenderer()
+	renderer.HelmWorkloadInstance.AdditionalResources = &datatypes.JSONSlice[datatypes.JSON]{
+		datatypes.JSON(additionalConfigMap),
+	}
+	rendered, err := renderer.Run(renderedChart())
+	require.NoError(t, err)
+
+	// both are in the manifest
+	require.Contains(t, rendered.String(), "name: one\n")
+	require.Contains(t, rendered.String(), "name: added\n")
+	require.Len(t, releaseutil.SplitManifests(rendered.String()), 9)
 }

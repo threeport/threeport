@@ -165,5 +165,5 @@ func (p *ThreeportPostRenderer) AppendAdditionalResources(
 		output = append(output, string(yamlBytes))
 	}
 
-	return util.HyphenDelimitedString(output), nil
+	return manifests + util.HyphenDelimitedString(output), nil
 }
