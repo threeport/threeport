@@ -81,7 +81,14 @@ func fakeNamespaceCluster(t *testing.T) (*fakedynamic.FakeDynamicClient, *meta.R
 	namespace := &unstructured.Unstructured{}
 	require.NoError(t, namespace.UnmarshalJSON([]byte(releaseNamespaceManifest)))
 
-	return fakedynamic.NewSimpleDynamicClient(runtime.NewScheme(), namespace), &restMapper
+	return fakedynamic.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{
+			namespacesResource:                   "NamespaceList",
+			{Version: "v1", Resource: "secrets"}: "SecretList",
+		},
+		namespace,
+	), &restMapper
 }
 
 // testHelmWorkloadInstance returns an instance in the release namespace.
@@ -338,7 +345,7 @@ func TestInstalledReleaseNamespace(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// look the namespace up
-			namespace, err := installedReleaseNamespace(tt.reconciler, tt.helmWorkloadInstance)
+			namespace, err := workload_util.InstalledReleaseNamespace(tt.reconciler, tt.helmWorkloadInstance)
 			require.NoError(t, err)
 			require.Equal(t, tt.expected, namespace)
 		})

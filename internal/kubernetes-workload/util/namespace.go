@@ -5,15 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 
-	kubeerr "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
-	"github.com/threeport/threeport/internal/agent"
-	agentapi "github.com/threeport/threeport/pkg/agent/api/v1alpha1"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
@@ -95,6 +93,32 @@ func GetSharedNamespace(
 	return "", ErrNamespaceOwnerNotReady
 }
 
+// InstalledReleaseNamespace returns the namespace a release was installed into,
+// or "" when it is not known.
+func InstalledReleaseNamespace(
+	r *controller.Reconciler,
+	helmWorkloadInstance *api.HelmWorkloadInstance,
+) (string, error) {
+	// use the namespace recorded after the install
+	if util.Deref(helmWorkloadInstance.ReleaseNamespace) != "" {
+		return *helmWorkloadInstance.ReleaseNamespace, nil
+	}
+
+	// nothing was installed when the owner has no namespace
+	shared, err := GetSharedNamespace(r, helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+	var withEvent *tp_errors.ErrWithEvent
+	if errors.Is(err, ErrNamespaceOwnerNotReady) || errors.As(err, &withEvent) {
+		return "", nil
+	}
+
+	return shared, err
+}
+
+// HelmReleaseName returns the name of a helm workload instance's release.
+func HelmReleaseName(helmWorkloadInstance *api.HelmWorkloadInstance) string {
+	return fmt.Sprintf("%s-release", *helmWorkloadInstance.Name)
+}
+
 // ManagedNamespace returns the name of the first Namespace among a set of
 // resources, or "" when there is none and threeport manages the namespace.
 //
@@ -138,19 +162,17 @@ func NamespaceUsedByAnotherWorkload(
 	kubeClient dynamic.Interface,
 ) (bool, error) {
 	// check the helm workload instances released into the namespace
-	helmWorkloadInstances, err := client.GetHelmWorkloadInstancesByQueryString(
-		r.APIClient,
-		r.APIServer,
-		releaseNamespaceQuery(workload.KubernetesRuntimeInstanceID, namespace),
-	)
+	helmWorkloadInstances, err := client.GetHelmWorkloadInstances(r.APIClient, r.APIServer)
 	if err != nil {
-		return false, fmt.Errorf("failed to get helm workload instances in namespace %s: %w", namespace, err)
+		return false, fmt.Errorf("failed to get helm workload instances: %w", err)
 	}
 	for _, helmWorkloadInstance := range *helmWorkloadInstances {
-		if *helmWorkloadInstance.ID == workload.HelmWorkloadInstanceID {
+		if *helmWorkloadInstance.ID == workload.HelmWorkloadInstanceID ||
+			*helmWorkloadInstance.KubernetesRuntimeInstanceID != workload.KubernetesRuntimeInstanceID ||
+			util.Deref(helmWorkloadInstance.ReleaseNamespace) != namespace {
 			continue
 		}
-		installed, err := helmReleaseInstalled(&helmWorkloadInstance, kubeClient)
+		installed, err := helmReleaseInstalled(&helmWorkloadInstance, namespace, kubeClient)
 		if err != nil {
 			return false, err
 		}
@@ -182,24 +204,15 @@ func NamespaceUsedByAnotherWorkload(
 	return false, nil
 }
 
-// releaseNamespaceQuery returns the query string that lists the helm workload
-// instances released into a namespace of a kubernetes runtime.
-//
-// The API returns a single page, so the namespace is part of the filter: an
-// instance pushed off the page would go unseen.  The query binder accepts only
-// the lowercased field name as a key, and answers any other spelling with 400.
-func releaseNamespaceQuery(kubernetesRuntimeInstanceID uint, namespace string) string {
-	return fmt.Sprintf(
-		"kubernetesruntimeinstanceid=%d&releasenamespace=%s",
-		kubernetesRuntimeInstanceID,
-		url.QueryEscape(namespace),
-	)
-}
-
 // helmReleaseInstalled reports whether a helm workload instance has, or is
-// about to have, a release in its cluster.
+// about to have, a release in a namespace.
+//
+// Helm stores a release record before it creates the resources of the chart's
+// templates, and deletes the record after it uninstalls them.  So the record is
+// there during an install, and after an uninstall that failed.
 func helmReleaseInstalled(
 	helmWorkloadInstance *api.HelmWorkloadInstance,
+	namespace string,
 	kubeClient dynamic.Interface,
 ) (bool, error) {
 	// an instance that is not being deleted keeps its release
@@ -207,26 +220,19 @@ func helmReleaseInstalled(
 		return true, nil
 	}
 
-	// the ThreeportWorkload is deleted right after the release is uninstalled
-	threeportWorkloadName, err := agent.ThreeportWorkloadName(
-		*helmWorkloadInstance.ID,
-		agent.HelmWorkloadInstanceType,
-	)
+	// look for the release records, one per revision
+	releaseName := HelmReleaseName(helmWorkloadInstance)
+	releaseRecords, err := kubeClient.
+		Resource(schema.GroupVersionResource{Version: "v1", Resource: "secrets"}).
+		Namespace(namespace).
+		List(context.Background(), metav1.ListOptions{
+			LabelSelector: labels.Set{"owner": "helm", "name": releaseName}.String(),
+		})
 	if err != nil {
-		return false, fmt.Errorf("failed to determine threeport workload resource name: %w", err)
-	}
-	threeportWorkload, err := kubeClient.
-		Resource(agentapi.ThreeportWorkloadGVR).
-		Get(context.Background(), threeportWorkloadName, metav1.GetOptions{})
-	if kubeerr.IsNotFound(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("failed to get ThreeportWorkload resource %s: %w", threeportWorkloadName, err)
+		return false, fmt.Errorf("failed to list records of helm release %s: %w", releaseName, err)
 	}
 
-	// a finalizer can hold the deleted resource for a while
-	return threeportWorkload.GetDeletionTimestamp() == nil, nil
+	return len(releaseRecords.Items) > 0, nil
 }
 
 // kubernetesWorkloadInstanceUsesNamespace reports whether a kubernetes workload

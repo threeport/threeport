@@ -135,7 +135,12 @@ func fakeCluster(objects ...runtime.Object) (*fakedynamic.FakeDynamicClient, met
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, meta.RESTScopeNamespace)
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: workload_util.NamespaceKind}, meta.RESTScopeRoot)
 
-	return fakedynamic.NewSimpleDynamicClient(runtime.NewScheme(), objects...), mapper
+	// serve helm's release records too
+	return fakedynamic.NewSimpleDynamicClientWithCustomListKinds(
+		runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{{Version: "v1", Resource: "secrets"}: "SecretList"},
+		objects...,
+	), mapper
 }
 
 // TestSharedNamespace covers where an instance finds the namespace it joins.
@@ -428,15 +433,16 @@ func TestDeleteResourceInstances_LeavesAPeersObject(t *testing.T) {
 // keep the namespace that a deleted workload's manifests declare.
 func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 	now := util.Ptr(time.Now())
-	threeportWorkload := func(helmWorkloadInstance *api.HelmWorkloadInstance, deleted bool) runtime.Object {
-		object := &unstructured.Unstructured{Object: map[string]interface{}{
-			"apiVersion": agentapi.GroupVersion.String(),
-			"kind":       agentapi.ThreeportWorkloadKind,
-			"metadata":   map[string]interface{}{"name": fmt.Sprintf("helm-workload-instance-%d", *helmWorkloadInstance.ID)},
-		}}
-		if deleted {
-			object.SetDeletionTimestamp(&metav1.Time{Time: *now})
-		}
+	releaseRecord := func(helmWorkloadInstance *api.HelmWorkloadInstance) runtime.Object {
+		object := &unstructured.Unstructured{}
+		object.SetAPIVersion("v1")
+		object.SetKind("Secret")
+		object.SetNamespace(sharedNamespaceName)
+		object.SetName("sh.helm.release.v1.chart-release.v1")
+		object.SetLabels(map[string]string{
+			"owner": "helm",
+			"name":  workload_util.HelmReleaseName(helmWorkloadInstance),
+		})
 		return object
 	}
 
@@ -458,6 +464,13 @@ func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 			kept: true,
 		},
 		{
+			name: "a helm workload released into another namespace",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				f.addHelmWorkloadInstance("chart").ReleaseNamespace = util.Ptr("other")
+				return nil
+			},
+		},
+		{
 			name: "a helm workload in another runtime",
 			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
 				f.addHelmWorkloadInstance("chart").KubernetesRuntimeInstanceID = util.Ptr(uint(2))
@@ -465,11 +478,11 @@ func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 			},
 		},
 		{
-			name: "a helm workload that is still being uninstalled",
+			name: "a helm workload deleted before its release is uninstalled",
 			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
 				helmWorkloadInstance := f.addHelmWorkloadInstance("chart")
 				helmWorkloadInstance.DeletionScheduled = now
-				return []runtime.Object{threeportWorkload(helmWorkloadInstance, false)}
+				return []runtime.Object{releaseRecord(helmWorkloadInstance)}
 			},
 			kept: true,
 		},
@@ -478,7 +491,7 @@ func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
 				helmWorkloadInstance := f.addHelmWorkloadInstance("chart")
 				helmWorkloadInstance.DeletionScheduled = now
-				return []runtime.Object{threeportWorkload(helmWorkloadInstance, true)}
+				return nil
 			},
 		},
 		{

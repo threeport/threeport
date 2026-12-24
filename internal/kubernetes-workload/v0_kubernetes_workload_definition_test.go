@@ -162,10 +162,7 @@ func (f *fakeThreeportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == v0.PathHelmWorkloadInstances && r.Method == http.MethodGet:
 		var found []apiserver_lib.Object
 		for _, id := range sortedIDs(f.helms) {
-			if *f.helms[id].KubernetesRuntimeInstanceID == queryID("kubernetesruntimeinstanceid") &&
-				*f.helms[id].ReleaseNamespace == r.URL.Query().Get("releasenamespace") {
-				found = append(found, *f.helms[id])
-			}
+			found = append(found, *f.helms[id])
 		}
 		respond(http.StatusOK, found...)
 	case strings.HasPrefix(r.URL.Path, v0.PathHelmWorkloadInstances+"/"):
