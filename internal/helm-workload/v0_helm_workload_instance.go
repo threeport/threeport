@@ -127,7 +127,7 @@ func v0HelmWorkloadInstanceCreated(
 	// deploy the helm workload
 	release, err := install.Run(chart, helmValues)
 	if err != nil {
-		if uninstallErr := uninstallHelmRelease(
+		if _, uninstallErr := uninstallHelmRelease(
 			install.ReleaseName,
 			actionConf,
 			log,
@@ -435,11 +435,12 @@ func v0HelmWorkloadInstanceDeleted(
 	}
 
 	// uninstall helm release
-	if err := uninstallHelmRelease(
+	namespaces, err := uninstallHelmRelease(
 		helmReleaseName(helmWorkloadInstance),
 		actionConf,
 		log,
-	); err != nil {
+	)
+	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w", err))
 	}
 
@@ -468,12 +469,15 @@ func v0HelmWorkloadInstanceDeleted(
 		log.Error(err, "failed to remove files written to disk")
 	}
 
-	// delete the namespace
+	// delete the release namespace and any the chart declared
 	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
+		namespaces = append(namespaces, *helmWorkloadInstance.ReleaseNamespace)
+	}
+	for _, namespace := range namespaces {
 		if err := deleteUnusedNamespace(
 			r,
 			helmWorkloadInstance,
-			*helmWorkloadInstance.ReleaseNamespace,
+			namespace,
 			kubeClient,
 			mapper,
 			log,
@@ -515,23 +519,24 @@ func deleteUnusedNamespace(
 
 	// delete it and wait for it to be gone
 	if err := installer.DeleteNamespaces(kubeClient, mapper, []string{namespace}); err != nil {
-		return fmt.Errorf("failed to delete release namespace: %w", err)
+		return fmt.Errorf("failed to delete namespace %s: %w", namespace, err)
 	}
 
 	return nil
 }
 
-// uninstallHelmRelease uninstalls a named helm release.
+// uninstallHelmRelease uninstalls a named helm release.  It returns the names of
+// the namespaces the chart declared, which helm leaves in place.
 func uninstallHelmRelease(
 	releaseName string,
 	actionConf *action.Configuration,
 	log *logr.Logger,
-) error {
+) ([]string, error) {
 	// set up uninstall action
 	uninstall := action.NewUninstall(actionConf)
 
 	// run uninstall action
-	_, err := uninstall.Run(releaseName)
+	response, err := uninstall.Run(releaseName)
 	if err != nil {
 		// If the release is not found, log a warning and continue — the
 		// Kubernetes resources may have already been removed or the Helm
@@ -541,12 +546,12 @@ func uninstallHelmRelease(
 		// visible instead of masking them as successful uninstalls.
 		if errors.Is(err, driver.ErrReleaseNotFound) {
 			log.Info("helm release not found during uninstall — may have been removed already", "releaseName", releaseName)
-			return nil
+			return nil, nil
 		}
-		return fmt.Errorf("failed to uninstall helm chart: %w", err)
+		return nil, fmt.Errorf("failed to uninstall helm chart: %w", err)
 	}
 
-	return nil
+	return manifestNamespaces(response.Release.Manifest)
 }
 
 // getHelmActionConfig returns a helm action config and cli env settings to use

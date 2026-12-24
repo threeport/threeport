@@ -10,6 +10,7 @@ import (
 	"gorm.io/datatypes"
 	"helm.sh/helm/v3/pkg/releaseutil"
 
+	"github.com/threeport/threeport/internal/agent"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -104,4 +105,40 @@ func TestPostRendererKeepsTheChartBesideAdditionalResources(t *testing.T) {
 	require.Contains(t, rendered.String(), "name: one\n")
 	require.Contains(t, rendered.String(), "name: added\n")
 	require.Len(t, releaseutil.SplitManifests(rendered.String()), 9)
+}
+
+// TestPostRendererLabelsAdditionalResources covers the label that tells other
+// workloads in the namespace which helm workload an object belongs to.
+func TestPostRendererLabelsAdditionalResources(t *testing.T) {
+	// render a chart that is only the added resource
+	renderer := testPostRenderer()
+	renderer.HelmWorkloadInstance.AdditionalResources = &datatypes.JSONSlice[datatypes.JSON]{
+		datatypes.JSON(additionalConfigMap),
+	}
+	rendered, err := renderer.Run(&bytes.Buffer{})
+	require.NoError(t, err)
+
+	// it carries the instance's ID
+	require.Contains(t, rendered.String(), agent.HelmWorkloadInstanceLabelKey+": \"7\"")
+}
+
+// chartNamespace is a namespace that a chart declares.
+const chartNamespace = "---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: extra\n"
+
+// TestPostRendererKeepsAChartNamespace covers a namespace in a chart: helm must
+// not delete it with the release, since another workload can be using it.
+func TestPostRendererKeepsAChartNamespace(t *testing.T) {
+	// render a chart that declares a namespace beside its other resources
+	manifests := renderedChart()
+	manifests.WriteString(chartNamespace)
+	rendered, err := testPostRenderer().Run(manifests)
+	require.NoError(t, err)
+
+	// only the namespace is kept
+	require.Equal(t, 1, strings.Count(rendered.String(), "helm.sh/resource-policy: keep"))
+
+	// the uninstall is told which namespaces to clean up
+	namespaces, err := manifestNamespaces(rendered.String())
+	require.NoError(t, err)
+	require.Equal(t, []string{"extra"}, namespaces)
 }

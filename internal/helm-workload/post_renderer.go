@@ -7,12 +7,14 @@ import (
 	"sort"
 
 	"gorm.io/datatypes"
+	helmkube "helm.sh/helm/v3/pkg/kube"
 	"helm.sh/helm/v3/pkg/releaseutil"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	yamlserailizer "k8s.io/apimachinery/pkg/runtime/serializer/yaml"
 	"sigs.k8s.io/yaml"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	kube "github.com/threeport/threeport/pkg/kube/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -86,21 +88,10 @@ func (p *ThreeportPostRenderer) Run(renderedManifests *bytes.Buffer) (*bytes.Buf
 			return nil, fmt.Errorf("invalid Kubernetes manifest: missing Kind or apiVersion")
 		}
 
-		// Set the namespace - SetNamespace will only set it for namespaced resources
-		if p.HelmWorkloadInstance.ReleaseNamespace != nil {
-			kubeObject.SetNamespace(*p.HelmWorkloadInstance.ReleaseNamespace)
-		}
-
-		// set label metadata on object to signal threeport agent
-		kubeObject, err = kube.AddLabels(
-			kubeObject,
-			*p.HelmWorkloadDefinition.Name,
-			*p.HelmWorkloadInstance.Name,
-			*p.HelmWorkloadInstance.ID,
-			agent.HelmWorkloadInstanceLabelKey,
-		)
+		// set the namespace and the labels that signal the threeport agent
+		kubeObject, err = p.placeObject(kubeObject)
 		if err != nil {
-			return nil, fmt.Errorf("failed to add label metadata in post rendering: %w", err)
+			return nil, err
 		}
 
 		// convert unstructured kube object back to yaml
@@ -154,9 +145,13 @@ func (p *ThreeportPostRenderer) AppendAdditionalResources(
 			return manifests, fmt.Errorf("failed to unmarshal vol json: %w", err)
 		}
 
+		// set the namespace and labels as on the chart's own resources
+		kubeObject, err := p.placeObject(&unstructured.Unstructured{Object: additionalResourceUnmarshaled})
+		if err != nil {
+			return manifests, err
+		}
+
 		// convert unstructured kube object back to yaml
-		kubeObject := &unstructured.Unstructured{Object: additionalResourceUnmarshaled}
-		kubeObject.SetNamespace(*p.HelmWorkloadInstance.ReleaseNamespace)
 		yamlBytes, err := yaml.Marshal(kubeObject)
 		if err != nil {
 			return "", fmt.Errorf("failed to convert unstructured object back to YAML: %w", err)
@@ -166,4 +161,61 @@ func (p *ThreeportPostRenderer) AppendAdditionalResources(
 	}
 
 	return manifests + util.HyphenDelimitedString(output), nil
+}
+
+// placeObject assigns an object to the release namespace and labels it for the
+// helm workload instance.
+func (p *ThreeportPostRenderer) placeObject(
+	kubeObject *unstructured.Unstructured,
+) (*unstructured.Unstructured, error) {
+	// set the namespace
+	if p.HelmWorkloadInstance.ReleaseNamespace != nil {
+		kubeObject.SetNamespace(*p.HelmWorkloadInstance.ReleaseNamespace)
+	}
+
+	// have helm leave a namespace in place, since another workload can use it
+	if kubeObject.GetKind() == workload_util.NamespaceKind {
+		annotations := kubeObject.GetAnnotations()
+		if annotations == nil {
+			annotations = map[string]string{}
+		}
+		annotations[helmkube.ResourcePolicyAnno] = helmkube.KeepPolicy
+		kubeObject.SetAnnotations(annotations)
+	}
+
+	// set label metadata on object to signal threeport agent
+	labelled, err := kube.AddLabels(
+		kubeObject,
+		*p.HelmWorkloadDefinition.Name,
+		*p.HelmWorkloadInstance.Name,
+		*p.HelmWorkloadInstance.ID,
+		agent.HelmWorkloadInstanceLabelKey,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add label metadata in post rendering: %w", err)
+	}
+
+	return labelled, nil
+}
+
+// manifestNamespaces returns the names of the namespaces a release manifest
+// declares.
+func manifestNamespaces(manifest string) ([]string, error) {
+	var namespaces []string
+	for _, document := range releaseutil.SplitManifests(manifest) {
+		// decode the document
+		var object map[string]interface{}
+		if err := yaml.Unmarshal([]byte(document), &object); err != nil {
+			return nil, fmt.Errorf("failed to decode release manifest: %w", err)
+		}
+
+		// keep the name of a namespace
+		kubeObject := unstructured.Unstructured{Object: object}
+		if object != nil && kubeObject.GetKind() == workload_util.NamespaceKind {
+			namespaces = append(namespaces, kubeObject.GetName())
+		}
+	}
+	sort.Strings(namespaces)
+
+	return namespaces, nil
 }
