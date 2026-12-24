@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"sigs.k8s.io/yaml"
 
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	kube "github.com/threeport/threeport/pkg/kube/v0"
 )
@@ -94,7 +95,7 @@ func compareLiveObjects(
 	// record each namespace this proposal creates
 	namespaces := map[string]struct{}{}
 	for _, object := range desired {
-		if object.GetKind() != namespaceKind || object.GetName() == "" {
+		if object.GetKind() != workload_util.NamespaceKind || object.GetName() == "" {
 			continue
 		}
 		namespaces[object.GetName()] = struct{}{}
@@ -189,11 +190,13 @@ func workloadObjectLabel(object *unstructured.Unstructured) string {
 
 // proposedWorkloadObjects builds the objects a workload diff compares to the cluster.
 // It applies an instance overlay for the comparison and does not store that result.
+// An empty shared namespace places the objects in the instance's own namespace.
 func proposedWorkloadObjects(
 	yamlDocument *string,
 	workloadInstance *api.KubernetesWorkloadInstance,
 	workloadDefinition *api.KubernetesWorkloadDefinition,
 	stored []api.KubernetesWorkloadResourceInstance,
+	shared string,
 	isNamespaced func(string) (bool, error),
 ) ([]*unstructured.Unstructured, error) {
 	// build the proposed resources
@@ -214,12 +217,7 @@ func proposedWorkloadObjects(
 	}
 
 	// place and label the resources the way a deploy would
-	placed, err := kube.SetNamespacesWith(
-		&resourceInstances,
-		workloadInstance.Name,
-		workloadInstance.ID,
-		isNamespaced,
-	)
+	placed, err := placeResources(workloadInstance, &resourceInstances, shared, isNamespaced)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set namespaces on proposed objects: %w", err)
 	}
@@ -467,7 +465,7 @@ func removedWorkloadObjects(
 		if err := object.UnmarshalJSON(*resourceInstance.JSONDefinition); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal stored workload object: %w", err)
 		}
-		if object.GetKind() == namespaceKind {
+		if object.GetKind() == workload_util.NamespaceKind {
 			continue
 		}
 		removed = append(removed, object)

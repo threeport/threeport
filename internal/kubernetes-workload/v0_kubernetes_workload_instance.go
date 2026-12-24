@@ -11,10 +11,13 @@ import (
 	"github.com/go-logr/logr"
 	"gorm.io/datatypes"
 	kubeerr "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	agentapi "github.com/threeport/threeport/pkg/agent/api/v1alpha1"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
@@ -118,12 +121,27 @@ func v0KubernetesWorkloadInstanceCreated(
 		return controller.Retry(fmt.Errorf("failed to get kubernetes API discovery client for kubernetes runtime instance: %w", err))
 	}
 
+	// wait for a shared namespace to be created by the workload that owns it
+	shared, err := workload_util.GetSharedNamespace(r, k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+	if errors.Is(err, workload_util.ErrNamespaceOwnerNotReady) {
+		log.V(1).Info(
+			"waiting on the owner of a shared namespace",
+			"namespaceKubernetesWorkloadInstanceID", *k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID,
+		)
+		return controller.Requeue(controller.Requeue30s)
+	}
+	if err != nil {
+		return controller.Retry(err)
+	}
+
 	// manipulate namespace on kube resources as needed
-	processedWRIs, err := kube.SetNamespaces(
+	processedWRIs, err := placeResources(
+		k8sWorkloadInstance,
 		&k8sWorkloadResourceInstances,
-		k8sWorkloadInstance.Name,
-		k8sWorkloadInstance.ID,
-		discoveryClient,
+		shared,
+		func(jsonDef string) (bool, error) {
+			return kube.IsNamespaced(jsonDef, discoveryClient)
+		},
 	)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err))
@@ -142,57 +160,19 @@ func v0KubernetesWorkloadInstanceCreated(
 	}
 
 	// create each resource in the target kubernetes runtime instance
-	for _, wri := range *processedWRIs {
-		// build the kube object, labelled to signal the threeport agent
-		kubeObject, err := labelledKubeObject(&wri, k8sWorkloadDefinition, k8sWorkloadInstance)
-		if err != nil {
-			return controller.Retry(err)
-		}
-
-		// create kube resource
-		_, err = kube.CreateResource(kubeObject, dynamicKubeClient, *mapper)
-		if err != nil {
-			// surface the kube create failure as a warning event
-			return controller.Retry(&tp_errors.ErrWithEvent{
-				Message: fmt.Sprintf("failed to create Kubernetes resource: %s", err),
-				Event: v0.Event{
-					Type:   util.Ptr(event.TypeWarning),
-					Reason: util.Ptr("CreateResourceError"),
-					Note:   util.Ptr(fmt.Sprintf("failed to create Kubernetes resource for kubernetes workload instance: %s", err)),
-				},
-			})
-		}
-
-		// create object in threeport API
-		reconciled := true
-		wri.Reconciled = &reconciled
-		createdWRI, err := client.CreateKubernetesWorkloadResourceInstance(
-			r.APIClient,
-			r.APIServer,
-			&wri,
-		)
-		if err != nil {
-			return controller.Retry(fmt.Errorf("failed to create kubernetes workload resource instance in threeport: %w", err))
-		}
-
-		agentWRI := agentapi.KubernetesWorkloadResourceInstance{
-			Name:        kubeObject.GetName(),
-			Namespace:   kubeObject.GetNamespace(),
-			Group:       kubeObject.GroupVersionKind().Group,
-			Version:     kubeObject.GroupVersionKind().Version,
-			Kind:        kubeObject.GetKind(),
-			ThreeportID: *createdWRI.ID,
-		}
-		threeportWorkload.Spec.KubernetesWorkloadResourceInstances = append(
-			threeportWorkload.Spec.KubernetesWorkloadResourceInstances,
-			agentWRI,
-		)
-
-		log.V(1).Info(
-			"kubernetes workload resource instance created",
-			"kubernetesWorkloadResourceInstanceID", wri.ID,
-		)
+	agentResourceInstances, err := createResourceInstances(
+		r,
+		k8sWorkloadInstance,
+		k8sWorkloadDefinition,
+		*processedWRIs,
+		dynamicKubeClient,
+		*mapper,
+		log,
+	)
+	if err != nil {
+		return controller.Retry(err)
 	}
+	threeportWorkload.Spec.KubernetesWorkloadResourceInstances = agentResourceInstances
 
 	// create the ThreeportWorkload resource to inform the threeport-agent of
 	// the resources that need to be watched
@@ -229,6 +209,138 @@ func v0KubernetesWorkloadInstanceCreated(
 	}
 
 	return controller.Complete()
+}
+
+// createResourceInstances creates a workload instance's resources in its cluster
+// and records each one in the Threeport API.  It returns the resources for the
+// threeport agent to watch.
+func createResourceInstances(
+	r *controller.Reconciler,
+	k8sWorkloadInstance *v0.KubernetesWorkloadInstance,
+	k8sWorkloadDefinition *v0.KubernetesWorkloadDefinition,
+	k8sWorkloadResourceInstances []v0.KubernetesWorkloadResourceInstance,
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	log *logr.Logger,
+) ([]agentapi.KubernetesWorkloadResourceInstance, error) {
+	// refuse a name collision before creating anything, so a workload that
+	// can't deploy leaves nothing behind
+	for _, wri := range k8sWorkloadResourceInstances {
+		kubeObject, err := labelledKubeObject(&wri, k8sWorkloadDefinition, k8sWorkloadInstance)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkKubernetesWorkloadResourceInstanceCollision(
+			r,
+			k8sWorkloadInstance,
+			kubeObject,
+			kubeClient,
+			mapper,
+		); err != nil {
+			return nil, err
+		}
+	}
+
+	// find the resources an earlier attempt recorded before it failed
+	recordedIDs, err := recordedResourceInstanceIDs(r, *k8sWorkloadInstance.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	// create each resource in the target kubernetes runtime instance
+	var agentResourceInstances []agentapi.KubernetesWorkloadResourceInstance
+	for _, wri := range k8sWorkloadResourceInstances {
+		// build the kube object, labelled to signal the threeport agent
+		kubeObject, err := labelledKubeObject(&wri, k8sWorkloadDefinition, k8sWorkloadInstance)
+		if err != nil {
+			return nil, err
+		}
+
+		// create kube resource
+		_, err = kube.CreateResource(kubeObject, kubeClient, mapper)
+		if err != nil {
+			// surface the kube create failure as a warning event
+			return nil, &tp_errors.ErrWithEvent{
+				Message: fmt.Sprintf("failed to create Kubernetes resource: %s", err),
+				Event: v0.Event{
+					Type:   util.Ptr(event.TypeWarning),
+					Reason: util.Ptr("CreateResourceError"),
+					Note:   util.Ptr(fmt.Sprintf("failed to create Kubernetes resource for kubernetes workload instance: %s", err)),
+				},
+			}
+		}
+
+		// check whose object it is before recording it as this instance's - one
+		// that was there before the create is left as it was
+		if err := checkKubernetesWorkloadResourceInstanceCollision(r, k8sWorkloadInstance, kubeObject, kubeClient, mapper); err != nil {
+			return nil, err
+		}
+
+		// create object in threeport API unless an earlier attempt did
+		key, _, err := instanceResourceKey(*wri.JSONDefinition)
+		if err != nil {
+			return nil, err
+		}
+		recordedID, recorded := recordedIDs[key]
+		if !recorded {
+			wri.Reconciled = util.Ptr(true)
+			createdWRI, err := client.CreateKubernetesWorkloadResourceInstance(
+				r.APIClient,
+				r.APIServer,
+				&wri,
+			)
+			if err != nil {
+				return nil, fmt.Errorf("failed to create kubernetes workload resource instance in threeport: %w", err)
+			}
+			recordedID = *createdWRI.ID
+		}
+
+		agentWRI := agentapi.KubernetesWorkloadResourceInstance{
+			Name:        kubeObject.GetName(),
+			Namespace:   kubeObject.GetNamespace(),
+			Group:       kubeObject.GroupVersionKind().Group,
+			Version:     kubeObject.GroupVersionKind().Version,
+			Kind:        kubeObject.GetKind(),
+			ThreeportID: recordedID,
+		}
+		agentResourceInstances = append(agentResourceInstances, agentWRI)
+
+		log.V(1).Info(
+			"kubernetes workload resource instance created",
+			"kubernetesWorkloadResourceInstanceID", recordedID,
+		)
+	}
+
+	return agentResourceInstances, nil
+}
+
+// recordedResourceInstanceIDs returns the ID of each resource recorded for a
+// workload instance, by the resource's key within the instance.
+func recordedResourceInstanceIDs(
+	r *controller.Reconciler,
+	k8sWorkloadInstanceID uint,
+) (map[string]uint, error) {
+	// read the stored resources
+	k8sWorkloadResourceInstances, err := client.GetKubernetesWorkloadResourceInstancesByID(
+		r.APIClient,
+		r.APIServer,
+		k8sWorkloadInstanceID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get kubernetes workload resource instances by kubernetes workload instance ID: %w", err)
+	}
+
+	// index them by key
+	recordedIDs := map[string]uint{}
+	for _, wri := range *k8sWorkloadResourceInstances {
+		key, _, err := instanceResourceKey(*wri.JSONDefinition)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read kubernetes workload resource instance with ID %d: %w", *wri.ID, err)
+		}
+		recordedIDs[key] = *wri.ID
+	}
+
+	return recordedIDs, nil
 }
 
 // v0KubernetesWorkloadInstanceUpdated performs reconciliation when a v0 KubernetesWorkloadInstance
@@ -318,11 +430,17 @@ func v0KubernetesWorkloadInstanceUpdated(
 	// manipulate namespace on kube resources as needed
 	processedWRIs := &[]v0.KubernetesWorkloadResourceInstance{}
 	if len(applied) > 0 {
-		processedWRIs, err = kube.SetNamespaces(
+		shared, err := workload_util.GetSharedNamespace(r, k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+		if err != nil {
+			return controller.Retry(err)
+		}
+		processedWRIs, err = placeResources(
+			k8sWorkloadInstance,
 			&applied,
-			k8sWorkloadInstance.Name,
-			k8sWorkloadInstance.ID,
-			discoveryClient,
+			shared,
+			func(jsonDef string) (bool, error) {
+				return kube.IsNamespaced(jsonDef, discoveryClient)
+			},
 		)
 		if err != nil {
 			return controller.Retry(fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err))
@@ -368,7 +486,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 		if wri.ScheduledForDeletion != nil {
 
 			// delete kube resource
-			if err := kube.DeleteResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
+			if err := deleteKubernetesObjectUnlessColliding(r, k8sWorkloadInstance, kubeObject, dynamicKubeClient, *mapper, log); err != nil {
 				return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 
@@ -385,7 +503,14 @@ func v0KubernetesWorkloadInstanceUpdated(
 
 		} else {
 			// otherwise, it needs to be created or updated
-			if _, err := kube.CreateOrUpdateResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
+			if _, err := kube.CreateOrUpdateResourceIf(
+				kubeObject,
+				dynamicKubeClient,
+				*mapper,
+				func(live *unstructured.Unstructured) error {
+					return checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(r, k8sWorkloadInstance, live)
+				},
+			); err != nil {
 				return controller.Retry(fmt.Errorf("failed to create or update Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
 			}
 		}
@@ -470,33 +595,15 @@ func v0KubernetesWorkloadInstanceDeleted(
 	}
 
 	// delete each kubernetes workload resource instance and resource in the target kubernetes runtime instance
-	for _, wri := range *k8sWorkloadResourceInstances {
-		// marshal the resource instance json
-		jsonDefinition, err := wri.JSONDefinition.MarshalJSON()
-		if err != nil {
-			return controller.Retry(fmt.Errorf("failed to marshal json for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-
-		// build kube unstructured object from json
-		kubeObject := &unstructured.Unstructured{Object: map[string]interface{}{}}
-		if err := kubeObject.UnmarshalJSON(jsonDefinition); err != nil {
-			return controller.Retry(fmt.Errorf("failed to unmarshal json to kubernetes unstructured object for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-
-		// delete kube resource
-		if err := kube.DeleteResource(kubeObject, dynamicKubeClient, *mapper); err != nil {
-			return controller.Retry(fmt.Errorf("failed to delete Kubernetes resource for kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-
-		// delete each kubernetes workload resource instance in threeport API
-		_, err = client.DeleteKubernetesWorkloadResourceInstance(r.APIClient, r.APIServer, *wri.ID)
-		if err != nil {
-			return controller.Retry(fmt.Errorf("failed to delete kubernetes workload resource instance with ID %d: %w", wri.ID, err))
-		}
-		log.V(1).Info(
-			"kubernetes workload resource instance deleted",
-			"kubernetesWorkloadResourceInstanceID", wri.ID,
-		)
+	if err := deleteResourceInstances(
+		r,
+		k8sWorkloadInstance,
+		*k8sWorkloadResourceInstances,
+		dynamicKubeClient,
+		*mapper,
+		log,
+	); err != nil {
+		return controller.Retry(err)
 	}
 
 	// delete the ThreeportWorkload resource to inform the threeport-agent the

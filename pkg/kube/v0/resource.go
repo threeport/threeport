@@ -97,6 +97,37 @@ func GetResource(
 	return resource, nil
 }
 
+// FindResource returns the live copy of a Kubernetes object, or nil when the
+// cluster has no such object or does not serve its kind.
+func FindResource(
+	kubeObject *unstructured.Unstructured,
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+) (*unstructured.Unstructured, error) {
+	// get the mapping for resource from kube object's group, kind
+	mapping, err := getResourceMapping(kubeObject, mapper)
+	if meta.IsNoMatchError(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get REST mapping for kubernetes resource: %w", err)
+	}
+
+	// get the live object
+	live, err := kubeClient.
+		Resource(mapping.Resource).
+		Namespace(kubeObject.GetNamespace()).
+		Get(context.Background(), kubeObject.GetName(), kubemetav1.GetOptions{})
+	if kubeerr.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get kubernetes resource: %w", err)
+	}
+
+	return live, nil
+}
+
 // CreateResource takes an unstructured object, dynamic client interface and rest
 // mapper and creates the resource in the target Kubernetes cluster.  If the
 // object already exists, it returns the object.
@@ -204,6 +235,58 @@ func CreateOrUpdateResource(
 		default:
 			return nil, fmt.Errorf("failed to create kubernetes resource:%w", err)
 		}
+	}
+
+	return result, nil
+}
+
+// CreateOrUpdateResourceIf creates a resource, or updates the live one when
+// allow returns no error for it. The update names the version allow was given,
+// so a live object that changes after the check is not written over.
+func CreateOrUpdateResourceIf(
+	kubeObject *unstructured.Unstructured,
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	allow func(live *unstructured.Unstructured) error,
+) (*unstructured.Unstructured, error) {
+	// get the mapping for resource from kube object's group, kind
+	mapping, err := getResourceMapping(kubeObject, mapper)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get REST mapping for kubernetes resource: %w", err)
+	}
+	resourceClient := kubeClient.
+		Resource(mapping.Resource).
+		Namespace(kubeObject.GetNamespace())
+
+	// create the resource when there is none
+	live, err := FindResource(kubeObject, kubeClient, mapper)
+	if err != nil {
+		return nil, err
+	}
+	if live == nil {
+		result, err := resourceClient.Create(context.Background(), kubeObject, kubemetav1.CreateOptions{})
+		if err == nil {
+			return result, nil
+		}
+		if !kubeerr.IsAlreadyExists(err) {
+			return nil, fmt.Errorf("failed to create kubernetes resource: %w", err)
+		}
+
+		// read the object something else created first
+		live, err = resourceClient.Get(context.Background(), kubeObject.GetName(), kubemetav1.GetOptions{})
+		if err != nil {
+			return nil, fmt.Errorf("failed to get existing kubernetes resource: %w", err)
+		}
+	}
+
+	// update the version that was allowed
+	if err := allow(live); err != nil {
+		return nil, err
+	}
+	kubeObject.SetResourceVersion(live.GetResourceVersion())
+	result, err := resourceClient.Update(context.Background(), kubeObject, kubemetav1.UpdateOptions{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to update kubernetes resource: %w", err)
 	}
 
 	return result, nil

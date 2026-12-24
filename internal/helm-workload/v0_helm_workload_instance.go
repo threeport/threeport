@@ -6,10 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"time"
 
 	"github.com/go-logr/logr"
 	"helm.sh/helm/v3/pkg/action"
@@ -26,10 +26,12 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	yamlserailizer "k8s.io/apimachinery/pkg/runtime/serializer/yaml"
 	"k8s.io/client-go/dynamic"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	agentapi "github.com/threeport/threeport/pkg/agent/api/v1alpha1"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
@@ -42,6 +44,10 @@ import (
 const (
 	HelmRepoConfigFile = "/var/helm/repository.yaml"
 	HelmValuesDir      = "/tmp/helm"
+
+	// helmReleaseNameAnnotation is the annotation helm sets on each object of a
+	// release to record the release name
+	helmReleaseNameAnnotation = "meta.helm.sh/release-name"
 )
 
 // v0HelmWorkloadInstanceCreated performs reconciliation when a v0 HelmWorkloadInstance
@@ -63,18 +69,19 @@ func v0HelmWorkloadInstanceCreated(
 
 	// Resolve the release namespace before initialising the Helm action config
 	// so the tracking secret is stored in the same namespace on both install and
-	// uninstall. Auto-generate a namespace when none is specified, and persist
-	// it on helmWorkloadInstance so the API record is updated after install.
-	var releaseNamespace string
-	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
-		releaseNamespace = *helmWorkloadInstance.ReleaseNamespace
-	} else {
-		releaseNamespace = fmt.Sprintf("%s-%s", *helmWorkloadInstance.Name, util.RandomAlphaString(10))
-		helmWorkloadInstance.ReleaseNamespace = &releaseNamespace
+	// uninstall. It is persisted on the API record after the install.
+	err = setReleaseNamespace(r, helmWorkloadInstance)
+	if errors.Is(err, workload_util.ErrNamespaceOwnerNotReady) {
+		log.Info("helm workload instance waiting on its namespace owner to deploy")
+		return controller.Requeue(controller.Requeue30s)
 	}
+	if err != nil {
+		return controller.Retry(fmt.Errorf("failed to get release namespace: %w", err))
+	}
+	releaseNamespace := *helmWorkloadInstance.ReleaseNamespace
 
 	// get helm action config, env settings and kube client
-	actionConf, settings, kubeClient, _, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
+	actionConf, settings, kubeClient, mapper, err := getHelmActionConfig(r, helmWorkloadInstance, releaseNamespace)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to get a helm action config: %w", err))
 	}
@@ -105,7 +112,8 @@ func v0HelmWorkloadInstanceCreated(
 	install.ReleaseName = helmReleaseName(helmWorkloadInstance)
 	install.Namespace = releaseNamespace
 
-	install.CreateNamespace = true
+	// a namespace that another workload owns is there already
+	install.CreateNamespace = helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID == nil
 	install.DependencyUpdate = true
 	install.PostRenderer = &ThreeportPostRenderer{
 		HelmWorkloadDefinition: helmWorkloadDefinition,
@@ -133,6 +141,17 @@ func v0HelmWorkloadInstanceCreated(
 			log,
 		); uninstallErr != nil {
 			return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w after failed to install helm chart: %w", uninstallErr, err))
+		}
+
+		// delete the namespaces the uninstall left in place
+		if namespaceErr := deleteChartNamespaces(
+			r,
+			helmWorkloadInstance,
+			kubeClient,
+			mapper,
+			log,
+		); namespaceErr != nil {
+			return controller.Retry(fmt.Errorf("failed to delete chart namespaces: %w after failed to install helm chart: %w", namespaceErr, err))
 		}
 		return controller.Retry(fmt.Errorf("failed to install helm chart: %w", err))
 	}
@@ -234,6 +253,32 @@ func v0HelmWorkloadInstanceCreated(
 	}
 
 	return controller.Complete()
+}
+
+// setReleaseNamespace sets the namespace a chart is installed into: the one of
+// the namespace owner, the one the user chose, or a generated one.
+func setReleaseNamespace(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+) error {
+	// the owner decides the namespace when there is one
+	if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
+		shared, err := workload_util.GetSharedNamespace(r, helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+		if err != nil {
+			return err
+		}
+		helmWorkloadInstance.ReleaseNamespace = &shared
+		return nil
+	}
+
+	// generate a namespace when none is specified
+	if util.Deref(helmWorkloadInstance.ReleaseNamespace) == "" {
+		helmWorkloadInstance.ReleaseNamespace = util.Ptr(
+			fmt.Sprintf("%s-%s", *helmWorkloadInstance.Name, util.RandomAlphaString(10)),
+		)
+	}
+
+	return nil
 }
 
 // v0HelmWorkloadInstanceUpdated performs reconciliation when a v0 HelmWorkloadInstance
@@ -416,15 +461,17 @@ func v0HelmWorkloadInstanceDeleted(
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
 	log *logr.Logger,
 ) (int64, error) {
-	// If ReleaseNamespace was never persisted (install failed before
+	// If the release namespace is not known (install failed before
 	// UpdateHelmWorkloadInstance was reached), we cannot look up the exact Helm
 	// storage namespace. Fall back to the controller default so we can still
 	// obtain a kube client; the uninstall will get ErrReleaseNotFound and
 	// continue gracefully, and namespace deletion is skipped below.
-	releaseNamespace := cli.New().Namespace()
-	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
-		releaseNamespace = *helmWorkloadInstance.ReleaseNamespace
-	} else {
+	releaseNamespace, err := workload_util.InstalledReleaseNamespace(r, helmWorkloadInstance)
+	if err != nil {
+		return controller.Retry(fmt.Errorf("failed to get release namespace: %w", err))
+	}
+	if releaseNamespace == "" {
+		releaseNamespace = cli.New().Namespace()
 		log.Info("helm workload instance has no persisted release namespace — install likely failed before completion; proceeding with best-effort cleanup")
 	}
 
@@ -441,6 +488,12 @@ func v0HelmWorkloadInstanceDeleted(
 		log,
 	); err != nil {
 		return controller.Retry(fmt.Errorf("failed to uninstall helm release: %w", err))
+	}
+
+	// record the uninstall before checking who else uses the namespace, so the
+	// last of the workloads deleted together finds the namespace unused
+	if err := acknowledgeUninstall(r, helmWorkloadInstance); err != nil {
+		return controller.Retry(err)
 	}
 
 	// delete the ThreeportWorkload resource to inform the threeport-agent the
@@ -468,76 +521,146 @@ func v0HelmWorkloadInstanceDeleted(
 		log.Error(err, "failed to remove files written to disk")
 	}
 
-	// delete the namespace
-	// check if any other helm workload instances are using the namespace
-	helmWorkloadInstances, err := client.GetHelmWorkloadInstancesByQueryString(
-		r.APIClient,
-		r.APIServer,
-		sharedNamespaceQuery(helmWorkloadInstance),
-	)
-	if err != nil {
-		return controller.Retry(fmt.Errorf("failed to get helm workload instances by query string: %w", err))
+	// delete the namespaces the chart declared
+	if err := deleteChartNamespaces(
+		r,
+		helmWorkloadInstance,
+		kubeClient,
+		mapper,
+		log,
+	); err != nil {
+		return controller.Retry(fmt.Errorf("failed to delete chart namespaces: %w", err))
 	}
 
-	// if any other helm workload instances are using the namespace, do not
-	// delete it
-	if releaseNamespaceShared(helmWorkloadInstance, *helmWorkloadInstances) {
-		return controller.Complete()
-	}
-
-	// delete the namespace
-	if helmWorkloadInstance.ReleaseNamespace != nil {
-		installer.DeleteNamespaces(
+	// Delete the release namespace.
+	// A namespace that another workload owns is deleted with that workload.
+	if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID == nil &&
+		util.Deref(helmWorkloadInstance.ReleaseNamespace) != "" {
+		if err := deleteUnusedNamespace(
+			r,
+			helmWorkloadInstance,
+			*helmWorkloadInstance.ReleaseNamespace,
 			kubeClient,
 			mapper,
-			[]string{*helmWorkloadInstance.ReleaseNamespace},
-		)
+			log,
+		); err != nil {
+			return controller.Retry(err)
+		}
 	}
 
 	return controller.Complete()
 }
 
-// sharedNamespaceQuery returns the query string that lists the helm workload
-// instances that may share the release namespace of the one given: those on
-// the same kubernetes runtime and, when the instance has a release namespace,
-// in that namespace. Filtering on the namespace keeps the list short, because
-// the API returns a single page (100 by default) and an instance pushed off it
-// would go unseen, letting a namespace still in use be deleted. The API
-// server's query binder accepts only the lowercased field name as a key, and
-// rejects any other spelling with a 400, so keys must not be hyphenated.
-func sharedNamespaceQuery(helmWorkloadInstance *v0.HelmWorkloadInstance) string {
-	query := fmt.Sprintf(
-		"kubernetesruntimeinstanceid=%d",
-		*helmWorkloadInstance.KubernetesRuntimeInstanceID,
-	)
-	if helmWorkloadInstance.ReleaseNamespace != nil && *helmWorkloadInstance.ReleaseNamespace != "" {
-		query += "&releasenamespace=" + url.QueryEscape(*helmWorkloadInstance.ReleaseNamespace)
+// acknowledgeUninstall records that a helm workload instance's release is
+// uninstalled, so that it stops keeping its namespace.
+func acknowledgeUninstall(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+) error {
+	// an earlier attempt can have recorded it
+	if helmWorkloadInstance.DeletionAcknowledged != nil {
+		return nil
 	}
-	return query
+
+	// update the instance in the Threeport API
+	if _, err := client.UpdateHelmWorkloadInstance(
+		r.APIClient,
+		r.APIServer,
+		&v0.HelmWorkloadInstance{
+			Common: v0.Common{ID: helmWorkloadInstance.ID},
+			Reconciliation: v0.Reconciliation{
+				DeletionAcknowledged: util.Ptr(time.Now().UTC()),
+			},
+		},
+	); err != nil {
+		return fmt.Errorf("failed to acknowledge uninstall of helm workload instance with ID %d: %w", *helmWorkloadInstance.ID, err)
+	}
+
+	return nil
 }
 
-// releaseNamespaceShared reports whether any instance in others, other than
-// helmWorkloadInstance itself, uses the same release namespace. An instance
-// with no persisted release namespace never counts as sharing one.
-func releaseNamespaceShared(
+// deleteChartNamespaces deletes the namespaces that a helm workload instance's
+// chart declared, unless another workload uses them.
+//
+// Helm leaves these namespaces in place when it uninstalls the release.  They
+// are found by their metadata in the cluster, so a retry finds them after the
+// release is gone.
+func deleteChartNamespaces(
+	r *controller.Reconciler,
 	helmWorkloadInstance *v0.HelmWorkloadInstance,
-	others []v0.HelmWorkloadInstance,
-) bool {
-	if helmWorkloadInstance.ReleaseNamespace == nil || *helmWorkloadInstance.ReleaseNamespace == "" {
-		return false
+	kubeClient dynamic.Interface,
+	mapper *meta.RESTMapper,
+	log *logr.Logger,
+) error {
+	// list the namespaces labelled for the instance
+	namespaces, err := kubeClient.
+		Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).
+		List(context.Background(), metav1.ListOptions{
+			LabelSelector: fmt.Sprintf("%s=%d", agent.HelmWorkloadInstanceLabelKey, *helmWorkloadInstance.ID),
+		})
+	if err != nil {
+		return fmt.Errorf("failed to list namespaces of helm workload instance with ID %d: %w", *helmWorkloadInstance.ID, err)
 	}
-	for _, hwi := range others {
-		if hwi.ReleaseNamespace != nil &&
-			*hwi.ReleaseNamespace == *helmWorkloadInstance.ReleaseNamespace &&
-			hwi.ID != nil &&
-			*hwi.ID != *helmWorkloadInstance.ID {
-			return true
+
+	for _, namespace := range namespaces.Items {
+		// skip an instance with the same ID in another control plane
+		if namespace.GetAnnotations()[helmReleaseNameAnnotation] != helmReleaseName(helmWorkloadInstance) {
+			continue
+		}
+
+		// delete the namespace if nothing else uses it
+		if err := deleteUnusedNamespace(
+			r,
+			helmWorkloadInstance,
+			namespace.GetName(),
+			kubeClient,
+			mapper,
+			log,
+		); err != nil {
+			return err
 		}
 	}
-	return false
+
+	return nil
 }
 
-// uninstallHelmRelease uninstalls a named helm release.
+// deleteUnusedNamespace deletes a namespace unless a workload other than the
+// helm workload instance given uses it.
+func deleteUnusedNamespace(
+	r *controller.Reconciler,
+	helmWorkloadInstance *v0.HelmWorkloadInstance,
+	namespace string,
+	kubeClient dynamic.Interface,
+	mapper *meta.RESTMapper,
+	log *logr.Logger,
+) error {
+	// leave a namespace that another workload still uses
+	used, err := workload_util.NamespaceUsedByAnotherWorkload(
+		r,
+		workload_util.NamespaceWorkload{
+			KubernetesRuntimeInstanceID: *helmWorkloadInstance.KubernetesRuntimeInstanceID,
+			HelmWorkloadInstanceID:      *helmWorkloadInstance.ID,
+		},
+		namespace,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to check for other workloads in namespace %s: %w", namespace, err)
+	}
+	if used {
+		log.Info("left namespace that another workload uses in place", "namespace", namespace)
+		return nil
+	}
+
+	// delete it and wait for it to be gone
+	if err := installer.DeleteNamespaces(kubeClient, mapper, []string{namespace}); err != nil {
+		return fmt.Errorf("failed to delete namespace %s: %w", namespace, err)
+	}
+
+	return nil
+}
+
+// uninstallHelmRelease uninstalls a named helm release.  Helm leaves the
+// namespaces the chart declared in place.
 func uninstallHelmRelease(
 	releaseName string,
 	actionConf *action.Configuration,
@@ -547,8 +670,7 @@ func uninstallHelmRelease(
 	uninstall := action.NewUninstall(actionConf)
 
 	// run uninstall action
-	_, err := uninstall.Run(releaseName)
-	if err != nil {
+	if _, err := uninstall.Run(releaseName); err != nil {
 		// If the release is not found, log a warning and continue — the
 		// Kubernetes resources may have already been removed or the Helm
 		// release was never successfully stored (e.g. a failed prior install).

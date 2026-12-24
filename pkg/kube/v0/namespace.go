@@ -3,6 +3,7 @@ package v0
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -17,6 +18,10 @@ import (
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
+
+// ErrNamespaceIncluded means resources bound for an existing namespace include
+// a namespace of their own.
+var ErrNamespaceIncluded = errors.New("manifests must not include a Namespace")
 
 // SetNamespaces adds the namespace resource and namespace assignment as needed
 // to an array of kubernetes workload resource instances.
@@ -90,17 +95,9 @@ func SetNamespacesWith(
 		}
 
 		// update the resource to set the namespace
-		updatedJSONDef, err := util.UpdateNamespace(*wri.JSONDefinition, namespace)
-		if err != nil {
-			return &processedWRIs, fmt.Errorf("failed to update JSON definition to set namespace: %w", err)
+		if err := setResourceNamespace(&wri, namespace); err != nil {
+			return &processedWRIs, err
 		}
-
-		// convert the resource back into a gorm.io/datatypes.JSON object
-		var jsonObj datatypes.JSON
-		if err := json.Unmarshal(updatedJSONDef, &jsonObj); err != nil {
-			return &processedWRIs, fmt.Errorf("failed to convert resource definition back into gorm JSON object type: %w", err)
-		}
-		wri.JSONDefinition = &jsonObj
 		processedWRIs = append(processedWRIs, wri)
 	}
 
@@ -112,11 +109,66 @@ func SetNamespacesWith(
 			return nil, fmt.Errorf("failed to create new workload resource instance for namespace: %w", err)
 		}
 
-		// move first resource to the back of the array, then prepend the namespace
-		processedWRIs = append(processedWRIs, processedWRIs[0])
-		processedWRIs[0] = *namespaceWRI
+		// prepend the namespace and keep the order the resources were declared in
+		processedWRIs = append([]v0.KubernetesWorkloadResourceInstance{*namespaceWRI}, processedWRIs...)
 	}
 	return &processedWRIs, nil
+}
+
+// PlaceInNamespace assigns every namespaced resource to a namespace that
+// something else owns. It adds no namespace resource, and returns
+// ErrNamespaceIncluded when the resources carry one.
+func PlaceInNamespace(
+	workloadResourceInstances *[]v0.KubernetesWorkloadResourceInstance,
+	namespace string,
+	isNamespaced func(jsonDef string) (bool, error),
+) (*[]v0.KubernetesWorkloadResourceInstance, error) {
+	placed := []v0.KubernetesWorkloadResourceInstance{}
+	for _, wri := range *workloadResourceInstances {
+		// refuse a namespace, which deleting these resources would delete
+		gvk, err := getGroupVersionKindFromJSON(*wri.JSONDefinition)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get GroupVersionKind for resource: %w", err)
+		}
+		if gvk.Group == "" && gvk.Kind == "Namespace" {
+			return nil, ErrNamespaceIncluded
+		}
+
+		// set the namespace on a namespaced resource
+		namespaced, err := isNamespaced(string(*wri.JSONDefinition))
+		if err != nil {
+			return nil, fmt.Errorf("failed to determine if workload resource instance is namespaced: %w", err)
+		}
+		if namespaced {
+			if err := setResourceNamespace(&wri, namespace); err != nil {
+				return nil, err
+			}
+		}
+		placed = append(placed, wri)
+	}
+
+	return &placed, nil
+}
+
+// setResourceNamespace writes a namespace into a resource's JSON definition.
+func setResourceNamespace(
+	workloadResourceInstance *v0.KubernetesWorkloadResourceInstance,
+	namespace string,
+) error {
+	// update the resource to set the namespace
+	updatedJSONDef, err := util.UpdateNamespace(*workloadResourceInstance.JSONDefinition, namespace)
+	if err != nil {
+		return fmt.Errorf("failed to update JSON definition to set namespace: %w", err)
+	}
+
+	// convert the resource back into a gorm.io/datatypes.JSON object
+	var jsonObj datatypes.JSON
+	if err := json.Unmarshal(updatedJSONDef, &jsonObj); err != nil {
+		return fmt.Errorf("failed to convert resource definition back into gorm JSON object type: %w", err)
+	}
+	workloadResourceInstance.JSONDefinition = &jsonObj
+
+	return nil
 }
 
 // managedNamespaceName returns the namespace threeport creates for a workload
