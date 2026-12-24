@@ -96,8 +96,9 @@ func getCollidingWorkloadInstance(
 		return "", fmt.Errorf("failed to get kubernetes workload instance with ID %d: %w", holderID, err)
 	}
 
-	// workloads that share no namespace are not peers
-	if namespaceOwnerID(holder) != namespaceOwnerID(k8sWorkloadInstance) {
+	// an object outside any namespace collides between workloads that share one
+	if live.GetNamespace() == "" &&
+		namespaceOwnerID(holder) != namespaceOwnerID(k8sWorkloadInstance) {
 		return "", nil
 	}
 

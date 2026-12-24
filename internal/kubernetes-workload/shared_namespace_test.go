@@ -174,17 +174,17 @@ func TestSharedNamespace(t *testing.T) {
 // TestCheckKubernetesWorkloadResourceInstanceCollision covers which live objects stop an instance's deploy.
 func TestCheckKubernetesWorkloadResourceInstanceCollision(t *testing.T) {
 	tests := []struct {
-		name    string
-		holder  func(f *sharedNamespaceFixture) uint
-		absent  bool
-		refused bool
+		name      string
+		holder    func(f *sharedNamespaceFixture) uint
+		absent    bool
+		refusedBy string
 	}{
 		{name: "no live object", absent: true},
 		{name: "an object with no workload label", holder: func(*sharedNamespaceFixture) uint { return 0 }},
 		{name: "its own object", holder: func(f *sharedNamespaceFixture) uint { return *f.joined.ID }},
 		{name: "an object of an instance that is gone", holder: func(*sharedNamespaceFixture) uint { return 999 }},
-		{name: "an object of an instance that shares no namespace", holder: func(f *sharedNamespaceFixture) uint { return *f.unrelated.ID }},
-		{name: "an object of the namespace owner", holder: func(f *sharedNamespaceFixture) uint { return *f.owner.ID }, refused: true},
+		{name: "an object of the namespace owner", holder: func(f *sharedNamespaceFixture) uint { return *f.owner.ID }, refusedBy: "owner"},
+		{name: "an object of an instance that uses the same namespace name", holder: func(f *sharedNamespaceFixture) uint { return *f.unrelated.ID }, refusedBy: "unrelated"},
 	}
 
 	for _, tt := range tests {
@@ -205,15 +205,40 @@ func TestCheckKubernetesWorkloadResourceInstanceCollision(t *testing.T) {
 				kubeClient,
 				mapper,
 			)
-			if !tt.refused {
+			if tt.refusedBy == "" {
 				require.NoError(t, err)
 				return
 			}
 
 			// a refusal names the object and the instance that holds it
-			require.ErrorContains(t, err, "ConfigMap/shared/app is already deployed by kubernetes workload instance owner")
+			require.ErrorContains(t, err, "ConfigMap/shared/app is already deployed by kubernetes workload instance "+tt.refusedBy)
 		})
 	}
+}
+
+// TestCheckKubernetesWorkloadResourceInstanceCollision_WithAClusterScopedObject
+// covers an object outside any namespace that a kubernetes workload deployed.
+func TestCheckKubernetesWorkloadResourceInstanceCollision_WithAClusterScopedObject(t *testing.T) {
+	// label a live object for the namespace owner
+	fixture := newSharedNamespaceFixture(t)
+	live := &unstructured.Unstructured{}
+	live.SetAPIVersion("rbac.authorization.k8s.io/v1")
+	live.SetKind("ClusterRole")
+	live.SetName("app")
+	live.SetLabels(map[string]string{
+		agent.KubernetesWorkloadInstanceLabelKey: fmt.Sprint(*fixture.owner.ID),
+	})
+	check := func(kubernetesWorkloadInstance *api.KubernetesWorkloadInstance) error {
+		return checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
+			fixture.reconciler,
+			kubernetesWorkloadInstance,
+			live,
+		)
+	}
+
+	// only an instance that joined the owner's namespace is refused
+	require.ErrorContains(t, check(fixture.joined), "kubernetes workload instance owner")
+	require.NoError(t, check(fixture.unrelated))
 }
 
 // TestCheckKubernetesWorkloadResourceInstanceCollision_WithAHelmWorkload covers
