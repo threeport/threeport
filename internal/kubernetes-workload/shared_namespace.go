@@ -18,6 +18,7 @@ import (
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
 	kube "github.com/threeport/threeport/pkg/kube/v0"
+	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
 // placeResources sets the namespace on each resource of a workload instance.
@@ -60,13 +61,22 @@ func namespaceOwnerID(k8sWorkloadInstance *api.KubernetesWorkloadInstance) uint 
 	return *k8sWorkloadInstance.ID
 }
 
-// getCollidingKubernetesWorkloadInstanceName returns the name of another kubernetes
-// workload instance in the shared namespace that deployed the live object, or "".
-func getCollidingKubernetesWorkloadInstanceName(
+// getCollidingWorkloadInstance returns the kind and name of another workload
+// instance in the same namespace that deployed the live object, or "".
+func getCollidingWorkloadInstance(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	live *unstructured.Unstructured,
 ) (string, error) {
+	// check for a helm workload instance
+	collidingHelmWorkloadInstanceName, err := getCollidingHelmWorkloadInstanceName(r, live)
+	if err != nil {
+		return "", err
+	}
+	if collidingHelmWorkloadInstanceName != "" {
+		return "helm workload instance " + collidingHelmWorkloadInstanceName, nil
+	}
+
 	// read which instance the live object is labelled for
 	holderID, err := strconv.ParseUint(live.GetLabels()[agent.KubernetesWorkloadInstanceLabelKey], 10, 64)
 	if err != nil || uint(holderID) == *k8sWorkloadInstance.ID {
@@ -87,11 +97,40 @@ func getCollidingKubernetesWorkloadInstanceName(
 		return "", nil
 	}
 
-	return *holder.Name, nil
+	return "kubernetes workload instance " + *holder.Name, nil
+}
+
+// getCollidingHelmWorkloadInstanceName returns the name of the helm workload
+// instance that released the live object into its namespace, or "".
+func getCollidingHelmWorkloadInstanceName(
+	r *controller.Reconciler,
+	live *unstructured.Unstructured,
+) (string, error) {
+	// read which instance the live object is labelled for
+	helmWorkloadInstanceID, err := strconv.ParseUint(live.GetLabels()[agent.HelmWorkloadInstanceLabelKey], 10, 64)
+	if err != nil {
+		return "", nil
+	}
+
+	// a label left by an instance that is gone holds nothing
+	helmWorkloadInstance, err := client.GetHelmWorkloadInstanceByID(r.APIClient, r.APIServer, uint(helmWorkloadInstanceID))
+	if errors.Is(err, client_lib.ErrObjectNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to get helm workload instance with ID %d: %w", helmWorkloadInstanceID, err)
+	}
+
+	// an object outside the release namespace was not put there by the release
+	if util.Deref(helmWorkloadInstance.ReleaseNamespace) != live.GetNamespace() {
+		return "", nil
+	}
+
+	return *helmWorkloadInstance.Name, nil
 }
 
 // checkKubernetesWorkloadResourceInstanceCollision returns an error when another
-// kubernetes workload instance in the shared namespace deployed the same object.
+// workload instance in the same namespace deployed the same object.
 func checkKubernetesWorkloadResourceInstanceCollision(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
@@ -116,14 +155,14 @@ func checkKubernetesWorkloadResourceInstanceCollision(
 }
 
 // checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject returns an error
-// when another kubernetes workload instance in the shared namespace deployed the live object.
+// when another workload instance in the same namespace deployed the live object.
 func checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
 	live *unstructured.Unstructured,
 ) error {
-	// find another kubernetes workload instance that deployed the object
-	collidingKubernetesWorkloadInstanceName, err := getCollidingKubernetesWorkloadInstanceName(
+	// find another workload instance that deployed the object
+	collidingWorkloadInstance, err := getCollidingWorkloadInstance(
 		r,
 		k8sWorkloadInstance,
 		live,
@@ -131,20 +170,20 @@ func checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
 	if err != nil {
 		return err
 	}
-	if collidingKubernetesWorkloadInstanceName == "" {
+	if collidingWorkloadInstance == "" {
 		return nil
 	}
 
 	return workload_util.SharedNamespaceError(fmt.Sprintf(
-		"%s is already deployed by kubernetes workload instance %s in the same namespace - rename it in one of the kubernetes workload definitions",
+		"%s is already deployed by %s in the same namespace - rename it in one of the workload definitions",
 		workloadObjectLabel(live),
-		collidingKubernetesWorkloadInstanceName,
+		collidingWorkloadInstance,
 	))
 }
 
 // deleteKubernetesObjectUnlessColliding deletes a Kubernetes object unless another
-// kubernetes workload instance in the shared namespace deployed it, or it is a
-// namespace that another workload uses.
+// workload instance in the same namespace deployed it, or it is a namespace that
+// another workload uses.
 func deleteKubernetesObjectUnlessColliding(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
@@ -163,7 +202,7 @@ func deleteKubernetesObjectUnlessColliding(
 	}
 
 	// leave an object this instance was refused
-	collidingKubernetesWorkloadInstanceName, err := getCollidingKubernetesWorkloadInstanceName(
+	collidingWorkloadInstance, err := getCollidingWorkloadInstance(
 		r,
 		k8sWorkloadInstance,
 		live,
@@ -171,11 +210,11 @@ func deleteKubernetesObjectUnlessColliding(
 	if err != nil {
 		return err
 	}
-	if collidingKubernetesWorkloadInstanceName != "" {
+	if collidingWorkloadInstance != "" {
 		log.Info(
 			"left kubernetes resource that belongs to another workload in place",
 			"resource", workloadObjectLabel(kubeObject),
-			"kubernetesWorkloadInstance", collidingKubernetesWorkloadInstanceName,
+			"workloadInstance", collidingWorkloadInstance,
 		)
 		return nil
 	}

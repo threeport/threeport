@@ -216,6 +216,62 @@ func TestCheckKubernetesWorkloadResourceInstanceCollision(t *testing.T) {
 	}
 }
 
+// TestCheckKubernetesWorkloadResourceInstanceCollision_WithAHelmWorkload covers
+// live objects that a helm workload deployed.
+func TestCheckKubernetesWorkloadResourceInstanceCollision_WithAHelmWorkload(t *testing.T) {
+	tests := []struct {
+		name    string
+		prepare func(f *sharedNamespaceFixture, helmWorkloadInstance *api.HelmWorkloadInstance)
+		refused bool
+	}{
+		{
+			name:    "a release in the same namespace",
+			prepare: func(*sharedNamespaceFixture, *api.HelmWorkloadInstance) {},
+			refused: true,
+		},
+		{
+			name: "a release that is gone",
+			prepare: func(f *sharedNamespaceFixture, helmWorkloadInstance *api.HelmWorkloadInstance) {
+				delete(f.api.helms, *helmWorkloadInstance.ID)
+			},
+		},
+		{
+			name: "a release in another namespace",
+			prepare: func(_ *sharedNamespaceFixture, helmWorkloadInstance *api.HelmWorkloadInstance) {
+				helmWorkloadInstance.ReleaseNamespace = util.Ptr("other")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// put the helm workload's object in the cluster
+			fixture := newSharedNamespaceFixture(t)
+			helmWorkloadInstance := fixture.addHelmWorkloadInstance("chart")
+			tt.prepare(fixture, helmWorkloadInstance)
+			live := sharedConfigMap("app", 0)
+			live.SetLabels(map[string]string{
+				agent.HelmWorkloadInstanceLabelKey: fmt.Sprint(*helmWorkloadInstance.ID),
+			})
+			kubeClient, mapper := fakeCluster(live)
+
+			// a kubernetes workload deploys an object of the same name
+			err := checkKubernetesWorkloadResourceInstanceCollision(
+				fixture.reconciler,
+				fixture.unrelated,
+				sharedConfigMap("app", *fixture.unrelated.ID),
+				kubeClient,
+				mapper,
+			)
+			if !tt.refused {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, "ConfigMap/shared/app is already deployed by helm workload instance chart")
+		})
+	}
+}
+
 // TestCheckKubernetesWorkloadResourceInstanceCollisionWithLiveObject_KeepsAnObjectCreatedDuringAnUpdate covers an object another kubernetes workload instance creates after an update found none.
 func TestCheckKubernetesWorkloadResourceInstanceCollisionWithLiveObject_KeepsAnObjectCreatedDuringAnUpdate(t *testing.T) {
 	// the owner's object appears right before the first create
@@ -441,6 +497,95 @@ func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
 			// the record of it goes either way
 			require.NotContains(t, fixture.api.wris, *resourceInstance.ID)
 		})
+	}
+}
+
+// configMapResourceInstances returns unsaved resource instances for config maps
+// a workload instance is about to create.
+func configMapResourceInstances(
+	t *testing.T,
+	instance *api.KubernetesWorkloadInstance,
+	names ...string,
+) []api.KubernetesWorkloadResourceInstance {
+	t.Helper()
+
+	// build one resource instance per name
+	var resourceInstances []api.KubernetesWorkloadResourceInstance
+	for _, name := range names {
+		manifest, err := sharedConfigMap(name, 0).MarshalJSON()
+		require.NoError(t, err)
+		resourceInstances = append(resourceInstances, api.KubernetesWorkloadResourceInstance{
+			JSONDefinition:               util.Ptr(datatypes.JSON(manifest)),
+			KubernetesWorkloadInstanceID: instance.ID,
+		})
+	}
+
+	return resourceInstances
+}
+
+// TestCreateResourceInstances_ChecksTheNamespaceOwner covers a namespace owner
+// that declares an object the instance that joined it created first: nothing is
+// recorded, so a retry records nothing twice.
+func TestCreateResourceInstances_ChecksTheNamespaceOwner(t *testing.T) {
+	// the second object belongs to the instance that joined
+	fixture := newSharedNamespaceFixture(t)
+	kubeClient, mapper := fakeCluster(sharedConfigMap("second", *fixture.joined.ID))
+
+	// the owner is refused before it creates the first
+	log := logr.Discard()
+	_, err := createResourceInstances(
+		fixture.reconciler,
+		fixture.owner,
+		&api.KubernetesWorkloadDefinition{Definition: api.Definition{Name: util.Ptr("owner")}},
+		configMapResourceInstances(t, fixture.owner, "first", "second"),
+		kubeClient,
+		mapper,
+		&log,
+	)
+	require.ErrorContains(t, err, "is already deployed by kubernetes workload instance joined")
+	require.Empty(t, fixture.api.wris)
+}
+
+// TestCreateResourceInstances_RetryRecordsEachResourceOnce covers a create that
+// fails after it recorded a resource and is tried again.
+func TestCreateResourceInstances_RetryRecordsEachResourceOnce(t *testing.T) {
+	// fail the first create of the second object
+	fixture := newSharedNamespaceFixture(t)
+	kubeClient, mapper := fakeCluster()
+	failed := false
+	kubeClient.PrependReactor("create", "configmaps", func(action kubetesting.Action) (bool, runtime.Object, error) {
+		object := action.(kubetesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		if object.GetName() == "second" && !failed {
+			failed = true
+			return true, nil, errors.New("create refused")
+		}
+		return false, nil, nil
+	})
+
+	// deploy, then retry
+	log := logr.Discard()
+	create := func() ([]agentapi.KubernetesWorkloadResourceInstance, error) {
+		return createResourceInstances(
+			fixture.reconciler,
+			fixture.owner,
+			&api.KubernetesWorkloadDefinition{Definition: api.Definition{Name: util.Ptr("owner")}},
+			configMapResourceInstances(t, fixture.owner, "first", "second"),
+			kubeClient,
+			mapper,
+			&log,
+		)
+	}
+	_, err := create()
+	require.ErrorContains(t, err, "create refused")
+	require.Len(t, fixture.api.wris, 1)
+	agentResourceInstances, err := create()
+	require.NoError(t, err)
+
+	// each resource has one record, and the agent watches both
+	require.Len(t, fixture.api.wris, 2)
+	require.Len(t, agentResourceInstances, 2)
+	for _, agentResourceInstance := range agentResourceInstances {
+		require.Contains(t, fixture.api.wris, agentResourceInstance.ThreeportID)
 	}
 }
 
