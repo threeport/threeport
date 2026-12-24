@@ -4,6 +4,8 @@ package helmworkload
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -653,10 +655,37 @@ func getHelmActionConfig(
 	return actionConfig, settings, kubeClient, mapper, nil
 }
 
+// maxHelmReleaseNameLen caps a derived helm release name. Helm rejects any
+// release name longer than 53 characters (ValidateReleaseName), and it appends
+// up to 10 characters of its own to names it generates, so we leave that much
+// headroom: 53 - 10 = 43.
+const maxHelmReleaseNameLen = 43
+
+// helmReleaseNameHashLen is the number of hex characters of the name hash kept
+// on the tail of a shortened release name to keep it unique.
+const helmReleaseNameHashLen = 8
+
 // helmReleaseName returns a standardized helm release name based on a helm
-// kubernetes workload instance name.
+// kubernetes workload instance name. If the derived name exceeds Helm's length
+// limit it is shortened to a readable prefix plus a hash of the full name, so
+// the result stays unique and never collides with a different instance's name.
 func helmReleaseName(helmWorkloadInstance *v0.HelmWorkloadInstance) string {
-	return fmt.Sprintf("%s-release", *helmWorkloadInstance.Name)
+	name := fmt.Sprintf("%s-release", *helmWorkloadInstance.Name)
+
+	// names that already fit are returned unchanged, so existing releases keep
+	// their current name
+	if len(name) <= maxHelmReleaseNameLen {
+		return name
+	}
+
+	// hash the full name so two long names that differ only in the truncated
+	// tail still produce different release names
+	sum := sha256.Sum256([]byte(name))
+	hash := hex.EncodeToString(sum[:])[:helmReleaseNameHashLen]
+
+	// keep a readable prefix, then "-" + hash, filling exactly maxHelmReleaseNameLen
+	prefixLen := maxHelmReleaseNameLen - helmReleaseNameHashLen - 1
+	return name[:prefixLen] + "-" + hash
 }
 
 // cleanLocalFiles removes all local files written by the helm workload instance
