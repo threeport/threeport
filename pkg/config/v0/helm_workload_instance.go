@@ -99,10 +99,11 @@ func (h *HelmWorkloadInstanceConfig) Get(
 		var namespaceOwner *KubernetesWorkloadInstanceValues
 		if helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID != nil {
 			owner, err := client_v0.GetKubernetesWorkloadInstanceByID(apiClient, apiEndpoint, *helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
-			if err == nil {
-				namespaceOwner = &KubernetesWorkloadInstanceValues{
-					Name: owner.Name,
-				}
+			if err != nil {
+				return nil, fmt.Errorf("failed to get kubernetes workload instance with ID %d that owns the namespace: %w", *helmWorkloadInstance.NamespaceKubernetesWorkloadInstanceID, err)
+			}
+			namespaceOwner = &KubernetesWorkloadInstanceValues{
+				Name: owner.Name,
 			}
 		}
 

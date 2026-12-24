@@ -921,4 +921,15 @@ func TestKubernetesWorkloadInstanceConfig_NamespaceOwner(t *testing.T) {
 		require.Equal(t, util.Ptr(uint(42)), written.NamespaceKubernetesWorkloadInstanceID)
 		require.Equal(t, owner, replaced.KubernetesWorkloadInstance.NamespaceKubernetesWorkloadInstance)
 	})
+
+	t.Run("get returns an error when the owner can't be read", func(t *testing.T) {
+		// name an owner the server doesn't answer for
+		endpoint, _ := namespaceOwnerServer(t, deployment, &api_v0.KubernetesWorkloadInstance{
+			Common:                                api_v0.Common{ID: util.Ptr(uint(3))},
+			Instance:                              api_v0.Instance{Name: util.Ptr("my-app")},
+			NamespaceKubernetesWorkloadInstanceID: util.Ptr(uint(43)),
+		})
+		_, err := newConfig(nil).Get(&http.Client{}, endpoint)
+		require.ErrorContains(t, err, "with ID 43 that owns the namespace")
+	})
 }

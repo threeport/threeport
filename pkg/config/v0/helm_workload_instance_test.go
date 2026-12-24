@@ -46,7 +46,8 @@ func helmNamespaceServer(
 				Common:     api.Common{ID: util.Ptr(uint(1))},
 				Definition: api.Definition{Name: util.Ptr("my-chart")},
 			})
-		case strings.HasPrefix(r.URL.Path, api.PathKubernetesWorkloadInstances):
+		case r.URL.Path == api.PathKubernetesWorkloadInstances+"/42",
+			r.URL.Path == api.PathKubernetesWorkloadInstances:
 			respondWithObject(t, w, api.KubernetesWorkloadInstance{
 				Common:   api.Common{ID: util.Ptr(uint(42))},
 				Instance: api.Instance{Name: util.Ptr("owner")},
@@ -103,6 +104,17 @@ func TestHelmWorkloadInstanceConfig_NamespaceOwner(t *testing.T) {
 		require.Equal(t, util.Ptr("owner-abc"), written.ReleaseNamespace)
 		require.Equal(t, util.Ptr(uint(42)), written.NamespaceKubernetesWorkloadInstanceID)
 		require.Equal(t, owner, replaced.HelmWorkloadInstance.NamespaceKubernetesWorkloadInstance)
+	})
+
+	t.Run("get returns an error when the owner can't be read", func(t *testing.T) {
+		// name an owner the server doesn't answer for
+		endpoint, _ := helmNamespaceServer(t, &api.HelmWorkloadInstance{
+			Common:                                api.Common{ID: util.Ptr(uint(3))},
+			Instance:                              api.Instance{Name: util.Ptr("my-chart")},
+			NamespaceKubernetesWorkloadInstanceID: util.Ptr(uint(43)),
+		})
+		_, err := newConfig(nil).Get(&http.Client{}, endpoint)
+		require.ErrorContains(t, err, "with ID 43 that owns the namespace")
 	})
 
 	t.Run("a defined instance passes the owner to its instance", func(t *testing.T) {
