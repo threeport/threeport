@@ -557,25 +557,25 @@ func (w *KubernetesWorkloadInstanceConfig) Delete(
 // Validate validates inputs to create kubernetes workload instances.
 func (w *KubernetesWorkloadInstanceConfig) Validate() error {
 	k8sWorkloadInstanceValues := w.KubernetesWorkloadInstance
-	multiError := util.MultiError{}
+	var validationErrors []error
 
 	// ensure name is set
 	if k8sWorkloadInstanceValues.Name == nil {
-		multiError.AppendError(errors.New("missing required field in config: Name"))
+		validationErrors = append(validationErrors, errors.New("missing required field in config: Name"))
 	}
 
 	// ensure kubernetes workload definition name is set
 	if k8sWorkloadInstanceValues.KubernetesWorkloadDefinition == nil || k8sWorkloadInstanceValues.KubernetesWorkloadDefinition.Name == nil {
-		multiError.AppendError(errors.New("missing required field in config: KubernetesWorkloadDefinition.Name"))
+		validationErrors = append(validationErrors, errors.New("missing required field in config: KubernetesWorkloadDefinition.Name"))
 	}
 
 	// ensure the namespace owner is named when there is one
 	if k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance != nil &&
 		k8sWorkloadInstanceValues.NamespaceKubernetesWorkloadInstance.Name == nil {
-		multiError.AppendError(errors.New("missing required field in config: NamespaceKubernetesWorkloadInstance.Name"))
+		validationErrors = append(validationErrors, errors.New("missing required field in config: NamespaceKubernetesWorkloadInstance.Name"))
 	}
 
-	return multiError.Error()
+	return errors.Join(validationErrors...)
 }
 
 // getNamespaceOwnerID returns the ID of the kubernetes workload instance a
