@@ -15,7 +15,7 @@ import (
 
 // instanceNamed returns a helm workload instance with the given name.
 func instanceNamed(name string) *v0.HelmWorkloadInstance {
-	return &v0.HelmWorkloadInstance{Name: strPtr(name)}
+	return &v0.HelmWorkloadInstance{Instance: v0.Instance{Name: strPtr(name)}}
 }
 
 func TestHelmReleaseNameShortNameUnchanged(t *testing.T) {
