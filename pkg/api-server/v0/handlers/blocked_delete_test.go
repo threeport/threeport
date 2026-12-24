@@ -19,13 +19,18 @@ import (
 // TestDeleteBlockedWhileScheduling_Responds409 covers an instance that joins a
 // namespace after the owner's delete was checked and before it is scheduled.
 func TestDeleteBlockedWhileScheduling_Responds409(t *testing.T) {
-	// store a namespace owner
+	// store a namespace owner and its definition
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
+		&api_v0.KubernetesWorkloadDefinition{},
 		&api_v0.KubernetesWorkloadInstance{},
 		&api_v0.AttachedObjectReference{},
 	))
+	require.NoError(t, db.Create(&api_v0.KubernetesWorkloadDefinition{
+		Definition:   api_v0.Definition{Name: util.Ptr("workload")},
+		YAMLDocument: util.Ptr("kind: ConfigMap"),
+	}).Error)
 	newInstance := func(name string, ownerID *uint) *api_v0.KubernetesWorkloadInstance {
 		return &api_v0.KubernetesWorkloadInstance{
 			Instance:                              api_v0.Instance{Name: &name},

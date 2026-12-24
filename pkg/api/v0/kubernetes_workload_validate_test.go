@@ -12,8 +12,16 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
+const (
+	// configMapManifest is a manifest that leaves its namespace to threeport.
+	configMapManifest = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: my-app\n"
+
+	// namespaceManifest is a manifest that includes its own namespace.
+	namespaceManifest = configMapManifest + "---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: my-app\n"
+)
+
 // setupKubernetesWorkloadInstanceDB returns an in-memory sqlite DB with the
-// kubernetes workload instance table migrated plus the
+// kubernetes workload tables migrated, a definition with ID 1 stored, and the
 // AttachedObjectReference table the relationship-tagged-field dispatcher
 // consults on every create/update.
 func setupKubernetesWorkloadInstanceDB(t *testing.T) *gorm.DB {
@@ -21,9 +29,14 @@ func setupKubernetesWorkloadInstanceDB(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(
+		&KubernetesWorkloadDefinition{},
 		&KubernetesWorkloadInstance{},
 		&AttachedObjectReference{},
 	))
+	require.NoError(t, db.Create(&KubernetesWorkloadDefinition{
+		Definition:   Definition{Name: util.Ptr("test-definition")},
+		YAMLDocument: util.Ptr(configMapManifest),
+	}).Error)
 	return db
 }
 
@@ -285,5 +298,78 @@ func TestNamespaceOwner_ImmutableOnUpdate(t *testing.T) {
 		err := db.Model(instance).
 			Updates(&KubernetesWorkloadInstance{Status: util.Ptr("Healthy")}).Error
 		require.NoError(t, err)
+	})
+}
+
+// TestNamespaceOwner_RejectsAManifestWithANamespace covers every write that
+// would leave an instance that joined a namespace with a second one.
+func TestNamespaceOwner_RejectsAManifestWithANamespace(t *testing.T) {
+	const expectErr = "must not include a Namespace"
+
+	// storeDefinition stores a definition with its own namespace
+	storeDefinition := func(t *testing.T, db *gorm.DB) *KubernetesWorkloadDefinition {
+		t.Helper()
+		definition := &KubernetesWorkloadDefinition{
+			Definition:   Definition{Name: util.Ptr("with-namespace")},
+			YAMLDocument: util.Ptr(namespaceManifest),
+		}
+		require.NoError(t, db.Create(definition).Error)
+		return definition
+	}
+
+	// storeJoined stores an instance that joined the namespace of another
+	storeJoined := func(t *testing.T, db *gorm.DB) *KubernetesWorkloadInstance {
+		t.Helper()
+		joined := newTestKubernetesWorkloadInstance()
+		joined.Name = util.Ptr("joined")
+		joined.NamespaceKubernetesWorkloadInstanceID = createNamespaceOwner(t, db).ID
+		require.NoError(t, db.Create(joined).Error)
+		return joined
+	}
+
+	t.Run("creating an instance that joins", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		instance := newTestKubernetesWorkloadInstance()
+		instance.NamespaceKubernetesWorkloadInstanceID = createNamespaceOwner(t, db).ID
+		instance.KubernetesWorkloadDefinitionID = storeDefinition(t, db).ID
+		require.ErrorContains(t, db.Create(instance).Error, expectErr)
+	})
+
+	t.Run("creating an instance whose definition does not exist", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		instance := newTestKubernetesWorkloadInstance()
+		instance.NamespaceKubernetesWorkloadInstanceID = createNamespaceOwner(t, db).ID
+		instance.KubernetesWorkloadDefinitionID = util.Ptr(uint(100))
+		require.ErrorContains(t, db.Create(instance).Error, "not found")
+	})
+
+	t.Run("adding a namespace to the definition", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		storeJoined(t, db)
+		var definition KubernetesWorkloadDefinition
+		require.NoError(t, db.First(&definition, 1).Error)
+
+		// a PATCH and a PUT are both refused, and name the instance
+		err := db.Model(&definition).Updates(&KubernetesWorkloadDefinition{
+			YAMLDocument: util.Ptr(namespaceManifest),
+		}).Error
+		require.ErrorContains(t, err, expectErr)
+		require.ErrorContains(t, err, "joined")
+		definition.YAMLDocument = util.Ptr(namespaceManifest)
+		require.ErrorContains(t, db.Save(&definition).Error, expectErr)
+
+		// a change that adds no namespace is accepted
+		definition.YAMLDocument = util.Ptr(configMapManifest + "data: {}\n")
+		require.NoError(t, db.Save(&definition).Error)
+	})
+
+	t.Run("a definition with no instance that joined is accepted", func(t *testing.T) {
+		db := setupKubernetesWorkloadInstanceDB(t)
+		createNamespaceOwner(t, db)
+		var definition KubernetesWorkloadDefinition
+		require.NoError(t, db.First(&definition, 1).Error)
+		require.NoError(t, db.Model(&definition).Updates(&KubernetesWorkloadDefinition{
+			YAMLDocument: util.Ptr(namespaceManifest),
+		}).Error)
 	})
 }

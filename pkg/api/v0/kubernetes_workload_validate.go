@@ -5,7 +5,10 @@ package v0
 import (
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 
+	yamlv3 "gopkg.in/yaml.v3"
 	gorm "gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
@@ -44,7 +47,81 @@ func (w *KubernetesWorkloadDefinition) beforeCreate(tx *gorm.DB) error {
 //
 //	lib "github.com/threeport/threeport/pkg/api/lib/v0"
 func (w *KubernetesWorkloadDefinition) beforeUpdate(tx *gorm.DB) error {
-	return nil
+	// leave a manifest that didn't change alone
+	changed, err := lib.IsFieldChanged(tx, "YAMLDocument")
+	if err != nil || !changed {
+		return err
+	}
+	incoming, ok := lib.IncomingValues(tx).(*KubernetesWorkloadDefinition)
+	if !ok {
+		return nil
+	}
+
+	return refuseNamespaceForJoinedInstances(tx, incoming.YAMLDocument)
+}
+
+// refuseNamespaceForJoinedInstances returns an error when a changed manifest
+// includes a Namespace and an instance of it deploys into a shared one.
+func refuseNamespaceForJoinedInstances(tx *gorm.DB, yamlDocument *string) error {
+	// a manifest with no namespace suits every instance
+	included, err := includesNamespace(yamlDocument)
+	if err != nil || !included {
+		return err
+	}
+
+	// lock the definition so no instance can join before this commits
+	stored, err := lib.LockObjectInDB(tx)
+	if err != nil {
+		return err
+	}
+
+	// find the instances that joined a namespace
+	var joined []KubernetesWorkloadInstance
+	if err := lib.NewCleanSession(tx).
+		Where("kubernetes_workload_definition_id = ?", *stored.(*KubernetesWorkloadDefinition).ID).
+		Where("namespace_kubernetes_workload_instance_id IS NOT NULL").
+		Order("id").
+		Find(&joined).Error; err != nil {
+		return fmt.Errorf("failed to find instances that share a namespace: %w", err)
+	}
+	var names []string
+	for _, instance := range joined {
+		names = append(names, *instance.Name)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+
+	return util.NewBadRequestError(fmt.Sprintf(
+		"YAMLDocument must not include a Namespace while these kubernetes workload instances deploy into a shared namespace: %s",
+		strings.Join(names, ", "),
+	))
+}
+
+// includesNamespace reports whether a manifest includes a Namespace resource.
+func includesNamespace(yamlDocument *string) (bool, error) {
+	// a missing manifest includes nothing
+	if yamlDocument == nil {
+		return false, nil
+	}
+
+	// read the kind of each document
+	decoder := yamlv3.NewDecoder(strings.NewReader(*yamlDocument))
+	for {
+		var resource struct {
+			Kind string `yaml:"kind"`
+		}
+		err := decoder.Decode(&resource)
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, util.NewBadRequestError(fmt.Sprintf("failed to parse YAMLDocument: %s", err))
+		}
+		if resource.Kind == "Namespace" {
+			return true, nil
+		}
+	}
 }
 
 // beforeDelete runs before the KubernetesWorkloadDefinition is deleted.
@@ -76,7 +153,50 @@ func (w *KubernetesWorkloadInstance) beforeCreate(tx *gorm.DB) error {
 		return err
 	}
 
-	return w.validateNamespaceOwner(tx)
+	// refuse a namespace this instance can't join
+	if err := w.validateNamespaceOwner(tx); err != nil {
+		return err
+	}
+
+	return w.validateJoinedManifest(tx)
+}
+
+// validateJoinedManifest returns an error when an instance that shares a
+// namespace deploys a manifest that includes one of its own.
+func (w *KubernetesWorkloadInstance) validateJoinedManifest(tx *gorm.DB) error {
+	// an instance that names no owner can include its namespace
+	if w.NamespaceKubernetesWorkloadInstanceID == nil || w.KubernetesWorkloadDefinitionID == nil {
+		return nil
+	}
+
+	// lock the definition so its manifest can't change before this commits
+	var definition KubernetesWorkloadDefinition
+	definitionID := *w.KubernetesWorkloadDefinitionID
+	err := lib.NewCleanSession(tx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		First(&definition, definitionID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"KubernetesWorkloadDefinitionID %d not found", definitionID,
+		))
+	}
+	if err != nil {
+		return fmt.Errorf("failed to load kubernetes workload definition with ID %d: %w", definitionID, err)
+	}
+
+	// refuse a second namespace
+	included, err := includesNamespace(definition.YAMLDocument)
+	if err != nil {
+		return err
+	}
+	if included {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"the YAMLDocument of kubernetes workload definition %s must not include a Namespace when NamespaceKubernetesWorkloadInstanceID is set",
+			*definition.Name,
+		))
+	}
+
+	return nil
 }
 
 // validateNamespaceOwner returns an error unless the instance this one shares
