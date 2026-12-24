@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/datatypes"
 
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -335,11 +336,11 @@ func TestKnownNamespacing(t *testing.T) {
 
 // TestManagedNamespace covers which namespace a set of resources runs in.
 func TestManagedNamespace(t *testing.T) {
-	namespace, err := managedNamespace([][]byte{[]byte(deploymentV1), []byte(namespaceTeam)})
+	namespace, err := workload_util.ManagedNamespace([][]byte{[]byte(deploymentV1), []byte(namespaceTeam)})
 	require.NoError(t, err)
 	assert.Equal(t, "team", namespace)
 
-	namespace, err = managedNamespace([][]byte{[]byte("null"), []byte(deploymentV1)})
+	namespace, err = workload_util.ManagedNamespace([][]byte{[]byte("null"), []byte(deploymentV1)})
 	require.NoError(t, err)
 	assert.Equal(t, "", namespace, "with no Namespace declared threeport manages one")
 }

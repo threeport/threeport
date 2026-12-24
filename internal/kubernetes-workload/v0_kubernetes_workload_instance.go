@@ -15,6 +15,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	agentapi "github.com/threeport/threeport/pkg/agent/api/v1alpha1"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
@@ -119,8 +120,8 @@ func v0KubernetesWorkloadInstanceCreated(
 	}
 
 	// wait for a shared namespace to be created by the workload that owns it
-	shared, err := sharedNamespace(r, k8sWorkloadInstance)
-	if errors.Is(err, errNamespaceOwnerNotReady) {
+	shared, err := workload_util.GetSharedNamespace(r, k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+	if errors.Is(err, workload_util.ErrNamespaceOwnerNotReady) {
 		log.V(1).Info(
 			"waiting on the owner of a shared namespace",
 			"namespaceKubernetesWorkloadInstanceID", *k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID,
@@ -353,7 +354,7 @@ func v0KubernetesWorkloadInstanceUpdated(
 	// manipulate namespace on kube resources as needed
 	processedWRIs := &[]v0.KubernetesWorkloadResourceInstance{}
 	if len(applied) > 0 {
-		shared, err := sharedNamespace(r, k8sWorkloadInstance)
+		shared, err := workload_util.GetSharedNamespace(r, k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
 		if err != nil {
 			return controller.Retry(err)
 		}

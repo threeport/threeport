@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	logr "github.com/go-logr/logr"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
@@ -137,11 +138,11 @@ func v0KubernetesWorkloadDefinitionUpdated(
 			existingJSON = append(existingJSON, *wrd.JSONDefinition)
 		}
 	}
-	namespaceBefore, err := managedNamespace(existingJSON)
+	namespaceBefore, err := workload_util.ManagedNamespace(existingJSON)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to determine namespace of stored resource definitions: %w", err))
 	}
-	namespaceAfter, err := managedNamespace(jsonObjects)
+	namespaceAfter, err := workload_util.ManagedNamespace(jsonObjects)
 	if err != nil {
 		return controller.Retry(definitionUpdateError(fmt.Sprintf("failed to determine namespace of YAML document: %s", err)))
 	}
@@ -322,7 +323,7 @@ func updateInstanceResources(
 	placed := []v0.KubernetesWorkloadResourceInstance{}
 	if len(renderedAfter) > 0 {
 		toPlace := append([]v0.KubernetesWorkloadResourceInstance{}, renderedAfter...)
-		shared, err := sharedNamespace(r, k8sWorkloadInstance)
+		shared, err := workload_util.GetSharedNamespace(r, k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
 		if err != nil {
 			return "", err
 		}

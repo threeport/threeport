@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/require"
 	"gorm.io/datatypes"
+	kubeerr "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -21,6 +23,8 @@ import (
 	kubetesting "k8s.io/client-go/testing"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
+	agentapi "github.com/threeport/threeport/pkg/agent/api/v1alpha1"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
 	tp_errors "github.com/threeport/threeport/pkg/errors/v0"
@@ -28,7 +32,15 @@ import (
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
 
-const sharedNamespaceName = "shared"
+const (
+	sharedNamespaceName = "shared"
+
+	// sharedNamespaceManifest is a namespace as a workload stores it
+	sharedNamespaceManifest = `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"shared"}}`
+
+	// sharedRuntimeID is the kubernetes runtime every fixture instance runs in
+	sharedRuntimeID uint = 1
+)
 
 // sharedNamespaceFixture is a namespace owner, an instance that joined its
 // namespace, and an instance with a namespace of its own.
@@ -51,6 +63,8 @@ func newSharedNamespaceFixture(t *testing.T) *sharedNamespaceFixture {
 			Common:                                api.Common{ID: threeportAPI.id()},
 			Instance:                              api.Instance{Name: util.Ptr(name)},
 			Reconciliation:                        api.Reconciliation{Reconciled: util.Ptr(false)},
+			KubernetesRuntimeInstanceID:           util.Ptr(sharedRuntimeID),
+			KubernetesWorkloadDefinitionID:        threeportAPI.id(),
 			NamespaceKubernetesWorkloadInstanceID: ownerID,
 		}
 		threeportAPI.instances[*instance.ID] = instance
@@ -100,35 +114,49 @@ func sharedConfigMap(name string, instanceID uint) *unstructured.Unstructured {
 	return object
 }
 
-// fakeCluster returns a cluster that holds the objects and serves config maps.
+// addHelmWorkloadInstance stores a helm workload instance released into the
+// shared namespace.
+func (f *sharedNamespaceFixture) addHelmWorkloadInstance(name string) *api.HelmWorkloadInstance {
+	helmWorkloadInstance := &api.HelmWorkloadInstance{
+		Common:                      api.Common{ID: f.api.id()},
+		Instance:                    api.Instance{Name: util.Ptr(name)},
+		KubernetesRuntimeInstanceID: util.Ptr(sharedRuntimeID),
+		ReleaseNamespace:            util.Ptr(sharedNamespaceName),
+	}
+	f.api.helms[*helmWorkloadInstance.ID] = helmWorkloadInstance
+
+	return helmWorkloadInstance
+}
+
+// fakeCluster returns a cluster that holds the objects and serves config maps
+// and namespaces.
 func fakeCluster(objects ...runtime.Object) (*fakedynamic.FakeDynamicClient, meta.RESTMapper) {
 	mapper := meta.NewDefaultRESTMapper([]schema.GroupVersion{{Version: "v1"}})
 	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: "ConfigMap"}, meta.RESTScopeNamespace)
+	mapper.Add(schema.GroupVersionKind{Version: "v1", Kind: workload_util.NamespaceKind}, meta.RESTScopeRoot)
 
 	return fakedynamic.NewSimpleDynamicClient(runtime.NewScheme(), objects...), mapper
 }
 
 // TestSharedNamespace covers where an instance finds the namespace it joins.
 func TestSharedNamespace(t *testing.T) {
-	const namespaceManifest = `{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"shared"}}`
-
 	t.Run("an instance that names no owner shares nothing", func(t *testing.T) {
 		fixture := newSharedNamespaceFixture(t)
-		namespace, err := sharedNamespace(fixture.reconciler, fixture.owner)
+		namespace, err := workload_util.GetSharedNamespace(fixture.reconciler, fixture.owner.NamespaceKubernetesWorkloadInstanceID)
 		require.NoError(t, err)
 		require.Empty(t, namespace)
 	})
 
 	t.Run("an owner that has not deployed is waited for", func(t *testing.T) {
 		fixture := newSharedNamespaceFixture(t)
-		_, err := sharedNamespace(fixture.reconciler, fixture.joined)
-		require.ErrorIs(t, err, errNamespaceOwnerNotReady)
+		_, err := workload_util.GetSharedNamespace(fixture.reconciler, fixture.joined.NamespaceKubernetesWorkloadInstanceID)
+		require.ErrorIs(t, err, workload_util.ErrNamespaceOwnerNotReady)
 	})
 
 	t.Run("the namespace the owner deployed is returned", func(t *testing.T) {
 		fixture := newSharedNamespaceFixture(t)
-		fixture.addResource(fixture.owner, namespaceManifest)
-		namespace, err := sharedNamespace(fixture.reconciler, fixture.joined)
+		fixture.addResource(fixture.owner, sharedNamespaceManifest)
+		namespace, err := workload_util.GetSharedNamespace(fixture.reconciler, fixture.joined.NamespaceKubernetesWorkloadInstanceID)
 		require.NoError(t, err)
 		require.Equal(t, sharedNamespaceName, namespace)
 	})
@@ -136,10 +164,10 @@ func TestSharedNamespace(t *testing.T) {
 	t.Run("a deployed owner with no namespace is an error the user sees", func(t *testing.T) {
 		fixture := newSharedNamespaceFixture(t)
 		fixture.owner.Reconciled = util.Ptr(true)
-		_, err := sharedNamespace(fixture.reconciler, fixture.joined)
+		_, err := workload_util.GetSharedNamespace(fixture.reconciler, fixture.joined.NamespaceKubernetesWorkloadInstanceID)
 		var withEvent *tp_errors.ErrWithEvent
 		require.ErrorAs(t, err, &withEvent)
-		require.False(t, errors.Is(err, errNamespaceOwnerNotReady))
+		require.False(t, errors.Is(err, workload_util.ErrNamespaceOwnerNotReady))
 	})
 }
 
@@ -282,6 +310,138 @@ func TestDeleteResourceInstances_LeavesAPeersObject(t *testing.T) {
 		Get(context.Background(), "app", metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Empty(t, fixture.api.wris)
+}
+
+// TestDeleteResourceInstances_KeepsANamespaceInUse covers which other workloads
+// keep the namespace that a deleted workload's manifests declare.
+func TestDeleteResourceInstances_KeepsANamespaceInUse(t *testing.T) {
+	now := util.Ptr(time.Now())
+	threeportWorkload := func(helmWorkloadInstance *api.HelmWorkloadInstance, deleted bool) runtime.Object {
+		object := &unstructured.Unstructured{Object: map[string]interface{}{
+			"apiVersion": agentapi.GroupVersion.String(),
+			"kind":       agentapi.ThreeportWorkloadKind,
+			"metadata":   map[string]interface{}{"name": fmt.Sprintf("helm-workload-instance-%d", *helmWorkloadInstance.ID)},
+		}}
+		if deleted {
+			object.SetDeletionTimestamp(&metav1.Time{Time: *now})
+		}
+		return object
+	}
+
+	tests := []struct {
+		name    string
+		prepare func(f *sharedNamespaceFixture) []runtime.Object
+		kept    bool
+	}{
+		{
+			name:    "no other workload",
+			prepare: func(*sharedNamespaceFixture) []runtime.Object { return nil },
+		},
+		{
+			name: "a helm workload released into it",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				f.addHelmWorkloadInstance("chart")
+				return nil
+			},
+			kept: true,
+		},
+		{
+			name: "a helm workload in another runtime",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				f.addHelmWorkloadInstance("chart").KubernetesRuntimeInstanceID = util.Ptr(uint(2))
+				return nil
+			},
+		},
+		{
+			name: "a helm workload that is still being uninstalled",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				helmWorkloadInstance := f.addHelmWorkloadInstance("chart")
+				helmWorkloadInstance.DeletionScheduled = now
+				return []runtime.Object{threeportWorkload(helmWorkloadInstance, false)}
+			},
+			kept: true,
+		},
+		{
+			name: "a helm workload that is uninstalled",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				helmWorkloadInstance := f.addHelmWorkloadInstance("chart")
+				helmWorkloadInstance.DeletionScheduled = now
+				return []runtime.Object{threeportWorkload(helmWorkloadInstance, true)}
+			},
+		},
+		{
+			name: "a kubernetes workload that declares it",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				f.addResource(f.unrelated, sharedNamespaceManifest)
+				return nil
+			},
+			kept: true,
+		},
+		{
+			name: "a kubernetes workload that has not deployed what it declares",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				id := f.api.id()
+				f.api.wrds[*id] = &api.KubernetesWorkloadResourceDefinition{
+					Common:                         api.Common{ID: id},
+					JSONDefinition:                 util.Ptr(datatypes.JSON(sharedNamespaceManifest)),
+					KubernetesWorkloadDefinitionID: f.unrelated.KubernetesWorkloadDefinitionID,
+				}
+				return nil
+			},
+			kept: true,
+		},
+		{
+			name: "a kubernetes workload that is being deleted too",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				f.addResource(f.unrelated, sharedNamespaceManifest)
+				f.unrelated.DeletionScheduled = now
+				return nil
+			},
+		},
+		{
+			name: "a kubernetes workload in another runtime",
+			prepare: func(f *sharedNamespaceFixture) []runtime.Object {
+				f.addResource(f.unrelated, sharedNamespaceManifest)
+				f.unrelated.KubernetesRuntimeInstanceID = util.Ptr(uint(2))
+				return nil
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// deploy the namespace, then add the other workload
+			fixture := newSharedNamespaceFixture(t)
+			resourceInstance := fixture.addResource(fixture.owner, sharedNamespaceManifest)
+			namespace := &unstructured.Unstructured{}
+			require.NoError(t, namespace.UnmarshalJSON([]byte(sharedNamespaceManifest)))
+			kubeClient, mapper := fakeCluster(append(tt.prepare(fixture), namespace)...)
+
+			// delete the workload that declares the namespace
+			log := logr.Discard()
+			require.NoError(t, deleteResourceInstances(
+				fixture.reconciler,
+				fixture.owner,
+				[]api.KubernetesWorkloadResourceInstance{resourceInstance},
+				kubeClient,
+				mapper,
+				&log,
+			))
+
+			// the namespace stays only while something else uses it
+			_, err := kubeClient.
+				Resource(schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}).
+				Get(context.Background(), sharedNamespaceName, metav1.GetOptions{})
+			if tt.kept {
+				require.NoError(t, err)
+			} else {
+				require.True(t, kubeerr.IsNotFound(err))
+			}
+
+			// the record of it goes either way
+			require.NotContains(t, fixture.api.wris, *resourceInstance.ID)
+		})
+	}
 }
 
 // TestDefinitionUpdate_PlacesNewResourcesInTheSharedNamespace covers a

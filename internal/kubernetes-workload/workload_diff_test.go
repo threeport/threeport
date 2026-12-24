@@ -18,6 +18,7 @@ import (
 	kubetesting "k8s.io/client-go/testing"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -411,7 +412,7 @@ func TestCompareLiveObjects_AcceptsAProposedNamespace(t *testing.T) {
 			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "app")
 		},
 		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
-			if object.GetKind() == namespaceKind {
+			if object.GetKind() == workload_util.NamespaceKind {
 				return object, nil
 			}
 			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "namespaces"}, object.GetNamespace())
@@ -661,7 +662,7 @@ func TestRemovedWorkloadObjects_CoversADroppedObject(t *testing.T) {
 	dropped := configMap("one")
 	dropped.SetName("extra")
 	namespace := configMap("one")
-	namespace.SetKind(namespaceKind)
+	namespace.SetKind(workload_util.NamespaceKind)
 	namespace.SetName("app")
 	namespace.SetNamespace("")
 	elsewhere := configMap("one")

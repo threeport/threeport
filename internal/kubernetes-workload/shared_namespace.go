@@ -12,72 +12,13 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	client_lib "github.com/threeport/threeport/pkg/client/lib/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
-	tp_errors "github.com/threeport/threeport/pkg/errors/v0"
-	event "github.com/threeport/threeport/pkg/event/v0"
 	kube "github.com/threeport/threeport/pkg/kube/v0"
-	util "github.com/threeport/threeport/pkg/util/v0"
 )
-
-// sharedNamespaceErrorReason is the event reason for a workload that can't
-// deploy into the namespace it shares.
-const sharedNamespaceErrorReason = "SharedNamespaceError"
-
-// errNamespaceOwnerNotReady means the workload that owns a shared namespace
-// has not created it yet.
-var errNamespaceOwnerNotReady = errors.New("namespace owner has not created its namespace")
-
-// sharedNamespace returns the namespace another workload instance owns and
-// this one deploys into, or "" when this one has its own namespace.
-func sharedNamespace(
-	r *controller.Reconciler,
-	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
-) (string, error) {
-	// an instance that names no owner has its own namespace
-	if k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID == nil {
-		return "", nil
-	}
-	ownerID := *k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID
-
-	// read the owner before its resources, so a reconciled owner has them all
-	owner, err := client.GetKubernetesWorkloadInstanceByID(r.APIClient, r.APIServer, ownerID)
-	if err != nil {
-		return "", fmt.Errorf("failed to get namespace owner with ID %d: %w", ownerID, err)
-	}
-	ownerResourceInstances, err := client.GetKubernetesWorkloadResourceInstancesByID(
-		r.APIClient,
-		r.APIServer,
-		ownerID,
-	)
-	if err != nil {
-		return "", fmt.Errorf("failed to get resources of namespace owner with ID %d: %w", ownerID, err)
-	}
-
-	// find the namespace the owner deployed
-	var jsonDefinitions [][]byte
-	for _, resourceInstance := range *ownerResourceInstances {
-		jsonDefinitions = append(jsonDefinitions, *resourceInstance.JSONDefinition)
-	}
-	namespace, err := managedNamespace(jsonDefinitions)
-	if err != nil {
-		return "", fmt.Errorf("failed to find namespace of owner with ID %d: %w", ownerID, err)
-	}
-	if namespace != "" {
-		return namespace, nil
-	}
-
-	// an owner with only cluster-scoped resources never creates a namespace
-	if owner.Reconciled != nil && *owner.Reconciled {
-		return "", sharedNamespaceError(fmt.Sprintf(
-			"kubernetes workload instance %s has no namespace to deploy into", *owner.Name,
-		))
-	}
-
-	return "", errNamespaceOwnerNotReady
-}
 
 // placeResources sets the namespace on each resource of a workload instance.
 // An empty shared namespace places them in the instance's own namespace.
@@ -100,7 +41,7 @@ func placeResources(
 	// the owner holds the shared namespace, so none is added
 	placed, err := kube.PlaceInNamespace(resourceInstances, shared, isNamespaced)
 	if errors.Is(err, kube.ErrNamespaceIncluded) {
-		return nil, sharedNamespaceError(fmt.Sprintf(
+		return nil, workload_util.SharedNamespaceError(fmt.Sprintf(
 			"failed to deploy into shared namespace %s: %s", shared, err,
 		))
 	}
@@ -194,7 +135,7 @@ func checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
 		return nil
 	}
 
-	return sharedNamespaceError(fmt.Sprintf(
+	return workload_util.SharedNamespaceError(fmt.Sprintf(
 		"%s is already deployed by kubernetes workload instance %s in the same namespace - rename it in one of the kubernetes workload definitions",
 		workloadObjectLabel(live),
 		collidingKubernetesWorkloadInstanceName,
@@ -202,7 +143,8 @@ func checkKubernetesWorkloadResourceInstanceCollisionWithLiveObject(
 }
 
 // deleteKubernetesObjectUnlessColliding deletes a Kubernetes object unless another
-// kubernetes workload instance in the shared namespace deployed it.
+// kubernetes workload instance in the shared namespace deployed it, or it is a
+// namespace that another workload uses.
 func deleteKubernetesObjectUnlessColliding(
 	r *controller.Reconciler,
 	k8sWorkloadInstance *api.KubernetesWorkloadInstance,
@@ -236,6 +178,26 @@ func deleteKubernetesObjectUnlessColliding(
 			"kubernetesWorkloadInstance", collidingKubernetesWorkloadInstanceName,
 		)
 		return nil
+	}
+
+	// leave a namespace that another workload still uses
+	if live.GetKind() == workload_util.NamespaceKind {
+		used, err := workload_util.NamespaceUsedByAnotherWorkload(
+			r,
+			workload_util.NamespaceWorkload{
+				KubernetesRuntimeInstanceID:  *k8sWorkloadInstance.KubernetesRuntimeInstanceID,
+				KubernetesWorkloadInstanceID: *k8sWorkloadInstance.ID,
+			},
+			live.GetName(),
+			kubeClient,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to check for other workloads in namespace %s: %w", live.GetName(), err)
+		}
+		if used {
+			log.Info("left namespace that another workload uses in place", "namespace", live.GetName())
+			return nil
+		}
 	}
 
 	return kube.DeleteResource(kubeObject, kubeClient, mapper)
@@ -275,17 +237,4 @@ func deleteResourceInstances(
 	}
 
 	return nil
-}
-
-// sharedNamespaceError is a failure to use a shared namespace, recorded as a
-// warning on the instance so the user who created it sees why.
-func sharedNamespaceError(message string) error {
-	return &tp_errors.ErrWithEvent{
-		Message: message,
-		Event: api.Event{
-			Type:   util.Ptr(event.TypeWarning),
-			Reason: util.Ptr(sharedNamespaceErrorReason),
-			Note:   util.Ptr(message),
-		},
-	}
 }
