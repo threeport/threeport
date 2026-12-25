@@ -277,6 +277,11 @@ func RemoveDataTypesJsonFromDataTypesJsonSlice(
 	kind string,
 	instances *datatypes.JSONSlice[datatypes.JSON],
 ) error {
+	// a nil list has nothing to remove
+	if instances == nil {
+		return nil
+	}
+
 	// find the object with this name and kind
 	for i, instance := range *instances {
 		unstructuredObject, err := DataTypesJsonToUnstructured(&instance)

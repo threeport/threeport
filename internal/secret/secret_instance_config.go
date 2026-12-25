@@ -229,6 +229,11 @@ func (c *SecretInstanceConfig) deleteSecretObjects() error {
 			return fmt.Errorf("failed to get helm workload instance: %w", err)
 		}
 
+		// nothing to remove if the secret was never attached to the workload
+		if helmWorkloadInstance.AdditionalResources == nil {
+			return nil
+		}
+
 		// remove secret objects
 		for _, object := range secretObjects {
 			if err = util.RemoveDataTypesJsonFromDataTypesJsonSlice(
