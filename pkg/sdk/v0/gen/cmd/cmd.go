@@ -81,6 +81,13 @@ func GenCmd(generator *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		}
 	}
 
+	// generate module tptctl plugin install contract test
+	if generator.Module {
+		if err := cli.GenPluginInstallContractTest(generator, sdkConfig); err != nil {
+			return fmt.Errorf("failed to generate module plugin install contract test: %w", err)
+		}
+	}
+
 	// generate module tptctl plugin CRUD commands
 	if generator.Module {
 		if err := cli.GenPluginCrudCmds(generator, sdkConfig); err != nil {

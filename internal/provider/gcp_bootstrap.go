@@ -301,10 +301,7 @@ func (i *KubernetesRuntimeInfraGKE) workloadIdentityNamespace() string {
 func (i *KubernetesRuntimeInfraGKE) getWorkloadIdentityMembers(workloadIdentityPool string) []string {
 	// bind the controllers that call Google as the cluster account
 	namespace := i.workloadIdentityNamespace()
-	accounts := []string{
-		installer.ThreeportGcpControllerName,
-		installer.ThreeportControlPlaneControllerName,
-	}
+	accounts := installer.ClusterAccountControllers()
 	members := make([]string, 0, len(accounts))
 	for _, account := range accounts {
 		members = append(members, fmt.Sprintf(

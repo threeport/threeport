@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	. "github.com/dave/jennifer/jen"
@@ -102,7 +101,7 @@ func GenNotifs(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				"notif",
 				"notif_gen.go",
 			)
-			if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+			if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 				cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			} else {
 				_, err := util.WriteCodeToFile(f, genFilepath, true)

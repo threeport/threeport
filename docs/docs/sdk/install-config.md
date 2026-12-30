@@ -51,7 +51,9 @@ func (h *widgetHooks) Flags(flags *pflag.FlagSet) {
 ```
 
 A module flag can't have the name or shorthand of a flag the install command
-already has. The install command stops with an error if one does.
+already has. That includes the flags every plugin command has:
+`--threeport-config`, `--provider-config`, `-i`/`--control-plane-name` and
+`-h`/`--help`. The plugin stops with an error if one does.
 
 Check the config in the `Validate` hook. It gets the filled config in
 `ctx.InstallConfig`:
@@ -120,7 +122,7 @@ Control who can read Secrets in the control plane's namespace accordingly.
 
 ## Install on a Child Control Plane
 
-An install on a child, with `--control-plane-name`, is run by the parent's
+An install on a child, with `--child-control-plane-name`, is run by the parent's
 control plane in an install job in the child's namespace. `--install-config` and
 module flags work with it:
 

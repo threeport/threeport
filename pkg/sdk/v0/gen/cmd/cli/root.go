@@ -102,7 +102,8 @@ func legacyRootCmdExclusionMessage(sdkConfig *sdk.SdkConfig) string {
 		"source code generation skipped for %s because %s is in ExcludeFiles, "+
 			"which keeps the module's own root command. "+
 			"That root command must call kube.AuthenticateToGkeAsOperator() unless the %s "+
-			"environment variable is set. "+
+			"environment variable is set, and must declare -i/--control-plane-name as a "+
+			"persistent flag, which newly generated commands no longer declare. "+
 			"To use the generated root command, remove %s from ExcludeFiles, "+
 			"move any module code that is not the root command into other files and delete %s",
 		rootCmdFilepath(sdkConfig),
@@ -257,6 +258,14 @@ func GenPluginRootCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Lit("Path to infra provider config directory (default is $HOME/.threeport/)."),
 			Line(),
 		),
+		Id("rootCmd").Dot("PersistentFlags").Call().Dot("StringVarP").Call(
+			Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
+			Lit("control-plane-name"),
+			Lit("i"),
+			Lit(""),
+			Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
+			Line(),
+		),
 		Qual("github.com/spf13/cobra", "OnInitialize").Call(
 			Func().Params().Block(
 				Id("cli").Dot("InitArgs").Call(Id("cliArgs")),
@@ -333,7 +342,7 @@ func GenPluginRootCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	// write code to file if not excluded by SDK config
 	genFilepath := rootCmdFilepath(sdkConfig)
 	switch {
-	case slices.Contains(sdkConfig.ExcludeFiles, genFilepath):
+	case util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath):
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 
 		// a module that maintains its own root_gen.go still clashes with a
@@ -348,6 +357,14 @@ func GenPluginRootCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		// the module opted out of generating its root command before it was
 		// boilerplate, so keep its own command and generate no second one
 		cli.Info(legacyRootCmdExclusionMessage(sdkConfig))
+
+		// a check measures how far the module's own command is from the
+		// generated one
+		if util.CheckEnabled() {
+			if err := util.CheckJenFile(f, scaffoldedRootCmdFilepath(sdkConfig), false); err != nil {
+				return err
+			}
+		}
 
 		// a root_gen.go from before the exclusion still clashes with root.go. Tell
 		// the developer, as the build fails on it otherwise with no hint why
@@ -365,6 +382,20 @@ func GenPluginRootCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		// root command and deleting it would remove that
 		if err := reportScaffoldedRootCmd(sdkConfig); err != nil {
 			cli.Warning(err.Error())
+		}
+
+		// a check reports how far an outdated scaffold is from the command the
+		// SDK generates now
+		if util.CheckEnabled() {
+			path, err := findScaffoldedRootCmd(sdkConfig)
+			if err != nil {
+				return err
+			}
+			if path != "" {
+				if err := util.CheckJenFile(f, path, false); err != nil {
+					return err
+				}
+			}
 		}
 	}
 

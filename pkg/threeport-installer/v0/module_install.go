@@ -1119,6 +1119,25 @@ func deleteModuleInstallSecrets(kubeClient dynamic.Interface, namespace, secretN
 	return deleteModuleInstallConfig(kubeClient, namespace, secretName)
 }
 
+// ModuleInstallArgs returns the arguments the install job passes to the module's
+// plugin. They are part of the contract between the control plane and every
+// module plugin, so the job and the generated plugin contract test both use
+// this function. A module namespace is passed only when the request named one.
+func ModuleInstallArgs(module *api.ModuleApi, moduleNamespace string) []string {
+	args := []string{
+		"install",
+		"--control-plane-image-namespace",
+		util.DerefString(module.ImageNamespace),
+		"--control-plane-image-tag",
+		util.DerefString(module.ImageTag),
+	}
+	if moduleNamespace != "" {
+		args = append(args, "--"+ModuleNamespaceFlag, moduleNamespace)
+	}
+
+	return args
+}
+
 // moduleInstallJob returns the job that runs one module install.  When
 // inputsSecret names a Secret, the job mounts the install config in it and
 // passes it to the plugin with --install-config.
@@ -1129,16 +1148,10 @@ func moduleInstallJob(
 	attempts int64,
 	inputsSecret string,
 ) *unstructured.Unstructured {
-	// pass a module namespace only when the request named one
-	args := []interface{}{
-		"install",
-		"--control-plane-image-namespace",
-		util.DerefString(module.ImageNamespace),
-		"--control-plane-image-tag",
-		util.DerefString(module.ImageTag),
-	}
-	if moduleNamespace != "" {
-		args = append(args, "--"+ModuleNamespaceFlag, moduleNamespace)
+	// the plugin's install command must accept exactly these arguments
+	args := []interface{}{}
+	for _, arg := range ModuleInstallArgs(module, moduleNamespace) {
+		args = append(args, arg)
 	}
 
 	// mount the install config and name it, so a plugin that predates

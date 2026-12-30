@@ -3,7 +3,6 @@ package apiserver
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 	"github.com/gertd/go-pluralize"
@@ -521,7 +520,7 @@ func GenCoreModuleRegistration(gen *gen.Generator, sdkConfig *sdk.SdkConfig) err
 		"v0",
 		"module_gen.go",
 	)
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)
@@ -1414,7 +1413,7 @@ func GenModuleRegistration(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		"v0",
 		"module_gen.go",
 	)
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)

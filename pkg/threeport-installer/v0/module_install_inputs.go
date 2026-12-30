@@ -55,12 +55,18 @@ func ModuleInputsSecretName(moduleKebab string) string {
 // adds one each time, and a list flag adds to a list that was already set.
 type recordingValue struct {
 	pflag.Value
-	name string
+	flag *pflag.Flag
 	sets []string
 }
 
-// Set records the string.
+// Set records the string.  pflag marks the flag as changed after it first sets
+// it, so a flag that isn't changed yet starts a new record.  That drops a
+// default the plugin contract test set to reset the flag, which the user didn't
+// pass.
 func (r *recordingValue) Set(s string) error {
+	if !r.flag.Changed {
+		r.sets = nil
+	}
 	r.sets = append(r.sets, s)
 
 	return nil
@@ -74,9 +80,43 @@ type ModuleFlags struct {
 	applied bool
 }
 
+// inheritedInstallFlags are the flags the install command gets from outside its
+// own flag set, by name, with their shorthands: the persistent flags of the
+// plugin's root command, and cobra's help flag.  They can't be looked up when the
+// module's flags are added, because the root command declares its flags later:
+// Go runs the init function of install_gen.go before that of root_gen.go.
+var inheritedInstallFlags = map[string]string{
+	"threeport-config":   "",
+	"provider-config":    "",
+	"control-plane-name": "i",
+	"help":               "h",
+}
+
+// checkInheritedFlags returns an error when a module flag has the name or
+// shorthand of a flag the install command inherits.  Cobra lets a command's own
+// flag hide an inherited one of the same name, so the module would take the
+// value meant for it: with --threeport-config, the install would connect to the
+// control plane in the default config.  It panics on the same shorthand.
+func checkInheritedFlags(flag *pflag.Flag) error {
+	if _, ok := inheritedInstallFlags[flag.Name]; ok {
+		return fmt.Errorf("module install flag --%s is already a flag of every plugin command", flag.Name)
+	}
+	for name, shorthand := range inheritedInstallFlags {
+		if shorthand != "" && flag.Shorthand == shorthand {
+			return fmt.Errorf(
+				"module install flag --%s uses shorthand -%s, which is already --%s on every plugin command",
+				flag.Name, shorthand, name,
+			)
+		}
+	}
+
+	return nil
+}
+
 // AddModuleFlags calls the module's Flags hook and adds the flags it defines to
 // flags, the install command's flag set.  It returns an error when a module
-// flag has the name or shorthand of a flag the install command already has.
+// flag has the name or shorthand of a flag the install command already has or
+// inherits.
 func AddModuleFlags(hooks ModuleInstallHooks, flags *pflag.FlagSet) (*ModuleFlags, error) {
 	// the hook writes to a scratch set so a clash is an error and not a panic
 	// from pflag
@@ -87,6 +127,9 @@ func AddModuleFlags(hooks ModuleInstallHooks, flags *pflag.FlagSet) (*ModuleFlag
 	var clash error
 	scratch.VisitAll(func(flag *pflag.Flag) {
 		if clash != nil {
+			return
+		}
+		if clash = checkInheritedFlags(flag); clash != nil {
 			return
 		}
 		if flags.Lookup(flag.Name) != nil {
@@ -103,7 +146,7 @@ func AddModuleFlags(hooks ModuleInstallHooks, flags *pflag.FlagSet) (*ModuleFlag
 			return
 		}
 
-		recorder := &recordingValue{Value: flag.Value, name: flag.Name}
+		recorder := &recordingValue{Value: flag.Value, flag: flag}
 		flag.Value = recorder
 		moduleFlags.values = append(moduleFlags.values, recorder)
 		flags.AddFlag(flag)
@@ -121,7 +164,7 @@ func (m *ModuleFlags) Changed() bool {
 		return false
 	}
 	for _, value := range m.values {
-		if len(value.sets) > 0 {
+		if value.flag.Changed {
 			return true
 		}
 	}
@@ -141,7 +184,7 @@ func (m *ModuleFlags) apply() error {
 	m.applied = true
 
 	for _, value := range m.values {
-		if len(value.sets) == 0 {
+		if !value.flag.Changed {
 			continue
 		}
 
@@ -149,12 +192,12 @@ func (m *ModuleFlags) apply() error {
 		// the value it has, which is the file's
 		if value.Value.Type() == "count" {
 			if err := value.Value.Set("0"); err != nil {
-				return fmt.Errorf("failed to reset module install flag --%s: %w", value.name, err)
+				return fmt.Errorf("failed to reset module install flag --%s: %w", value.flag.Name, err)
 			}
 		}
 		for _, set := range value.sets {
 			if err := value.Value.Set(set); err != nil {
-				return fmt.Errorf("invalid value %q for module install flag --%s: %w", set, value.name, err)
+				return fmt.Errorf("invalid value %q for module install flag --%s: %w", set, value.flag.Name, err)
 			}
 		}
 	}
