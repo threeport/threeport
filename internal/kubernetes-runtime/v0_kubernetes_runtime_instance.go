@@ -173,7 +173,56 @@ func runtimeAPIHost(endpoint *string) (string, error) {
 
 // v0KubernetesRuntimeInstanceUpdated performs reconciliation when a v0 KubernetesRuntimeInstance
 // has been updated.
+//
+// A pass that fails leaves the runtime marked not reconciled. The create pass
+// marks it reconciled once its infrastructure exists, so without this a cluster
+// whose bootstrap keeps failing reads as reconciled while nothing is installed
+// on it. The pass that finally succeeds marks it reconciled again.
 func v0KubernetesRuntimeInstanceUpdated(
+	r *controller.Reconciler,
+	kubernetesRuntimeInstance *v0.KubernetesRuntimeInstance,
+	log *logr.Logger,
+) (int64, error) {
+	delay, err := reconcileUpdatedRuntimeInstance(r, kubernetesRuntimeInstance, log)
+	if err != nil {
+		markRuntimeInstanceUnreconciled(
+			kubernetesRuntimeInstance,
+			func(update *v0.KubernetesRuntimeInstance) error {
+				_, updateErr := client.UpdateKubernetesRuntimeInstance(r.APIClient, r.APIServer, update)
+				return updateErr
+			},
+			log,
+		)
+	}
+
+	return delay, err
+}
+
+// markRuntimeInstanceUnreconciled records a failed pass on the runtime. It
+// writes only when the runtime is marked reconciled, so a failure that repeats
+// is one write rather than one per retry. A failed write is logged and does not
+// replace the error that is being retried.
+func markRuntimeInstanceUnreconciled(
+	kubernetesRuntimeInstance *v0.KubernetesRuntimeInstance,
+	update func(*v0.KubernetesRuntimeInstance) error,
+	log *logr.Logger,
+) {
+	if !kubernetesRuntimeInstance.AlreadyReconciled() {
+		return
+	}
+
+	unreconciled := &v0.KubernetesRuntimeInstance{
+		Common:         v0.Common{ID: kubernetesRuntimeInstance.ID},
+		Reconciliation: v0.Reconciliation{Reconciled: util.Ptr(false)},
+	}
+	if err := update(unreconciled); err != nil {
+		log.Error(err, "failed to mark the kubernetes runtime instance as not reconciled")
+	}
+}
+
+// reconcileUpdatedRuntimeInstance installs the compute space components on a
+// runtime and reports how the pass went.
+func reconcileUpdatedRuntimeInstance(
 	r *controller.Reconciler,
 	kubernetesRuntimeInstance *v0.KubernetesRuntimeInstance,
 	log *logr.Logger,
