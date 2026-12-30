@@ -671,6 +671,14 @@ go mod tidy
 The Threeport SDK provides [mage](https://magefile.org/) targets with convenient
 development utilities.  To see all available mage targets, simple run `mage`.
 
+When you change the Threeport version in `go.mod`, install the `threeport-sdk`
+version that matches it before you generate code again. See [Match the SDK to
+Your Module](install.md#match-the-sdk-to-your-module).
+
+```bash
+mage install:threeportSdk
+```
+
 Generate the module's API docs, which its API server serves through the core
 Threeport API at `swagger/<module API name>/index.html`. Run this again whenever
 the module's API objects change.
