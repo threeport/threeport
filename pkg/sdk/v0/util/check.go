@@ -236,14 +236,14 @@ func FinishCheck() (CheckReport, error) {
 
 // hasBoilerplateHeader returns true if the file starts with a comment holding
 // the boilerplate header. Only the leading comment counts: a file that quotes
-// the header further down is not boilerplate.
+// the header further down is not boilerplate. Generated YAML comments with #.
 func hasBoilerplateHeader(content []byte) bool {
 	for _, line := range strings.Split(string(content), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
 		case line == "":
 			continue
-		case strings.HasPrefix(line, "//"):
+		case strings.HasPrefix(line, "//"), strings.HasPrefix(line, "#"):
 			if strings.Contains(line, HeaderCommentGenNoEdit) {
 				return true
 			}
