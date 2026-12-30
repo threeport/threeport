@@ -199,6 +199,8 @@ func TestHasBoilerplateHeaderOnlyCountsTheLeadingComment(t *testing.T) {
 	assert.True(t, hasBoilerplateHeader([]byte("\n// other\n// "+HeaderCommentGenNoEdit+"\npackage x\n")))
 	assert.False(t, hasBoilerplateHeader([]byte("// "+HeaderCommentGenMod+"\n\npackage x\n")))
 	assert.False(t, hasBoilerplateHeader([]byte("package x\n\n// "+HeaderCommentGenNoEdit+"\n")))
+	assert.True(t, hasBoilerplateHeader([]byte("# "+HeaderCommentGenNoEdit+"\n\nname: x\n")))
+	assert.False(t, hasBoilerplateHeader([]byte("name: x\n\n# "+HeaderCommentGenNoEdit+"\n")))
 	assert.False(t, hasBoilerplateHeader(nil))
 }
 
