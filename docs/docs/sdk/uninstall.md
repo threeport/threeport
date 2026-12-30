@@ -72,6 +72,10 @@ Run the same command again. The uninstall records its progress in the ConfigMap
 from there. Once the checks have passed it only goes forward, so a rerun doesn't
 check for objects again.
 
+Only one uninstall of a module runs at a time. A second command is refused while
+the first is running. An uninstall that was killed looks as if it might still be
+running, so the next one waits 20 seconds to make sure, then takes over.
+
 Until it finishes, the control plane doesn't restart, repair or redeploy the
 module, and an install of the module is refused.
 

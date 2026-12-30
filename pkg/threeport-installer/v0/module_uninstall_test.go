@@ -140,6 +140,7 @@ type uninstallTestHooks struct {
 	config *uninstallTestConfig
 	refuse error
 	onPre  func()
+	onPost func()
 	pre    []ModuleInstallContext
 	post   []ModuleInstallContext
 }
@@ -161,6 +162,9 @@ func (h *uninstallTestHooks) PreUninstall(ctx *ModuleInstallContext) error {
 
 func (h *uninstallTestHooks) PostUninstall(ctx *ModuleInstallContext) error {
 	h.post = append(h.post, *ctx)
+	if h.onPost != nil {
+		h.onPost()
+	}
 
 	return nil
 }
@@ -171,6 +175,9 @@ func newUninstallWorld(t *testing.T) *uninstallWorld {
 	setForTest(t, &moduleUninstallSettle, 0)
 	setForTest(t, &moduleTablesPollInterval, 0)
 	setForTest(t, &restoreWritersPollInterval, time.Millisecond)
+	setForTest(t, &uninstallHoldRenewal, time.Hour)
+	setForTest(t, &uninstallHoldTimeout, 2*time.Millisecond)
+	setForTest(t, &uninstallHoldPoll, time.Millisecond)
 
 	w := &uninstallWorld{t: t, hooks: &uninstallTestHooks{config: &uninstallTestConfig{Region: "default"}}}
 	module := testModuleApiWithEndpoint(7, uninstallTestName, uninstallTestApi, uninstallTestNamespace)
@@ -913,6 +920,90 @@ func TestUninstallKeepsItsChoiceAboutTheTables(t *testing.T) {
 	}
 }
 
+// TestUninstallIsRefusedWhileAnotherRuns covers a second command that is run while
+// the first is going, before and after it has started to remove the module.
+func TestUninstallIsRefusedWhileAnotherRuns(t *testing.T) {
+	for name, set := range map[string]func(w *uninstallWorld, second func()){
+		"while it checks":  func(w *uninstallWorld, second func()) { w.hooks.onPre = second },
+		"while it removes": func(w *uninstallWorld, second func()) { w.hooks.onPost = second },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newUninstallWorld(t)
+			setForTest(t, &uninstallHoldRenewal, time.Millisecond)
+			setForTest(t, &uninstallHoldTimeout, 10*time.Second)
+			ran := 0
+			set(w, func() {
+				ran++
+				before, err := readModuleUninstall(w.kube, uninstallTestPlane, "example")
+				require.NoError(t, err)
+				err = UninstallModule(w.uninstall())
+				require.ErrorIs(t, err, ErrModuleUninstalling)
+				require.ErrorContains(t, err, "another uninstall of module example is running")
+
+				// what protects the first is as it was
+				after, err := readModuleUninstall(w.kube, uninstallTestPlane, "example")
+				require.NoError(t, err)
+				delete(before, uninstallRenewedKey)
+				delete(after, uninstallRenewedKey)
+				require.Equal(t, before, after)
+				if module := w.module(); module != nil {
+					require.True(t, boolSet(module.UninstallStarted))
+				}
+			})
+			require.NoError(t, UninstallModule(w.uninstall()))
+			require.Equal(t, 1, ran, "the second command ran a hook")
+			w.requireRemoved()
+		})
+	}
+}
+
+// TestAnUninstallThatWasTakenOverUndoesNothing covers a run that stalls during its
+// checks for so long that another takes over and starts to remove the module.
+// When it goes on, its checks fail, and it must leave the flag and the progress
+// that keep the module stopped.
+func TestAnUninstallThatWasTakenOverUndoesNothing(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.tablesFail = true
+	w.hooks.onPre = func() {
+		w.hooks.onPre = nil
+		require.ErrorContains(t, UninstallModule(w.uninstall()), "failed to drop the tables")
+		w.hooks.refuse = errors.New("the module does not answer")
+	}
+	err := UninstallModule(w.uninstall())
+	require.ErrorContains(t, err, "the module does not answer")
+	require.ErrorContains(t, err, "another uninstall of module example took over")
+
+	require.True(t, boolSet(w.module().UninstallStarted), "the flag was cleared")
+	progress, err := readModuleUninstall(w.kube, uninstallTestPlane, "example")
+	require.NoError(t, err)
+	require.Equal(t, uninstallDone, progress[uninstallCheckedKey])
+	require.Zero(t, w.replicas(uninstallTestApi))
+
+	// neither run is left holding it
+	w.tablesFail, w.hooks.refuse = false, nil
+	setForTest(t, &uninstallHoldTimeout, time.Hour)
+	require.NoError(t, UninstallModule(w.uninstall()))
+	w.requireRemoved()
+}
+
+// TestAnUninstallThatWasTakenOverStops covers a run that passed its checks and
+// stalls before it removes anything more.
+func TestAnUninstallThatWasTakenOverStops(t *testing.T) {
+	w := newUninstallWorld(t)
+	run, err := prepareModuleUninstall(w.uninstall())
+	require.NoError(t, err)
+	require.NoError(t, run.start())
+	require.NoError(t, run.check())
+
+	keep := w.uninstall()
+	keep.KeepData = true
+	require.NoError(t, UninstallModule(keep))
+	require.ErrorIs(t, run.record(uninstallTablesKey, uninstallTablesDropping), ErrModuleUninstalling)
+	require.ErrorIs(t, run.hold.remove(), ErrModuleUninstalling)
+	run.release()
+	require.False(t, w.exists(moduleConfigMapGVR, uninstallTestPlane, moduleUninstallName("example")))
+}
+
 // TestUninstallStopsDroppingTablesItIsToKeep covers a rerun that asks to keep the
 // tables while the Job of the run before it is still dropping them.
 func TestUninstallStopsDroppingTablesItIsToKeep(t *testing.T) {
@@ -934,12 +1025,12 @@ func TestUninstallStopsDroppingTablesItIsToKeep(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, uninstallTablesDropping, progress[uninstallTablesKey])
 
-	// it is stopped before anything else changes
+	// it is stopped before anything else of the module changes
 	refuse = false
 	w.kube.ClearActions()
 	require.NoError(t, UninstallModule(uninstall))
 	for _, action := range w.kube.Actions() {
-		if verb := action.GetVerb(); verb != "get" && verb != "list" {
+		if verb := action.GetVerb(); verb != "get" && verb != "list" && action.GetResource() != moduleConfigMapGVR {
 			require.Equal(t, "delete jobs", verb+" "+action.GetResource().Resource)
 
 			break

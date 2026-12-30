@@ -205,6 +205,9 @@ type moduleUninstallRun struct {
 
 	// What earlier runs, and this one, have recorded.
 	progress map[string]string
+
+	// What keeps another run from overlapping this one, once it has started.
+	hold *moduleUninstallHold
 }
 
 // UninstallModule removes a module from a control plane: its deployments, its
@@ -214,8 +217,9 @@ type moduleUninstallRun struct {
 // It refuses, and changes nothing, while objects the module serves exist or when
 // the PreUninstall hook returns an error.  After that it only goes forward.
 // Progress is recorded in a ConfigMap in the control plane's namespace, so an
-// uninstall that was interrupted finishes when it is run again.  Uninstalling a
-// module that isn't installed succeeds.
+// uninstall that was interrupted finishes when it is run again.  Only one run of a
+// module's uninstall goes ahead at a time.  Uninstalling a module that isn't
+// installed succeeds.
 func UninstallModule(uninstall ModuleUninstall) error {
 	run, err := prepareModuleUninstall(uninstall)
 	if err != nil {
@@ -226,6 +230,7 @@ func UninstallModule(uninstall ModuleUninstall) error {
 
 		return nil
 	}
+	defer run.release()
 	if err := run.start(); err != nil {
 		return err
 	}
@@ -246,7 +251,12 @@ func UninstallModule(uninstall ModuleUninstall) error {
 		run.deleteRegistration,
 		run.finish,
 	} {
-		if err := step(); err != nil {
+		// stop here if another run has taken over
+		err := run.hold.record(nil)
+		if err == nil {
+			err = step()
+		}
+		if err != nil {
 			return fmt.Errorf("the uninstall did not finish, run it again to continue: %w", err)
 		}
 	}
@@ -449,11 +459,30 @@ func (run *moduleUninstallRun) checkNamespace(moduleApis []api.ModuleApi) error 
 // objects on the module's routes.  The ConfigMap is written first, so there is
 // no time when the flag is set and nothing says why.
 func (run *moduleUninstallRun) start() error {
+	hold := newModuleUninstallHold(run.Context.KubeClient, run.Context.ControlPlaneNamespace, run.Module)
 	if run.progress == nil {
-		if err := run.createProgress(); err != nil {
+		if err := run.createProgress(hold); err != nil {
 			return err
 		}
+		run.hold = hold
+	} else {
+		if err := hold.take(); err != nil {
+			return err
+		}
+		run.hold = hold
+
+		// the run that had it may have gone on after this one read its progress
+		current, err := prepareModuleUninstall(run.ModuleUninstall)
+		if err != nil {
+			return err
+		}
+		if current == nil || current.progress == nil {
+			return hold.lost()
+		}
+		current.hold = hold
+		*run = *current
 	}
+	hold.keep()
 
 	wasSet, err := run.ensureStarted()
 	if err != nil {
@@ -711,11 +740,24 @@ func listRegisteredObjects(apiClient *http.Client, apiEndpoint, path string) (*[
 	return &objects, nil
 }
 
+// release lets another run of the uninstall start.
+func (run *moduleUninstallRun) release() {
+	if run.hold != nil {
+		run.hold.release()
+	}
+}
+
 // refuse ends an uninstall that removed nothing, so the module works as it did
 // before, and returns the reason.  The flag is cleared before the ConfigMap is
 // deleted, so a failure between the two leaves a record of the uninstall that a
 // rerun continues from.
+//
+// If another run has taken over it may have passed the checks and started to
+// remove the module, which the flag and the ConfigMap protect, so both are left.
 func (run *moduleUninstallRun) refuse(reason error) error {
+	if err := run.hold.record(nil); err != nil {
+		return errors.Join(reason, err)
+	}
 	if run.moduleApi != nil {
 		if _, err := run.setStarted(false); err != nil && !errors.Is(err, client_lib.ErrObjectNotFound) {
 			return errors.Join(reason, fmt.Errorf(
@@ -723,7 +765,7 @@ func (run *moduleUninstallRun) refuse(reason error) error {
 			))
 		}
 	}
-	if err := run.deleteProgress(); err != nil {
+	if err := run.hold.remove(); err != nil {
 		return errors.Join(reason, err)
 	}
 
@@ -916,6 +958,10 @@ func (run *moduleUninstallRun) runTablesJob(deployment *unstructured.Unstructure
 		return fmt.Errorf("failed to admit module %s to the database: %w", run.Module, err)
 	}
 
+	// a run that took over may be keeping the tables
+	if err := run.hold.record(nil); err != nil {
+		return err
+	}
 	if _, err := jobs.Create(context.Background(), job, metav1.CreateOptions{}); err != nil {
 		return fmt.Errorf("failed to create job %s: %w", job.GetName(), err)
 	}
@@ -1169,7 +1215,7 @@ func (run *moduleUninstallRun) finish() error {
 		}
 	}
 
-	return run.deleteProgress()
+	return run.hold.remove()
 }
 
 // moduleUninstallName returns the name of the ConfigMap that records a module's
@@ -1203,8 +1249,9 @@ func readModuleUninstall(kubeClient dynamic.Interface, namespace, moduleKebab st
 	return progress, nil
 }
 
-// createProgress creates the ConfigMap that records the uninstall.
-func (run *moduleUninstallRun) createProgress() error {
+// createProgress creates the ConfigMap that records the uninstall, held by this
+// run.
+func (run *moduleUninstallRun) createProgress(hold *moduleUninstallHold) error {
 	progress := map[string]string{uninstallNamespaceKey: run.Context.ModuleNamespace}
 	if run.namespacePresent {
 		namespace, err := run.Context.KubeClient.Resource(namespaceGVR).Get(
@@ -1217,6 +1264,9 @@ func (run *moduleUninstallRun) createProgress() error {
 	}
 	data := map[string]interface{}{}
 	for key, value := range progress {
+		data[key] = value
+	}
+	for key, value := range hold.data() {
 		data[key] = value
 	}
 
@@ -1248,30 +1298,10 @@ func (run *moduleUninstallRun) createProgress() error {
 
 // record records a step of the uninstall.
 func (run *moduleUninstallRun) record(key, value string) error {
-	name := moduleUninstallName(run.Module)
-	patch, err := json.Marshal(map[string]interface{}{"data": map[string]string{key: value}})
-	if err != nil {
-		return fmt.Errorf("failed to encode uninstall progress: %w", err)
-	}
-	if _, err := run.Context.KubeClient.Resource(moduleConfigMapGVR).Namespace(run.Context.ControlPlaneNamespace).Patch(
-		context.Background(), name, types.MergePatchType, patch, metav1.PatchOptions{},
-	); err != nil {
-		return fmt.Errorf("failed to record uninstall progress %s: %w", name, err)
+	if err := run.hold.record(map[string]string{key: value}); err != nil {
+		return err
 	}
 	run.progress[key] = value
-
-	return nil
-}
-
-// deleteProgress deletes the ConfigMap that records the uninstall.
-func (run *moduleUninstallRun) deleteProgress() error {
-	name := moduleUninstallName(run.Module)
-	err := run.Context.KubeClient.Resource(moduleConfigMapGVR).Namespace(run.Context.ControlPlaneNamespace).Delete(
-		context.Background(), name, metav1.DeleteOptions{},
-	)
-	if err != nil && !k8serrors.IsNotFound(err) {
-		return fmt.Errorf("failed to delete uninstall progress %s: %w", name, err)
-	}
 
 	return nil
 }
