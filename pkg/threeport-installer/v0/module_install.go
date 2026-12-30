@@ -883,15 +883,12 @@ func moduleInstallConfig(
 	return yaml.Marshal(config)
 }
 
-// moduleInstallJob returns the job that runs one module install.
-func moduleInstallJob(
-	namespace, kebab string,
-	module *api.ModuleApi,
-	moduleNamespace string,
-	attempts int64,
-) *unstructured.Unstructured {
-	// pass a module namespace only when the request named one
-	args := []interface{}{
+// ModuleInstallArgs returns the arguments the install job passes to the module's
+// plugin. They are part of the contract between the control plane and every
+// module plugin, so the job and the generated plugin contract test both use
+// this function. A module namespace is passed only when the request named one.
+func ModuleInstallArgs(module *api.ModuleApi, moduleNamespace string) []string {
+	args := []string{
 		"install",
 		"--control-plane-image-namespace",
 		util.DerefString(module.ImageNamespace),
@@ -900,6 +897,22 @@ func moduleInstallJob(
 	}
 	if moduleNamespace != "" {
 		args = append(args, "--"+ModuleNamespaceFlag, moduleNamespace)
+	}
+
+	return args
+}
+
+// moduleInstallJob returns the job that runs one module install.
+func moduleInstallJob(
+	namespace, kebab string,
+	module *api.ModuleApi,
+	moduleNamespace string,
+	attempts int64,
+) *unstructured.Unstructured {
+	// the plugin's install command must accept exactly these arguments
+	args := []interface{}{}
+	for _, arg := range ModuleInstallArgs(module, moduleNamespace) {
+		args = append(args, arg)
 	}
 
 	// label the pod the database admits, mount the config, and run the install
