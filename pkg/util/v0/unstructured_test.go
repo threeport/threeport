@@ -97,6 +97,12 @@ func TestUnstructured_JSONRoundtripAndRemove(t *testing.T) {
 			t.Fatalf("remaining=%q, want %q", out.GetName(), "b")
 		}
 	})
+
+	t.Run("RemoveDataTypesJsonFromDataTypesJsonSlice accepts nil list", func(t *testing.T) {
+		if err := RemoveDataTypesJsonFromDataTypesJsonSlice("a", "ConfigMap", nil); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
 }
 
 func TestUnstructuredToYaml(t *testing.T) {
