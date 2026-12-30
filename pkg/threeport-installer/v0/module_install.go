@@ -1042,9 +1042,11 @@ func secretExists(kubeClient dynamic.Interface, namespace, name string) (bool, e
 	return true, nil
 }
 
-// moduleInputsFingerprint returns a short hash of the install config in a Secret,
-// or an empty string when the Secret isn't there.  It changes when the config
-// does, so it tells one request's staged config from another's.
+// moduleInputsFingerprint returns the SHA-256 digest of the install config in a
+// Secret, in hex, or an empty string when the Secret isn't there.  It changes
+// when the config does, so it tells one request's staged config from another's.
+// A pass reads it to decide whether a finished job ran a request's config, and
+// so whether that config is deleted, so the digest is kept whole.
 func moduleInputsFingerprint(kubeClient dynamic.Interface, namespace, name string) (string, error) {
 	// a request that staged none has no Secret to read
 	if name == "" {
@@ -1065,7 +1067,7 @@ func moduleInputsFingerprint(kubeClient dynamic.Interface, namespace, name strin
 	}
 	sum := sha256.Sum256([]byte(contents))
 
-	return hex.EncodeToString(sum[:8]), nil
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // ranOtherInputs reports whether a job ran a different install config than the

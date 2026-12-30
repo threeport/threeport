@@ -2,7 +2,9 @@ package v0
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"testing"
@@ -650,4 +652,43 @@ func TestTheControllerFindsTheConfigNamedInTheRequest(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Equal(t, ModuleInstallInputsSecretName("example", installControlPlaneNamespace, s.inputsID), s.mountedInputs())
+}
+
+// TestTheFingerprintOfAStagedConfigIsTheWholeDigest covers the value a job records
+// for the config it mounted and a later pass compares: it is the full SHA-256 of
+// the Secret's config, not part of it, so whether a finished job's success counts
+// for a request, and so whether that request's staged config is deleted, never
+// rests on a truncated hash.
+func TestTheFingerprintOfAStagedConfigIsTheWholeDigest(t *testing.T) {
+	s := newStagedInstall(t, "abc")
+	s.stage("first")
+	first := s.stagedName()
+	s.stage("second")
+	second := s.stagedName()
+
+	fingerprint := func(name string) string {
+		value, err := moduleInputsFingerprint(s.kubeClient, installControlPlaneNamespace, name)
+		require.NoError(t, err)
+
+		return value
+	}
+	one, two := fingerprint(first), fingerprint(second)
+
+	// the whole SHA-256, as hex, of the config as the Secret holds it
+	secret, err := s.kubeClient.Resource(secretsResource).Namespace(installControlPlaneNamespace).
+		Get(context.Background(), first, metav1.GetOptions{})
+	require.NoError(t, err)
+	contents, _, err := unstructured.NestedString(secret.Object, "data", ModuleInputsKey)
+	require.NoError(t, err)
+	sum := sha256.Sum256([]byte(contents))
+	require.Equal(t, hex.EncodeToString(sum[:]), one)
+	require.Len(t, one, 64)
+
+	// another config has another fingerprint, and the same one the same
+	require.NotEqual(t, one, two)
+	require.Equal(t, one, fingerprint(first))
+
+	// there is none for a request that staged nothing or for a Secret that isn't there
+	require.Empty(t, fingerprint(""))
+	require.Empty(t, fingerprint("module-install-example-00000000-inputs"))
 }
