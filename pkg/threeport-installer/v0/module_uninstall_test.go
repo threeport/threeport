@@ -879,7 +879,13 @@ func TestUninstallFinishesAfterAnInterruptionAtAnyChange(t *testing.T) {
 				require.NoError(t, UninstallModule(w.uninstall()))
 				w.requireRemoved()
 				require.NotEmpty(t, w.hooks.post)
-				for _, call := range w.hooks.post {
+
+				// every call has what the module was installed with, whether or
+				// not its registration was still there
+				for _, call := range append(w.hooks.pre, w.hooks.post...) {
+					require.Equal(t, uninstallTestNamespace, call.ModuleNamespace)
+					require.Equal(t, "registry.example", call.ImageNamespace)
+					require.Equal(t, "v1.2.3", call.ImageTag)
 					require.Equal(t, &uninstallTestConfig{Region: "stored"}, call.InstallConfig)
 				}
 				require.NoError(t, RejectUninstallingModule(

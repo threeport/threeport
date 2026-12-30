@@ -52,6 +52,8 @@ const (
 	// the keys of the ConfigMap that records an uninstall's progress
 	uninstallNamespaceKey    = "moduleNamespace"
 	uninstallNamespaceUIDKey = "moduleNamespaceUID"
+	uninstallImageRepoKey    = "imageNamespace"
+	uninstallImageTagKey     = "imageTag"
 	uninstallCheckedKey      = "checked"
 	uninstallTablesKey       = "tables"
 	uninstallHooksKey        = "postUninstall"
@@ -337,8 +339,13 @@ func prepareModuleUninstall(uninstall ModuleUninstall) (*moduleUninstallRun, err
 		return nil, fmt.Errorf("%w: job %s in namespace %s", ErrModuleInstallRunning, name, run.Context.ControlPlaneNamespace)
 	}
 
-	// give the hooks what the module was installed with
+	// give the hooks what the module was installed with.  The registration has the
+	// images, and once that is deleted, the recorded progress does
 	run.Context.ImageNamespace, run.Context.ImageTag = recordedModuleImages(run.moduleApi)
+	if run.moduleApi == nil {
+		run.Context.ImageNamespace = run.progress[uninstallImageRepoKey]
+		run.Context.ImageTag = run.progress[uninstallImageTagKey]
+	}
 	run.Context.InstallConfig, err = loadStoredModuleInputs(
 		kubeClient, run.Context.ControlPlaneNamespace, run.Module, run.Hooks,
 	)
@@ -1252,7 +1259,11 @@ func readModuleUninstall(kubeClient dynamic.Interface, namespace, moduleKebab st
 // createProgress creates the ConfigMap that records the uninstall, held by this
 // run.
 func (run *moduleUninstallRun) createProgress(hold *moduleUninstallHold) error {
-	progress := map[string]string{uninstallNamespaceKey: run.Context.ModuleNamespace}
+	progress := map[string]string{
+		uninstallNamespaceKey: run.Context.ModuleNamespace,
+		uninstallImageRepoKey: run.Context.ImageNamespace,
+		uninstallImageTagKey:  run.Context.ImageTag,
+	}
 	if run.namespacePresent {
 		namespace, err := run.Context.KubeClient.Resource(namespaceGVR).Get(
 			context.Background(), run.Context.ModuleNamespace, metav1.GetOptions{},
