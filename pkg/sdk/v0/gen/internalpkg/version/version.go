@@ -48,9 +48,11 @@ func GenVersionPackage() error {
 	)
 
 	versionPath := filepath.Join("internal", "version")
-	if _, err := os.Stat(versionPath); errors.Is(err, os.ErrNotExist) {
-		if err := os.MkdirAll(versionPath, 0755); err != nil {
-			return fmt.Errorf("could not create directores for internal version package: %s, %w", versionPath, err)
+	if !util.CheckEnabled() {
+		if _, err := os.Stat(versionPath); errors.Is(err, os.ErrNotExist) {
+			if err := os.MkdirAll(versionPath, 0755); err != nil {
+				return fmt.Errorf("could not create directores for internal version package: %s, %w", versionPath, err)
+			}
 		}
 	}
 
@@ -61,6 +63,12 @@ func GenVersionPackage() error {
 		return fmt.Errorf("failed to write generated code to file %s: %w", genFilepath, err)
 	}
 	cli.Info(fmt.Sprintf("source code for internal version package written to %s", genFilepath))
+
+	// version.txt holds the project's own version, so there is nothing to
+	// compare, and a check writes nothing
+	if util.CheckEnabled() {
+		return nil
+	}
 
 	// create version text file if it doesn't already exist
 	verstionTextFilePath := filepath.Join(versionPath, getVersionFilename())

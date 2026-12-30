@@ -3,7 +3,6 @@ package dbmigrator
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 	"github.com/iancoleman/strcase"
@@ -530,7 +529,7 @@ examples:
 
 	// write code to file if not excluded by SDK config
 	genFilepath := filepath.Join("cmd", "database-migrator", "main_gen.go")
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)
@@ -606,7 +605,7 @@ func genSchemaDriftTestInMemory(
 
 	// write code to file if not excluded by SDK config
 	genFilepath := filepath.Join("cmd", "database-migrator", "schema_drift_gen_test.go")
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)
@@ -672,7 +671,7 @@ func genSchemaDriftTestOnServer(
 
 	// write code to file if not excluded by SDK config
 	genFilepath := filepath.Join("test", "cockroach", "schema_drift_gen_test.go")
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)

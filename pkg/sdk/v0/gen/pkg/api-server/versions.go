@@ -3,7 +3,6 @@ package apiserver
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 	"github.com/iancoleman/strcase"
@@ -148,7 +147,7 @@ func GenObjValidationVersions(gen *gen.Generator, sdkConfig *sdk.SdkConfig) erro
 				"versions",
 				fmt.Sprintf("%s_gen.go", strcase.ToSnake(objGroup.Name)),
 			)
-			if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+			if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 				cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			} else {
 				_, err := util.WriteCodeToFile(f, genFilepath, true)

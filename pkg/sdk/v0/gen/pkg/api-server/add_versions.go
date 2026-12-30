@@ -3,7 +3,6 @@ package apiserver
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 
@@ -42,7 +41,7 @@ func GenAddVersionsFuncs(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			"versions",
 			"versions_gen.go",
 		)
-		if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+		if sdkutil.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 			cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 		} else {
 			_, err := sdkutil.WriteCodeToFile(f, genFilepath, true)

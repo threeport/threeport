@@ -3,7 +3,6 @@ package root
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 
 	. "github.com/dave/jennifer/jen"
 	"github.com/iancoleman/strcase"
@@ -838,7 +837,7 @@ func GenMagefile(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 
 	// write code to file if not excluded by SDK config
 	genFilepath := filepath.Join("magefiles", "magefile_gen.go")
-	if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+	if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 		cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 	} else {
 		_, err := util.WriteCodeToFile(f, genFilepath, true)
