@@ -66,6 +66,11 @@ func (cpi *ControlPlaneInstaller) DiscoverModuleDeployments(
 			continue
 		}
 
+		// a module being uninstalled is stopped by its uninstall and not started again
+		if boolSet(moduleApi.UninstallStarted) {
+			continue
+		}
+
 		// get controllers registered by the module API
 		controllers, err := client.GetModuleControllersByQueryString(
 			apiClient,
@@ -133,6 +138,11 @@ func (cpi *ControlPlaneInstaller) DiscoverModuleApiServers(
 	var apiServers []ModuleApiServer
 	for _, moduleApi := range *moduleApis {
 		if moduleApi.Core != nil && *moduleApi.Core {
+			continue
+		}
+
+		// a module being uninstalled loses its database access and isn't given it back
+		if boolSet(moduleApi.UninstallStarted) {
 			continue
 		}
 
@@ -752,6 +762,12 @@ func (cpi *ControlPlaneInstaller) RestoreModuleScale(
 	kubeClient dynamic.Interface,
 	scales []ModuleDeploymentScale,
 ) error {
+	// leave a module that is being uninstalled stopped
+	scales, err := withoutUninstallingModules(kubeClient, cpi.Opts.Namespace, scales)
+	if err != nil {
+		return err
+	}
+
 	// return when there is nothing to restore
 	if len(scales) == 0 {
 		return nil

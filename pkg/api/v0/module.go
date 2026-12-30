@@ -37,6 +37,12 @@ type ModuleApi struct {
 	// The tag on each of the module's images.
 	ImageTag *string `validate:"optional" gorm:"column:image_tag"`
 
+	// If true, the module is being uninstalled.  The core API refuses requests
+	// that create objects on the module's routes, and the control plane doesn't
+	// restart, repair or install the module.  The module's uninstall sets it,
+	// and clears it when the uninstall is refused.
+	UninstallStarted *bool `validate:"optional" gorm:"default:false"`
+
 	// The routes as URL paths to proxy requests to the API server's endpoint.
 	// All supported routes for an module API should be added so that it is
 	// proxied.

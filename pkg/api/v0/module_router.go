@@ -257,6 +257,73 @@ func moduleProxyHandler(
 	}
 }
 
+// moduleRouteError is the body of a response the router answers itself instead
+// of proxying. It has the shape of the API server library's Response, which
+// this package cannot import, so a client reads the error the way it reads any
+// other from the API.
+type moduleRouteError struct {
+	Status moduleRouteErrorStatus
+}
+
+// moduleRouteErrorStatus is the status in a moduleRouteError.
+type moduleRouteErrorStatus struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Error   string `json:"error"`
+}
+
+// refuseModuleRequest answers a module request without proxying it.
+func refuseModuleRequest(c echo.Context, code int, err error) error {
+	return c.JSON(code, moduleRouteError{Status: moduleRouteErrorStatus{
+		Code:    code,
+		Message: http.StatusText(code),
+		Error:   err.Error(),
+	}})
+}
+
+// refuseCreatesDuringUninstall wraps a module's proxy handler so it refuses
+// requests that create objects while the module is being uninstalled. Reads,
+// updates and deletes pass, so the module's controllers can finish deleting
+// objects.
+//
+// UninstallStarted is read from the database on each create, not held with the
+// route. Another rest-api process may have handled the request that set it, and
+// this one would not learn of that until its next resync. An uninstall that
+// found no objects relies on none being created after it looked, whichever
+// process gets the request. Only creates on module routes pay for the query.
+func refuseCreatesDuringUninstall(db *gorm.DB, moduleApiID uint, next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if c.Request().Method != http.MethodPost {
+			return next(c)
+		}
+
+		var modApi ModuleApi
+		err := db.WithContext(c.Request().Context()).
+			Select("id", "name", "uninstall_started").
+			Where("id = ?", moduleApiID).
+			First(&modApi).Error
+		switch {
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			// the uninstall has removed the module and this process has yet to
+			// drop its route
+			return refuseModuleRequest(c, http.StatusConflict, errors.New(
+				"the module that serves this path has been uninstalled",
+			))
+		case err != nil:
+			return refuseModuleRequest(c, http.StatusInternalServerError, fmt.Errorf(
+				"failed to check whether the module is being uninstalled: %w", err,
+			))
+		case modApi.UninstallStarted != nil && *modApi.UninstallStarted:
+			return refuseModuleRequest(c, http.StatusConflict, fmt.Errorf(
+				"module %s is being uninstalled, so no objects can be created on it",
+				util.DerefString(modApi.Name),
+			))
+		}
+
+		return next(c)
+	}
+}
+
 // moduleRouteReconcile serialises reconciliation so that concurrent operations
 // on one path cannot leave the router holding what the database does not.
 var moduleRouteReconcile sync.Mutex
@@ -448,7 +515,11 @@ func reconcileModuleRouteLocked(db *gorm.DB, path string) error {
 	}
 
 	scheme, transport := ModRouter.ProxyConfig()
-	ModRouter.AddRoute(path, moduleProxyHandler(scheme, transport, *modApi.Endpoint))
+	ModRouter.AddRoute(path, refuseCreatesDuringUninstall(
+		db,
+		*modApi.ID,
+		moduleProxyHandler(scheme, transport, *modApi.Endpoint),
+	))
 
 	return nil
 }

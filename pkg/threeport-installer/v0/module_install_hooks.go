@@ -60,11 +60,14 @@ type ModuleInstallHooks interface {
 	// PostInstall runs after the module API answers.
 	PostInstall(ctx *ModuleInstallContext) error
 
-	// PreUninstall runs before anything is removed, and can refuse the
-	// uninstall.
+	// PreUninstall runs before anything is removed, once none of the module's
+	// objects exist, and can refuse the uninstall.  It runs again when an
+	// uninstall that was refused or interrupted is run again.
 	PreUninstall(ctx *ModuleInstallContext) error
 
-	// PostUninstall runs after the module's components are removed.
+	// PostUninstall runs after the module's namespace and registration are
+	// removed.  An error leaves the uninstall unfinished, and it runs again when
+	// the uninstall is run again.
 	PostUninstall(ctx *ModuleInstallContext) error
 }
 
@@ -113,7 +116,8 @@ type ModuleInstallContext struct {
 
 	// InstallConfig is the module's install config, the value its Config hook
 	// returned once filled in from the module's defaults, the install config
-	// file and the module's flags.  It is nil when the module has no install
+	// file and the module's flags.  In an uninstall it is filled in from the
+	// config the last install stored.  It is nil when the module has no install
 	// config.
 	InstallConfig any
 }

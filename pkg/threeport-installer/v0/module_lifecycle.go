@@ -80,6 +80,12 @@ func ReconcileInstalledModuleImages(
 			continue
 		}
 
+		// a module being uninstalled stays stopped, and a deployment its uninstall
+		// deleted is not installed again
+		if boolSet(module.UninstallStarted) {
+			continue
+		}
+
 		// bring a stopped module back even when it has no recorded image
 		kebab := moduleKebab(util.DerefString(module.Name))
 		workloadNamespace := moduleWorkloadNamespace(&module)
