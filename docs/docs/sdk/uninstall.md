@@ -78,7 +78,8 @@ module, and an install of the module is refused.
 A rerun has to make the same choice about `--keep-data` once the tables have been
 dealt with. If the tables can't be dropped, the error names the Job to read the
 logs of. Fix the cause and run the uninstall again, or run it with `--keep-data`
-to leave the tables.
+to leave the tables. That stops a Job that is still dropping them, but the tables
+it already dropped are gone.
 
 Uninstalling a module that isn't installed succeeds.
 

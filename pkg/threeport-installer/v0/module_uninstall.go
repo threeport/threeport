@@ -239,6 +239,7 @@ func UninstallModule(uninstall ModuleUninstall) error {
 	}
 
 	for _, step := range []func() error{
+		run.stopDroppingTables,
 		run.stop,
 		run.dropTables,
 		run.deleteNamespace,
@@ -729,6 +730,20 @@ func (run *moduleUninstallRun) refuse(reason error) error {
 	return reason
 }
 
+// stopDroppingTables ends the Job an earlier run started to drop the module's
+// tables, when this one is to keep them.  The Job outlives the run that created
+// it, so it goes before anything that takes time.  The delete is in the
+// foreground, so the Job is gone only once its pod is.
+func (run *moduleUninstallRun) stopDroppingTables() error {
+	if !run.KeepData || !run.namespacePresent || run.progress[uninstallTablesKey] != uninstallTablesDropping {
+		return nil
+	}
+
+	return (&ControlPlaneInstaller{}).deleteJob(
+		run.Context.KubeClient, run.Context.ModuleNamespace, moduleUninstallName(run.Module), "module tables",
+	)
+}
+
 // stop scales the module's deployments to zero and waits for their pods to go.
 func (run *moduleUninstallRun) stop() error {
 	if run.namespacePresent {
@@ -797,6 +812,7 @@ func (run *moduleUninstallRun) dropTables() error {
 		recorded == uninstallTablesSkipped:
 		return nil
 	case run.KeepData:
+		// stopDroppingTables has ended the Job that was dropping them
 		if recorded == uninstallTablesDropping {
 			fmt.Printf(
 				"Warning: an earlier run of this uninstall started to drop the tables of module %s, so some may be gone\n",

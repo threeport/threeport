@@ -77,6 +77,9 @@ type uninstallWorld struct {
 	// if true, the Job that drops the tables fails
 	tablesFail bool
 
+	// if true, the Job that drops the tables doesn't finish
+	tablesRun bool
+
 	// what modules registered, listed a record at a time when a request asks for
 	// every module's
 	registered []api.ModuleObject
@@ -198,6 +201,9 @@ func newUninstallWorld(t *testing.T) *uninstallWorld {
 	// end the Job that drops the tables, as its pod would
 	w.kube.PrependReactor("create", "jobs", func(action k8stesting.Action) (bool, runtime.Object, error) {
 		job := action.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
+		if w.tablesRun {
+			return false, nil, nil
+		}
 		if w.tablesFail {
 			return false, nil, unstructured.SetNestedSlice(job.Object, []interface{}{
 				map[string]interface{}{"type": "Failed", "status": "True"},
@@ -905,6 +911,42 @@ func TestUninstallKeepsItsChoiceAboutTheTables(t *testing.T) {
 			w.requireRemoved()
 		})
 	}
+}
+
+// TestUninstallStopsDroppingTablesItIsToKeep covers a rerun that asks to keep the
+// tables while the Job of the run before it is still dropping them.
+func TestUninstallStopsDroppingTablesItIsToKeep(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.tablesRun = true
+	uninstall := w.uninstall()
+	require.ErrorContains(t, UninstallModule(uninstall), "has not finished")
+	job := moduleUninstallName("example")
+	require.True(t, w.exists(jobGVR, uninstallTestNamespace, job))
+
+	// a Job that can't be stopped goes on dropping tables, so they aren't kept
+	refuse := true
+	w.kube.PrependReactor("delete", "jobs", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return refuse, nil, errInterrupted
+	})
+	uninstall.KeepData = true
+	require.ErrorIs(t, UninstallModule(uninstall), errInterrupted)
+	progress, err := readModuleUninstall(w.kube, uninstallTestPlane, "example")
+	require.NoError(t, err)
+	require.Equal(t, uninstallTablesDropping, progress[uninstallTablesKey])
+
+	// it is stopped before anything else changes
+	refuse = false
+	w.kube.ClearActions()
+	require.NoError(t, UninstallModule(uninstall))
+	for _, action := range w.kube.Actions() {
+		if verb := action.GetVerb(); verb != "get" && verb != "list" {
+			require.Equal(t, "delete jobs", verb+" "+action.GetResource().Resource)
+
+			break
+		}
+	}
+	require.Empty(t, w.tablesJobs(), "the rerun started the Job again")
+	w.requireRemoved()
 }
 
 func TestUninstallReportsTablesItCouldNotDrop(t *testing.T) {
