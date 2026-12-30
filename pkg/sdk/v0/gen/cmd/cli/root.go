@@ -102,7 +102,8 @@ func legacyRootCmdExclusionMessage(sdkConfig *sdk.SdkConfig) string {
 		"source code generation skipped for %s because %s is in ExcludeFiles, "+
 			"which keeps the module's own root command. "+
 			"That root command must call kube.AuthenticateToGkeAsOperator() unless the %s "+
-			"environment variable is set. "+
+			"environment variable is set, and must declare -i/--control-plane-name as a "+
+			"persistent flag, which newly generated commands no longer declare. "+
 			"To use the generated root command, remove %s from ExcludeFiles, "+
 			"move any module code that is not the root command into other files and delete %s",
 		rootCmdFilepath(sdkConfig),
@@ -255,6 +256,14 @@ func GenPluginRootCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			Lit("provider-config"),
 			Lit(""),
 			Lit("Path to infra provider config directory (default is $HOME/.threeport/)."),
+			Line(),
+		),
+		Id("rootCmd").Dot("PersistentFlags").Call().Dot("StringVarP").Call(
+			Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
+			Lit("control-plane-name"),
+			Lit("i"),
+			Lit(""),
+			Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
 			Line(),
 		),
 		Qual("github.com/spf13/cobra", "OnInitialize").Call(

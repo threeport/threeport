@@ -15,6 +15,24 @@ import (
 	"github.com/threeport/threeport/pkg/sdk/v0/util"
 )
 
+// controlPlaneNameFlag returns the registration of -i/--control-plane-name on a
+// generated command. A module plugin's root command declares the flag for all
+// of its commands, so a module's commands get nothing. Core tptctl's root does
+// not, so each of its commands declares it.
+func controlPlaneNameFlag(module bool, cmdVar string) *Statement {
+	if module {
+		return Null()
+	}
+	return Id(cmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
+		Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
+		Line().Lit("control-plane-name"),
+		Lit("i"),
+		Lit(""),
+		Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
+		Line(),
+	)
+}
+
 // GenCliCommands generates commands for the tptctl CLI tool and its plugins.
 func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	pluralize := pluralize.NewClient()
@@ -373,12 +391,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							)),
 							Line(),
 						),
-						Id(getCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-							Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-							Line().Lit("control-plane-name"), Lit("i"), Lit(""),
-							Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-							Line(),
-						),
+						controlPlaneNameFlag(gen.Module, getCmdVar),
 					)
 
 					// defined instance create command
@@ -567,14 +580,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							Lit("Read config from stdin instead of file."),
 							Line(),
 						),
-						Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-							Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-							Line().Lit("control-plane-name"),
-							Lit("i"),
-							Lit(""),
-							Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-							Line(),
-						),
+						controlPlaneNameFlag(gen.Module, createCmdVar),
 						Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 							Line().Op("&").Id(versionVar),
 							Line().Lit("version"),
@@ -763,14 +769,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							)),
 							Line(),
 						),
-						Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-							Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-							Line().Lit("control-plane-name"),
-							Lit("i"),
-							Lit(""),
-							Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-							Line(),
-						),
+						controlPlaneNameFlag(gen.Module, deleteCmdVar),
 						Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 							Line().Op("&").Id(versionVar),
 							Line().Lit("version"),
@@ -1064,12 +1063,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						)),
 						Line(),
 					),
-					Id(getCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"), Lit("i"), Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, getCmdVar),
 				)
 
 				// create command
@@ -1228,14 +1222,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						Lit("Read config from stdin instead of file."),
 						Line(),
 					),
-					Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"),
-						Lit("i"),
-						Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, createCmdVar),
 					Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 						Line().Op("&").Id(versionVar),
 						Line().Lit("version"),
@@ -1409,14 +1396,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						Line(),
 					),
 					Id(replaceCmdVar).Dot("MarkFlagRequired").Call(Lit("name")),
-					Id(replaceCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"),
-						Lit("i"),
-						Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, replaceCmdVar),
 					Id(replaceCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 						Line().Op("&").Id(versionVar),
 						Line().Lit("version"),
@@ -1625,14 +1605,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						)),
 						Line(),
 					),
-					Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"),
-						Lit("i"),
-						Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, deleteCmdVar),
 					Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 						Line().Op("&").Id(versionVar),
 						Line().Lit("version"),

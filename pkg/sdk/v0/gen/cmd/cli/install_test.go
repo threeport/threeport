@@ -81,8 +81,13 @@ func TestGenPluginInstallCmd_PreRunUsesLocalFunc(t *testing.T) {
 	if !strings.Contains(text, "cli.InstallThroughController") {
 		t.Error("generated install_gen.go does not call cli.InstallThroughController")
 	}
-	if !strings.Contains(text, `"control-plane-name"`) {
-		t.Error("generated install_gen.go does not register --control-plane-name")
+	if !strings.Contains(text, `"child-control-plane-name"`) {
+		t.Error("generated install_gen.go does not register --child-control-plane-name")
+	}
+	// the root command owns -i/--control-plane-name, and a local flag of that
+	// name would hide it
+	if strings.Contains(text, `"control-plane-name"`) {
+		t.Error("generated install_gen.go registers --control-plane-name")
 	}
 	if !strings.Contains(text, `"example.com/testmodule-module-api"`) {
 		t.Error("generated install_gen.go does not pass the registered module API name")
@@ -149,7 +154,6 @@ func TestInstallCmdKeepsTheFlagsTheInstallJobPasses(t *testing.T) {
 	assert.Regexp(t, `"`+installer.ModuleNamespaceFlag+`",\s+"",`, text)
 	assert.Contains(t, text, `"debug"`)
 	assert.Contains(t, text, `"image-pull-secret-file"`)
-	assert.Contains(t, text, `"control-plane-name"`)
 }
 
 // TestInstallCmdUsesTheClusterAddressInTheInstallJob covers the install job on
