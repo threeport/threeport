@@ -205,6 +205,9 @@ The version check works like this:
 
 Generators check files through `util.WriteCodeToFile` and
 `util.IsExcluded`, both in `pkg/sdk/v0/util`.  A generator that writes a file
-must use them, or the check does not see the file.  In check mode `IsExcluded`
+must use them, or the check does not see the file.  A generator that writes a
+file that is not Go, such as the Dockerfile or a module's
+`.github/workflows/threeport-sdk-check.yml`, calls `util.CheckFile` instead of
+writing when `util.CheckEnabled` returns true.  In check mode `IsExcluded`
 returns false, so a generator reaches its write and the check measures the
 excluded file instead.

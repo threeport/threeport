@@ -69,6 +69,7 @@ nav:
     - 'SDK Tutorial': 'sdk/tutorial.md'
     - 'Install Hooks': 'sdk/install-hooks.md'
     - 'Install Config': 'sdk/install-config.md'
+    - 'Keep a Module Current': 'sdk/module-updates.md'
     #- 'Workload Abstraction': 'sdk/workload-abstraction.md'
     #- 'Config Tool Abstraction': 'sdk/config-abstraction.md'
     #- 'Advanced Application Abstraction': 'sdk/advanced-app-abstraction.md'

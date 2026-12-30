@@ -1037,7 +1037,18 @@ func (Test) ModuleGen() error {
 		return err
 	}
 
-	// run the tests copied into the generated module. Type-checking does not
+	// check the module for drift from the SDK, as its CI workflow does
+	if err := checkModuleDrift(); err != nil {
+		return err
+	}
+
+	// build the module the way its generated CI workflow does
+	if err := runModuleWorkflowStep("Build"); err != nil {
+		return err
+	}
+
+	// run all of the module's tests, as its CI workflow does, including the
+	// tests copied into the generated module. Type-checking does not
 	// reach what they cover: the generated config abstractions have failed at
 	// run time in ways that compile perfectly well.
 	//
@@ -1047,9 +1058,7 @@ func (Test) ModuleGen() error {
 	// was a pass for.
 	if err := util.RunCommandStreamOutputInDir(
 		moduleTestPath,
-		"go", "test", "-count=1",
-		"./"+moduleTestConfigPackage+"/...",
-		"./"+moduleTestInstallerPackage+"/...",
+		"go", "test", "-count=1", "./...",
 	); err != nil {
 		return fmt.Errorf("failed to test the generated module: %w", err)
 	}
@@ -1062,6 +1071,92 @@ func (Test) ModuleGen() error {
 	fmt.Println("module generated and type-checked successfully")
 
 	return nil
+}
+
+// checkModuleDrift runs 'threeport-sdk gen --check' on the generated module. It
+// has to pass on a freshly generated module and fail once boilerplate is edited.
+func checkModuleDrift() error {
+	// resolve the binary that generated the module
+	sdkBinary, err := filepath.Abs(filepath.Join("bin", "threeport-sdk"))
+	if err != nil {
+		return fmt.Errorf("failed to resolve the threeport-sdk binary path: %w", err)
+	}
+
+	// check the module as generated
+	if err := util.RunCommandStreamOutputInDir(
+		moduleTestPath,
+		sdkBinary, "gen", "--check", "-c", "sdk-config.yaml",
+	); err != nil {
+		return fmt.Errorf("the drift check failed on a freshly generated module: %w", err)
+	}
+
+	// edit a boilerplate file
+	const edited = moduleTestInstallerPackage + "/installer_gen.go"
+	editedPath := filepath.Join(moduleTestPath, edited)
+	original, err := os.ReadFile(editedPath)
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", edited, err)
+	}
+	if err := os.WriteFile(editedPath, append(slices.Clone(original), "\n// edited\n"...), 0o644); err != nil {
+		return fmt.Errorf("failed to edit %s: %w", edited, err)
+	}
+
+	// the check has to fail and name the file
+	cmd := exec.Command(sdkBinary, "gen", "--check", "-c", "sdk-config.yaml")
+	cmd.Dir = moduleTestPath
+	output, checkErr := cmd.CombinedOutput()
+
+	// restore the file for the steps that follow
+	if err := os.WriteFile(editedPath, original, 0o644); err != nil {
+		return fmt.Errorf("failed to restore %s: %w", edited, err)
+	}
+
+	if checkErr == nil {
+		return fmt.Errorf("the drift check passed on a module with an edited boilerplate file, %s", edited)
+	}
+	if !strings.Contains(string(output), edited+": boilerplate file differs") {
+		return fmt.Errorf("the drift check did not report the edit to %s: %w\n%s", edited, checkErr, output)
+	}
+
+	return nil
+}
+
+// runModuleWorkflowStep runs the command of a named step in the generated
+// module's SDK check workflow, so a command that fails on a freshly generated
+// module fails here rather than in every module's CI.
+func runModuleWorkflowStep(name string) error {
+	// read the generated workflow
+	path := filepath.Join(moduleTestPath, ".github", "workflows", "threeport-sdk-check.yml")
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("failed to read the generated SDK check workflow: %w", err)
+	}
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(content, &workflow); err != nil {
+		return fmt.Errorf("failed to parse the generated SDK check workflow: %w", err)
+	}
+
+	// run the step's command with the shell GitHub Actions uses
+	for _, job := range workflow.Jobs {
+		for _, step := range job.Steps {
+			if step.Name != name || step.Run == "" {
+				continue
+			}
+			if err := util.RunCommandStreamOutputInDir(moduleTestPath, "bash", "-e", "-c", step.Run); err != nil {
+				return fmt.Errorf("failed to run the SDK check workflow's %s step: %w", name, err)
+			}
+			return nil
+		}
+	}
+
+	return fmt.Errorf("the generated SDK check workflow has no %s step to run", name)
 }
 
 // controlPlaneConfigProblems returns errors when the Threeport config is
