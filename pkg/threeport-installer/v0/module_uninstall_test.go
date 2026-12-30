@@ -76,6 +76,52 @@ type uninstallWorld struct {
 
 	// if true, the Job that drops the tables fails
 	tablesFail bool
+
+	// what modules registered, listed a record at a time when a request asks for
+	// every module's
+	registered []api.ModuleObject
+	routes     []api.ModuleApiRoute
+
+	// the objects served at each path the plugin has no client for.  Any other
+	// path is one no module serves
+	served map[string][]testWidget
+}
+
+// register adds a type to what a module registered, with the routes the SDK
+// generates for it.
+func (w *uninstallWorld) register(moduleApiID uint, version, name, plural string) {
+	w.registered = append(w.registered, api.ModuleObject{
+		Name: util.Ptr(name), Version: util.Ptr(version), ModuleApiID: util.Ptr(moduleApiID),
+	})
+	if plural == "" {
+		return
+	}
+	for _, routePath := range []string{"/" + plural + "/versions", "/" + version + "/" + plural} {
+		w.routes = append(w.routes, api.ModuleApiRoute{
+			Path: util.Ptr(fmt.Sprintf("/module-%d%s", moduleApiID, routePath)), ModuleApiID: util.Ptr(moduleApiID),
+		})
+	}
+}
+
+// page writes the one record a request's cursor points at.
+func page[T any](t *testing.T, rw http.ResponseWriter, r *http.Request, records []T) {
+	t.Helper()
+	cursor, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
+	if cursor > 0 && r.URL.Query().Get("queryid") != "query 1" {
+		t.Errorf("a later page was requested without the query it belongs to: %s", r.URL.RawQuery)
+	}
+	response := apiserver_lib.Response{}
+	if cursor < len(records) {
+		response.Data = []apiserver_lib.Object{records[cursor]}
+	}
+	if cursor+1 < len(records) {
+		response.Meta.Pagination = apiserver_lib.Pagination{
+			HasMore: true, NextCursor: uint(cursor + 1), QueryId: "query 1",
+		}
+	}
+	if err := json.NewEncoder(rw).Encode(response); err != nil {
+		t.Errorf("failed to encode response: %v", err)
+	}
 }
 
 // testWidget is an object the module serves.
@@ -330,6 +376,28 @@ func (w *uninstallWorld) serve() (*http.Client, string) {
 
 // serveRecords serves the records that belong to the module API, two at a time.
 func (w *uninstallWorld) serveRecords(rw http.ResponseWriter, r *http.Request, id uint) {
+	if r.Method == http.MethodGet && !r.URL.Query().Has("moduleapiid") {
+		switch objects, served := w.served[r.URL.Path]; {
+		case r.URL.Path == api.PathModuleObjects:
+			page(w.t, rw, r, w.registered)
+
+			return
+		case r.URL.Path == api.PathModuleApiRoutes:
+			page(w.t, rw, r, w.routes)
+
+			return
+		case served:
+			page(w.t, rw, r, objects)
+
+			return
+		case strings.HasPrefix(r.URL.Path, "/module-"):
+			// a module's API server answers as Echo does for a path it lacks
+			rw.WriteHeader(http.StatusNotFound)
+			_, _ = rw.Write([]byte(`{"message":"Not Found"}`))
+
+			return
+		}
+	}
 	for recordPath := range w.records {
 		if !strings.HasPrefix(r.URL.Path, recordPath) {
 			continue
@@ -573,6 +641,63 @@ func TestUninstallIsRefusedWhileObjectsExist(t *testing.T) {
 	w.widgets = nil
 	require.NoError(t, UninstallModule(w.uninstall()))
 	w.requireRemoved()
+}
+
+// TestUninstallChecksTypesTheInstalledModuleAdded covers a plugin older than the
+// module that is installed, whose migrator drops tables the plugin has no type
+// for.
+func TestUninstallChecksTypesTheInstalledModuleAdded(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.register(7, "v0", "Widget", "widgets")
+	w.register(7, "v0", "GadgetPolicy", "gadget-policies")
+	w.register(7, "v1", "Widget", "widgets")
+	// another module's, which has nothing to do with this one
+	w.register(9, "v0", "Sprocket", "sprockets")
+	w.served = map[string][]testWidget{
+		"/module-7/v0/gadget-policies": {
+			{Common: api.Common{ID: util.Ptr(uint(1240577758100553729))}},
+			{Common: api.Common{ID: util.Ptr(uint(6))}, Name: util.Ptr("green"), DeletionScheduled: util.Ptr(time.Now())},
+		},
+		"/module-7/v1/widgets":   {{Common: api.Common{ID: util.Ptr(uint(8))}, Name: util.Ptr("red")}},
+		"/module-9/v0/sprockets": {{Common: api.Common{ID: util.Ptr(uint(9))}, Name: util.Ptr("other")}},
+	}
+
+	err := UninstallModule(w.uninstall())
+	require.ErrorIs(t, err, ErrModuleHasObjects)
+	require.ErrorContains(t, err, "v0.GadgetPolicy: ID 1240577758100553729")
+	require.ErrorContains(t, err, "v0.GadgetPolicy: green (being deleted)")
+	require.ErrorContains(t, err, "v1.Widget: red")
+	require.NotContains(t, err.Error(), "Sprocket")
+	require.Empty(t, w.hooks.pre)
+	w.requireUntouched()
+
+	// once they are gone it goes through
+	w.served["/module-7/v0/gadget-policies"], w.served["/module-7/v1/widgets"] = nil, nil
+	require.NoError(t, UninstallModule(w.uninstall()))
+	w.requireRemoved()
+}
+
+// TestUninstallPassesATypeTheInstalledModuleDropped covers a registration left by
+// an earlier version of the module.  Nothing removes one, so it must not keep the
+// module from ever being uninstalled.
+func TestUninstallPassesATypeTheInstalledModuleDropped(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.register(7, "v0", "Retired", "retireds")
+	require.NoError(t, UninstallModule(w.uninstall()))
+	w.requireRemoved()
+}
+
+// TestUninstallIsRefusedWhenATypeCannotBeChecked covers a registered type with no
+// route to list it by.
+func TestUninstallIsRefusedWhenATypeCannotBeChecked(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.register(7, "v0", "Gadget", "")
+	// a route of another module doesn't count
+	w.register(9, "v0", "Gadget", "gadgets")
+	err := UninstallModule(w.uninstall())
+	require.ErrorContains(t, err, "v0.Gadget")
+	require.ErrorContains(t, err, "the plugin of the version that is installed")
+	w.requireUntouched()
 }
 
 func TestUninstallIsRefusedByThePreUninstallHook(t *testing.T) {

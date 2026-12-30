@@ -1,15 +1,19 @@
 package v0
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 	"time"
 
+	"github.com/gertd/go-pluralize"
+	"github.com/iancoleman/strcase"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -173,7 +177,8 @@ type ModuleUninstall struct {
 	// The names of the module's controller deployments.
 	ControllerNames []string
 
-	// The types of object the module serves, in every version.
+	// The types of object the module serves, in every version, that the plugin
+	// has.  The uninstall adds those a newer installed version registered.
 	Objects []ModuleObjectType
 
 	// If true, the module's tables stay in the control plane database.
@@ -544,8 +549,12 @@ func (run *moduleUninstallRun) check() error {
 	// with no registration the API serves none of the module's routes, so
 	// there are no objects anyone could list or delete
 	if run.moduleApi != nil {
+		installed, err := run.installedObjectTypes()
+		if err != nil {
+			return err
+		}
 		var found []string
-		for _, objectType := range run.Objects {
+		for _, objectType := range append(run.Objects[:len(run.Objects):len(run.Objects)], installed...) {
 			objects, err := objectType.List(run.Context.ApiClient, run.Context.ApiEndpoint)
 			if err != nil {
 				return fmt.Errorf("failed to check for objects of type %s: %w", objectType.Type, err)
@@ -575,6 +584,130 @@ func (run *moduleUninstallRun) check() error {
 	}
 
 	return run.record(uninstallCheckedKey, uninstallDone)
+}
+
+// registeredObject is what an uninstall reads of an object whose type the plugin
+// that runs it doesn't have.
+type registeredObject struct {
+	ID                *uint
+	Name              *string
+	DeletionScheduled *time.Time
+}
+
+// installedObjectTypes returns the types the installed module registered that
+// aren't in Objects.  Objects comes from the plugin that runs the uninstall, and
+// a newer version of the module may be installed, whose migrator drops the tables
+// of the types it added.
+//
+// The types are listed through the routes the module registered.  A registration
+// stays when a later version of the module drops the type, so one the module no
+// longer serves doesn't stop the uninstall.
+func (run *moduleUninstallRun) installedObjectTypes() ([]ModuleObjectType, error) {
+	known := map[string]bool{}
+	for _, objectType := range run.Objects {
+		known[objectType.Type] = true
+	}
+
+	moduleObjects, err := client.GetModuleObjects(run.Context.ApiClient, run.Context.ApiEndpoint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the object types module %s registered: %w", run.Module, err)
+	}
+	var unknown []api.ModuleObject
+	for _, object := range *moduleObjects {
+		typeName := fmt.Sprintf("%s.%s", util.DerefString(object.Version), util.DerefString(object.Name))
+		if object.ModuleApiID != nil && *object.ModuleApiID == *run.moduleApi.ID && !known[typeName] {
+			known[typeName] = true
+			unknown = append(unknown, object)
+		}
+	}
+	if len(unknown) == 0 {
+		return nil, nil
+	}
+
+	routes, err := client.GetModuleApiRoutes(run.Context.ApiClient, run.Context.ApiEndpoint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the API routes module %s registered: %w", run.Module, err)
+	}
+	var objectTypes []ModuleObjectType
+	for _, object := range unknown {
+		typeName := fmt.Sprintf("%s.%s", *object.Version, *object.Name)
+
+		// the SDK generates the path as /<API namespace>/<version>/<plural name>
+		suffix := fmt.Sprintf(
+			"/%s/%s", *object.Version, pluralize.NewClient().Pluralize(strcase.ToKebab(*object.Name), 2, false),
+		)
+		path := ""
+		for _, route := range *routes {
+			if route.ModuleApiID != nil && *route.ModuleApiID == *run.moduleApi.ID &&
+				strings.HasSuffix(util.DerefString(route.Path), suffix) {
+				path = *route.Path
+			}
+		}
+		if path == "" {
+			return nil, fmt.Errorf(
+				"module %s registered objects of type %s, which this plugin does not have and cannot check for: uninstall it with the plugin of the version that is installed",
+				run.Module, typeName,
+			)
+		}
+
+		objectTypes = append(objectTypes, ModuleObjects(
+			typeName,
+			func(apiClient *http.Client, apiEndpoint string) (*[]registeredObject, error) {
+				objects, err := listRegisteredObjects(apiClient, apiEndpoint, path)
+				if errors.Is(err, client_lib.ErrObjectNotFound) {
+					fmt.Printf(
+						"Warning: module %s registered objects of type %s and no longer serves them, so they were not checked for\n",
+						run.Module, typeName,
+					)
+
+					return nil, nil
+				}
+
+				return objects, err
+			},
+		))
+	}
+
+	return objectTypes, nil
+}
+
+// listRegisteredObjects returns every object served at a path, as a generated
+// client does for a type it has.
+func listRegisteredObjects(apiClient *http.Client, apiEndpoint, path string) (*[]registeredObject, error) {
+	var data []interface{}
+	query := ""
+	for {
+		response, err := client_lib.GetResponse(
+			apiClient,
+			apiEndpoint+path+query,
+			http.MethodGet,
+			new(bytes.Buffer),
+			map[string]string{},
+			http.StatusOK,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("call to threeport API returned unexpected response: %w", err)
+		}
+		for _, object := range response.Data {
+			data = append(data, object)
+		}
+		page := response.Meta.Pagination
+		if !page.HasMore {
+			break
+		}
+		query = fmt.Sprintf("?queryid=%s&cursor=%d", url.QueryEscape(page.QueryId), page.NextCursor)
+	}
+
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal response data from threeport API: %w", err)
+	}
+	var objects []registeredObject
+	if err := json.Unmarshal(encoded, &objects); err != nil {
+		return nil, fmt.Errorf("failed to decode object in response data from threeport API: %w", err)
+	}
+
+	return &objects, nil
 }
 
 // refuse ends an uninstall that removed nothing, so the module works as it did

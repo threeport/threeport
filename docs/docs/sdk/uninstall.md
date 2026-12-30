@@ -17,6 +17,11 @@ version. That includes an object that is scheduled for deletion and waiting for
 its controller. The command lists what it found. Delete those objects, wait
 until they are gone, and run it again.
 
+The plugin and the installed module can be different versions. The uninstall also
+looks for objects of the types the installed version registered and the plugin
+doesn't have, because their tables are dropped too. A type that an earlier version
+registered and the installed one no longer serves is reported and passed over.
+
 While it checks, the Threeport API refuses requests that create objects of the
 module, with a `409 Conflict`. It still serves reads, updates and deletes, so the
 module's controllers can finish. If the uninstall is refused, creates work again.
