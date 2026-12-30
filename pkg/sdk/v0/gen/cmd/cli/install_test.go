@@ -1,13 +1,18 @@
 package cli
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -491,3 +496,163 @@ func TestInstallCmdExcludedButPresentStillWarns(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// generatedInstallCmd returns the text of the install command generated for a
+// module that excludes nothing, or for one that excludes its installer.
+func generatedInstallCmd(t *testing.T, excludeInstaller bool) string {
+	t.Helper()
+	t.Chdir(t.TempDir())
+
+	sdkConfig := &sdk.SdkConfig{ModuleName: "testmodule", ApiNamespace: "example.com"}
+	if excludeInstaller {
+		sdkConfig.ExcludeFiles = []string{filepath.Join("pkg", "installer", "v0", "installer_gen.go")}
+	}
+	require.NoError(t, GenPluginInstallCmd(&gen.Generator{ModulePath: "example.com/testmodule"}, sdkConfig))
+
+	src, err := os.ReadFile(installGenPath)
+	require.NoError(t, err)
+
+	return string(src)
+}
+
+// TestInstallCmdReadsAnInstallConfig covers the flag and the steps that fill the
+// module's install config: the file, then the module's flags over it.
+func TestInstallCmdReadsAnInstallConfig(t *testing.T) {
+	text := generatedInstallCmd(t, false)
+
+	assert.Regexp(t, `"`+installer.ModuleInputsFlag+`",\s+"",`, text)
+	assert.Regexp(t, `StringVar\(\s+&installConfigFile,`, text)
+	assert.Contains(t, text, "installConfig, err := tp_installer.LoadModuleInstallInputs(")
+	assert.Regexp(t, `LoadModuleInstallInputs\(installHooks, installConfigFile, moduleFlags\)`, text)
+	assert.Regexp(t, `moduleFlags, err = tp_installer\.AddModuleFlags\(\s*installHooks, installCmd\.Flags\(\)`, text)
+
+	// the module's flags are added after the command's own, so a clash is found
+	assert.Greater(t, strings.Index(text, "AddModuleFlags("), strings.Index(text, `"image-pull-secret-file"`))
+}
+
+// TestInstallCmdSharesItsHooksWithTheInstaller covers the one set of hooks: the
+// ones the command registers flags on are the ones the installer calls.
+func TestInstallCmdSharesItsHooksWithTheInstaller(t *testing.T) {
+	text := generatedInstallCmd(t, false)
+
+	assert.Contains(t, text, "var installHooks = installer.NewHooks()")
+	assert.Contains(t, text, "inst.Hooks = installHooks")
+	assert.Contains(t, text, "inst.InstallConfig = installConfig")
+}
+
+// TestInstallCmdRefusesAnInstallConfigItCannotDelegate covers an install on
+// another control plane, which doesn't pass the install config to the install
+// job yet.  It is refused before anything is recorded, and the check is made
+// only when there is something to refuse.
+func TestInstallCmdRefusesAnInstallConfigItCannotDelegate(t *testing.T) {
+	text := generatedInstallCmd(t, false)
+
+	check := strings.Index(text, "cli.InstallDelegates(")
+	require.NotEqual(t, -1, check)
+	assert.Less(t, check, strings.Index(text, "cli.InstallThroughController("), "the check must come before the install is recorded")
+	assert.Regexp(t, `if installConfigFile != "" \|\| moduleFlags\.Changed\(\) \{`, text)
+	assert.Contains(t, text, "cli.InstallDelegates(apiClient, apiEndpoint, childControlPlaneName)")
+	assert.Contains(t, text, "can't be used with --child-control-plane-name yet")
+}
+
+// TestInstallCmdOfAnExcludedInstallerTakesNoHooks covers a module that keeps its
+// own installer.  It has no hooks and no field for them, so the command uses the
+// no-op base: it rejects an install config file, adds no flags and assigns
+// nothing to the installer.
+func TestInstallCmdOfAnExcludedInstallerTakesNoHooks(t *testing.T) {
+	text := generatedInstallCmd(t, true)
+
+	assert.Contains(t, text, "var installHooks = &tp_installer.ModuleInstallHooksBase{}")
+	assert.NotContains(t, text, "NewHooks()")
+	assert.NotContains(t, text, "inst.Hooks")
+	assert.NotContains(t, text, "inst.InstallConfig")
+	// the config is loaded, to reject a file, and then unused
+	assert.Contains(t, text, "LoadModuleInstallInputs(")
+	assert.Contains(t, text, "_ = installConfig")
+}
+
+// clashingHooks add one flag to the install command.
+type clashingHooks struct {
+	installer.ModuleInstallHooksBase
+	name, shorthand string
+}
+
+// Flags adds the flag.
+func (h clashingHooks) Flags(flags *pflag.FlagSet) {
+	flags.StringP(h.name, h.shorthand, "", "")
+}
+
+// rootPersistentFlags returns the name and shorthand of each persistent flag the
+// generated root command declares.
+func rootPersistentFlags(t *testing.T) map[string]string {
+	t.Helper()
+	generateRootCmd(t)
+
+	parsed, err := parser.ParseFile(token.NewFileSet(), rootGenPath, nil, 0)
+	require.NoError(t, err)
+
+	literal := func(arg ast.Expr) string {
+		lit, ok := arg.(*ast.BasicLit)
+		require.True(t, ok, "a persistent flag's name and shorthand must be literals")
+		value, err := strconv.Unquote(lit.Value)
+		require.NoError(t, err)
+
+		return value
+	}
+
+	flags := map[string]string{}
+	ast.Inspect(parsed, func(node ast.Node) bool {
+		// match rootCmd.PersistentFlags().<Type>Var[P](&target, name, ...)
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		method, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		set, ok := method.X.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if of, ok := set.Fun.(*ast.SelectorExpr); !ok || of.Sel.Name != "PersistentFlags" {
+			return true
+		}
+		shorthand := ""
+		if strings.HasSuffix(method.Sel.Name, "P") {
+			shorthand = literal(call.Args[2])
+		}
+		flags[literal(call.Args[1])] = shorthand
+
+		return true
+	})
+
+	return flags
+}
+
+// TestAModuleFlagCannotHideARootFlag covers the flags the install command
+// inherits from the generated root command. The root declares them after the
+// install command adds the module's flags, because Go runs install_gen.go's init
+// first, so AddModuleFlags has to know them. This fails when a flag is added to
+// the root command and not to the ones AddModuleFlags reserves.
+func TestAModuleFlagCannotHideARootFlag(t *testing.T) {
+	flags := rootPersistentFlags(t)
+	require.Contains(t, flags, "threeport-config")
+	require.Equal(t, "i", flags["control-plane-name"])
+
+	for name, shorthand := range flags {
+		_, err := installer.AddModuleFlags(
+			clashingHooks{name: name}, pflag.NewFlagSet("install", pflag.ContinueOnError),
+		)
+		assert.ErrorContains(t, err, "--"+name)
+
+		if shorthand == "" {
+			continue
+		}
+		_, err = installer.AddModuleFlags(
+			clashingHooks{name: "module-flag", shorthand: shorthand},
+			pflag.NewFlagSet("install", pflag.ContinueOnError),
+		)
+		assert.ErrorContains(t, err, "-"+shorthand)
+	}
+}

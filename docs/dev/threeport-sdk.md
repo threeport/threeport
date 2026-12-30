@@ -59,6 +59,12 @@ This document covers three distinct things:
 > `Installer.Hooks` in the SDK config (see `docs/docs/sdk/install-hooks.md`),
 > and never excludes the installer.
 >
+> A module's install inputs are its install config: a struct the `Config` hook
+> returns, filled from its defaults, then `--install-config`, then the module's
+> flags (see `docs/docs/sdk/install-config.md`).  The generated install command
+> and installer share one set of hooks, which `NewHooks()` in `installer_gen.go`
+> returns.
+>
 > A module's `tptctl` plugin has a contract with the control plane.  The
 > control plane installs a module on a child control plane by running a Job
 > from the module's plugin image.  The Job runs the plugin's `install` command

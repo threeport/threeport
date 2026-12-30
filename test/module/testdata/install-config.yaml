@@ -1,0 +1,3 @@
+# The install config mage test:moduleInstall gives the test module.  Its hooks
+# (testdata/install_hooks/hooks.go) require a token, which has no default.
+token: test-token
