@@ -10,8 +10,9 @@ import (
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 )
 
-// outboxRetention is how long a published outbox message is kept before the
-// CockroachDB row-level TTL hard deletes it. Pending messages never expire.
+// outboxRetention is how long an outbox message is kept after it is published
+// or abandoned before the CockroachDB row-level TTL hard deletes it. Pending
+// messages never expire.
 const outboxRetention = "1 day"
 
 // init registers the migration with goose at startup.
@@ -20,7 +21,8 @@ func init() {
 }
 
 // Up000019 creates the controller notification outbox and sets a TTL on its
-// published rows. An existing table is left alone so a partial run can finish.
+// published and abandoned rows. An existing table is left alone so a partial run
+// can finish.
 func Up000019(ctx context.Context, db *sql.DB) error {
 	gormDb, err := getGormDbFromContext(ctx)
 	if err != nil {
@@ -31,15 +33,12 @@ func Up000019(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 
-	// partial row-level time-to-live: only published messages expire
+	// partial row-level time-to-live: a pending message has neither timestamp, so
+	// its expiration is NULL and it never expires
 	if err := gormDb.Exec(fmt.Sprintf(`
 		ALTER TABLE %s SET (
 			ttl_expiration_expression = $$
-				CASE
-					WHEN published_at IS NOT NULL
-						THEN published_at + INTERVAL '%s'
-					ELSE NULL
-				END
+				COALESCE(published_at, abandoned_at) + INTERVAL '%s'
 			$$,
 			ttl_job_cron = '@hourly'
 		)

@@ -3,6 +3,7 @@ package cockroach
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 
 	migrations "github.com/threeport/threeport/cmd/database-migrator/migrations"
 	apiserver_lib "github.com/threeport/threeport/pkg/api-server/lib/v0"
@@ -19,7 +21,8 @@ import (
 )
 
 // TestOutboxMigrationBuildsTableAndIsIdempotent covers the outbox migration,
-// including the row-level TTL that keeps published messages from piling up.
+// including the row-level TTL that keeps published and abandoned messages from
+// piling up.
 func TestOutboxMigrationBuildsTableAndIsIdempotent(t *testing.T) {
 	db := freshDatabase(t, "outbox_migration")
 
@@ -30,11 +33,11 @@ func TestOutboxMigrationBuildsTableAndIsIdempotent(t *testing.T) {
 	require.NoError(t, migrations.Up000019(ctx, nil), "a second run finds it built and changes nothing")
 	require.True(t, db.Migrator().HasTable(&api_v0.OutboxMessage{}))
 
-	// only published rows expire, so a pending message is never deleted
+	// published and abandoned rows expire, and a pending message is never deleted
+	assert.Equal(t, []string{"published-old", "abandoned-old"}, expiredOutboxSubjects(t, db))
+
 	var table, createStatement string
 	require.NoError(t, db.Raw("SHOW CREATE TABLE v0_outbox_messages").Row().Scan(&table, &createStatement))
-	assert.Contains(t, createStatement, "ttl_expiration_expression")
-	assert.Contains(t, createStatement, "published_at IS NOT NULL")
 
 	// the partial index the sweeper scans, which leaves out what it will not take
 	assert.Contains(t, createStatement, "idx_outbox_pending")
@@ -42,6 +45,48 @@ func TestOutboxMigrationBuildsTableAndIsIdempotent(t *testing.T) {
 
 	require.NoError(t, migrations.Down000019(ctx, nil))
 	assert.False(t, db.Migrator().HasTable(&api_v0.OutboxMessage{}))
+}
+
+// expiredOutboxSubjects records a message in each state, old and fresh, and
+// returns the subjects of those the table's own TTL expression says have
+// expired. It evaluates the expression rather than waiting for the TTL job, which
+// CockroachDB runs hourly.
+func expiredOutboxSubjects(t *testing.T, db *gorm.DB) []string {
+	t.Helper()
+
+	now := time.Now().UTC()
+	old, fresh := now.Add(-48*time.Hour), now.Add(-time.Hour)
+	for i, message := range []api_v0.OutboxMessage{
+		{Subject: "pending-old"},
+		{Subject: "published-old", PublishedAt: &old},
+		{Subject: "published-fresh", PublishedAt: &fresh},
+		{Subject: "abandoned-old", AbandonedAt: &old},
+		{Subject: "abandoned-fresh", AbandonedAt: &fresh},
+	} {
+		message.CreatedAt = now.Add(-72 * time.Hour)
+		message.Payload = []byte("{}")
+		message.ObjectType = "threeport.io/v0.KubernetesWorkloadDefinition"
+		message.ObjectID = uint(i + 1)
+		require.NoError(t, db.Create(&message).Error)
+	}
+
+	// the table stores the expression as a quoted SQL string, which selecting it
+	// unquotes
+	const option = "ttl_expiration_expression="
+	var quoted, expression string
+	require.NoError(t, db.Raw(
+		`SELECT opt FROM (
+			SELECT unnest(reloptions) AS opt FROM pg_class WHERE relname = 'v0_outbox_messages'
+		) WHERE opt LIKE 'ttl_expiration_expression=%'`,
+	).Row().Scan(&quoted))
+	require.NoError(t, db.Raw("SELECT "+strings.TrimPrefix(quoted, option)).Row().Scan(&expression))
+
+	var subjects []string
+	require.NoError(t, db.Raw(fmt.Sprintf(
+		"SELECT subject FROM v0_outbox_messages WHERE (%s) < now() ORDER BY id", expression,
+	)).Scan(&subjects).Error)
+
+	return subjects
 }
 
 // outboxMigrationVersion is the goose version of the outbox migration, the
