@@ -550,11 +550,7 @@ func GenModuleRegistration(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	f.ImportAlias(fmt.Sprintf("%s/pkg/api-server/v0/routes", gen.ModulePath), "routes")
 
 	// Generate module name constant
-	moduleName := fmt.Sprintf(
-		"%s/%s-module-api",
-		sdkConfig.ApiNamespace,
-		strcase.ToKebab(sdkConfig.ModuleName),
-	)
+	moduleName := moduleRegistrationName(sdkConfig)
 	f.Const().Defs(
 		Id("moduleName").Op("=").Lit(moduleName),
 	)
@@ -1424,4 +1420,14 @@ func GenModuleRegistration(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	}
 
 	return nil
+}
+
+// moduleRegistrationName returns the name a module registers its API with, such
+// as module.example.io/my-module-module-api.
+func moduleRegistrationName(sdkConfig *sdk.SdkConfig) string {
+	return fmt.Sprintf(
+		"%s/%s-module-api",
+		sdkConfig.ApiNamespace,
+		strcase.ToKebab(sdkConfig.ModuleName),
+	)
 }

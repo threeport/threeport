@@ -18,6 +18,12 @@ import (
 // GenHandlers generates all the API object handlers.
 func GenHandlers(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	pluralize := pluralize.NewClient()
+
+	// a module's creates check whether the module is being uninstalled
+	moduleApiName := ""
+	if gen.Module {
+		moduleApiName = moduleRegistrationName(sdkConfig)
+	}
 	for _, objCollection := range gen.VersionedApiObjectCollections {
 		for _, objGroup := range objCollection.VersionedApiObjectGroups {
 			f := NewFile("handlers")
@@ -684,7 +690,7 @@ func GenHandlers(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 					g.Line()
 					g.Comment("persist to DB")
 					g.If(Id("result").Op(":=").Add(wrapCreateRetry(
-						gen.Module,
+						moduleApiName,
 						strcase.ToLowerCamel(apiObject.TypeName),
 						createNotify,
 					)).Op(";").Id("result").Dot("Error").Op("!=").Nil()).BlockFunc(func(h *Group) {
@@ -2431,12 +2437,39 @@ func wrapReplace(
 // so a retried attempt does not insert the key a rolled-back attempt was given.
 // When the object has a controller, notify is the notification the create owes.
 // The create and the notification then share a transaction.
-func wrapCreateRetry(module bool, objName string, notify *Statement) *Statement {
+//
+// moduleApiName is the name the module registers its API with, or empty for core
+// Threeport. A module's create first checks, in the same transaction, that the
+// module isn't being uninstalled.
+func wrapCreateRetry(moduleApiName, objName string, notify *Statement) *Statement {
+	module := moduleApiName != ""
+	if module && notify == nil {
+		// the check needs the transaction, though nothing is notified
+		notify = Return(Nil(), Nil())
+	}
 	if notify != nil {
-		return wrapNotifyingWrite(
-			module,
+		body := []Code{
 			Comment("clear id so a retried create does not reuse a rolled-back key"),
 			Id(objName).Dot("ID").Op("=").Nil(),
+		}
+		if module {
+			body = append(body,
+				Line(),
+				Comment("an uninstall drops the tables once it finds no objects, so the check"),
+				Comment("shares the insert's transaction"),
+				If(
+					Err().Op(":=").Qual(
+						"github.com/threeport/threeport/pkg/api-server/lib/v0",
+						"RefuseCreateDuringUninstall",
+					).Call(Id("db"), Lit(moduleApiName)),
+					Err().Op("!=").Nil(),
+				).Block(
+					Return(Nil(), Err()),
+				),
+				Line(),
+			)
+		}
+		body = append(body,
 			If(
 				Err().Op(":=").Id("db").Dot("Create").Call(Op("&").Id(objName)).Dot("Error"),
 				Err().Op("!=").Nil(),
@@ -2446,14 +2479,11 @@ func wrapCreateRetry(module bool, objName string, notify *Statement) *Statement 
 			Line(),
 			notify,
 		)
+
+		return wrapNotifyingWrite(module, body...)
 	}
 
-	handler := Id("h")
-	if module {
-		handler = Id("h").Dot("Handler")
-	}
-
-	return handler.Dot("Write").Call(
+	return Id("h").Dot("Write").Call(
 		Id("c"),
 		Func().Params(
 			Id("db").Op("*").Qual("gorm.io/gorm", "DB"),

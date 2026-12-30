@@ -70,7 +70,7 @@ const (
 // These are variables so a test need not wait them out.
 var (
 	// moduleUninstallSettle is how long an uninstall waits after it sets
-	// UninstallStarted for creates the API let through before that to finish.
+	// UninstallStarted before it looks for objects.  See start.
 	moduleUninstallSettle = 5 * time.Second
 
 	// moduleTablesPollInterval is how often the Job that drops a module's
@@ -458,8 +458,12 @@ func (run *moduleUninstallRun) start() error {
 		return run.refuse(err)
 	}
 
-	// a create the API let through before the flag was set may not have reached
-	// the module yet
+	// this wait isn't what stops a create the API let through before the flag was
+	// set, which may take any time to reach the module.  The module's API server
+	// checks the flag again in the transaction that inserts the object, see
+	// RefuseCreateDuringUninstall in the API server library.  The wait puts the
+	// check for objects after the flag by more than the database nodes' clocks
+	// can differ, and gives a module built before that check time to finish
 	if !wasSet && run.moduleApi != nil && run.progress[uninstallCheckedKey] != uninstallDone {
 		time.Sleep(moduleUninstallSettle)
 	}

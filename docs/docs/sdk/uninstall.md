@@ -21,6 +21,20 @@ While it checks, the Threeport API refuses requests that create objects of the
 module, with a `409 Conflict`. It still serves reads, updates and deletes, so the
 module's controllers can finish. If the uninstall is refused, creates work again.
 
+A create that was already on its way when the uninstall started can't slip
+through. The module's API server checks again in the transaction that stores the
+object, so either the uninstall finds the object or the create is refused. This
+is in the generated create handlers. A module that creates objects in a handler of
+its own calls the same check in that handler's transaction, before it stores the
+object:
+
+```go
+err := apiserver_lib.RefuseCreateDuringUninstall(tx, "widget.example.com/widget-module-api")
+```
+
+The running API server needs the check. If the installed version of the module
+was generated before the SDK had it, update the module before you uninstall it.
+
 ## What It Removes
 
 1. The module's deployments are scaled to zero.
