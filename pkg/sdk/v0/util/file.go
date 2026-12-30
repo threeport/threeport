@@ -11,12 +11,19 @@ import (
 
 // WriteCodeToFile writes code generated using jennifer/jen library to a file.
 // It creates the necessary directories for the file if needed.  It returns
-// true if the file was written and any errors.
+// true if the file was written and any errors.  In check mode it writes nothing
+// and returns false: see EnableCheck.
 func WriteCodeToFile(
 	jenFile *jen.File,
 	filePath string,
 	overwrite bool,
 ) (bool, error) {
+	// in check mode compare with the file on disk and write nothing, not even
+	// the directories
+	if CheckEnabled() {
+		return false, CheckJenFile(jenFile, filePath, overwrite)
+	}
+
 	// parse directory from filename
 	dir, _ := filepath.Split(filePath)
 

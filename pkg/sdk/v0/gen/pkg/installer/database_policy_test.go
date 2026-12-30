@@ -15,6 +15,7 @@ import (
 
 	sdk "github.com/threeport/threeport/pkg/sdk/v0"
 	"github.com/threeport/threeport/pkg/sdk/v0/gen"
+	"github.com/threeport/threeport/pkg/sdk/v0/util"
 )
 
 // generateModuleInstaller writes a module's installer and its database
@@ -241,4 +242,53 @@ func TestAModuleKeepingItsInstallerGetsNoPolicyTest(t *testing.T) {
 	))
 	_, err = os.Stat(testFile)
 	assert.NoError(t, err, "the policy test is written when the installer is generated")
+}
+
+// TestCheckMeasuresAnExcludedPolicyTest covers a module that excludes the
+// generated test to keep its own: the check compares it with the generated one
+// instead of reporting that the SDK generated nothing, and writes nothing.
+func TestCheckMeasuresAnExcludedPolicyTest(t *testing.T) {
+	t.Chdir(t.TempDir())
+	testFile := filepath.Join("pkg", "installer", "v0", "database_policy_gen_test.go")
+	require.NoError(t, os.MkdirAll(filepath.Dir(testFile), 0755))
+	own := []byte("// the module's own test\n\npackage v0\n")
+	require.NoError(t, os.WriteFile(testFile, own, 0600))
+
+	sdkConfig := &sdk.SdkConfig{ModuleName: "Widget", ExcludeFiles: []string{testFile}}
+	util.EnableCheck(sdkConfig.ExcludeFiles)
+	t.Cleanup(util.DisableCheck)
+	require.NoError(t, GenInstallerDatabasePolicyTest(&gen.Generator{Module: true, ModulePath: "example.com/widget-module"}, sdkConfig))
+	report, err := util.FinishCheck()
+	require.NoError(t, err)
+
+	assert.False(t, report.Failed(), "%+v", report.Failures)
+	require.Len(t, report.Excluded, 1)
+	assert.Equal(t, testFile, report.Excluded[0].Path)
+	assert.False(t, report.Excluded[0].NotCompared, "the SDK generates this file, so it can be compared")
+	assert.Positive(t, report.Excluded[0].Added)
+	onDisk, err := os.ReadFile(testFile)
+	require.NoError(t, err)
+	assert.Equal(t, own, onDisk, "a check must not write the file")
+}
+
+// TestCheckLeavesThePolicyTestUnmeasuredWhenTheInstallerIsExcluded covers the
+// installer dependency: with the installer excluded gen writes no policy test,
+// so there is nothing to compare an excluded copy with.
+func TestCheckLeavesThePolicyTestUnmeasuredWhenTheInstallerIsExcluded(t *testing.T) {
+	t.Chdir(t.TempDir())
+	installerFile := filepath.Join("pkg", "installer", "v0", "installer_gen.go")
+	testFile := filepath.Join("pkg", "installer", "v0", "database_policy_gen_test.go")
+	require.NoError(t, os.MkdirAll(filepath.Dir(testFile), 0755))
+	require.NoError(t, os.WriteFile(testFile, []byte("package v0\n"), 0600))
+
+	sdkConfig := &sdk.SdkConfig{ModuleName: "Widget", ExcludeFiles: []string{installerFile, testFile}}
+	util.EnableCheck(sdkConfig.ExcludeFiles)
+	t.Cleanup(util.DisableCheck)
+	require.NoError(t, GenInstallerDatabasePolicyTest(&gen.Generator{Module: true, ModulePath: "example.com/widget-module"}, sdkConfig))
+	report, err := util.FinishCheck()
+	require.NoError(t, err)
+
+	require.Len(t, report.Excluded, 1)
+	assert.Equal(t, testFile, report.Excluded[0].Path)
+	assert.True(t, report.Excluded[0].NotCompared)
 }

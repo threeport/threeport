@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	. "github.com/dave/jennifer/jen"
@@ -678,7 +677,7 @@ func GenConfig(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						objCollection.Version,
 						fmt.Sprintf("%s.go", strcase.ToSnake(defInstObject)),
 					)
-					if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+					if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 						cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 					} else {
 						fileWritten, err := util.WriteCodeToFile(f, genFilepath, false)
@@ -1470,7 +1469,7 @@ func GenConfig(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						objCollection.Version,
 						fmt.Sprintf("%s.go", strcase.ToSnake(apiObject.TypeName)),
 					)
-					if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+					if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 						cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 					} else {
 						fileWritten, err := util.WriteCodeToFile(f, genFilepath, false)

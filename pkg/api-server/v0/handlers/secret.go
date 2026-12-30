@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	echo "github.com/labstack/echo/v4"
 	zap "go.uber.org/zap"
@@ -16,6 +15,7 @@ import (
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	"github.com/threeport/threeport/pkg/encryption/v0"
 	notifications "github.com/threeport/threeport/pkg/notifications/v0"
+	util_v0 "github.com/threeport/threeport/pkg/util/v0"
 )
 
 func (h *Handler) AddSecretDefinitionMiddleware() []echo.MiddlewareFunc {
@@ -74,29 +74,12 @@ func (h Handler) CustomAddSecretDefinition(next echo.HandlerFunc) echo.HandlerFu
 			return apiserver_lib.ResponseStatusErr(id, c, nil, errors.New(err.Error()), fullyQualifiedType)
 		}
 
-		// create copy of Data field in memory, as it will be
-		// set to nil in the secretDefinition.BeforeCreate() method
+		// create copy of Data field in memory, as it is not persisted and is
+		// set to nil by the BeforeCreate hook
 		data := secretDefinition.Data
 
-		// persist to DB
-		if result := h.Write(c, func(db *gorm.DB) *gorm.DB {
-			// clear id so a retried create does not reuse a rolled-back key
-			secretDefinition.ID = nil
-			// restore Data; BeforeCreate nils it
-			secretDefinition.Data = data
-			return db.Create(&secretDefinition)
-		}); result.Error != nil {
-			h.Logger.Error("handler error: error persisting secret definition to DB", zap.Error(result.Error))
-			return apiserver_lib.RespondWriteError(
-				c,
-				h.Logger,
-				result.Error,
-				new(v0.SecretDefinition),
-				fullyQualifiedType,
-			)
-		}
-
-		// encrypt sensitive values
+		// encrypt sensitive values before anything is written, so a failure
+		// here leaves no secret definition behind
 		encryptionKey, err := encryption.KeyFromEnv()
 		if err != nil {
 			return err
@@ -114,26 +97,54 @@ func (h Handler) CustomAddSecretDefinition(next echo.HandlerFunc) echo.HandlerFu
 			return fmt.Errorf("failed to encrypt secret data")
 		}
 
-		// marshal back to json and update secretDefinition
+		// marshal back to json
 		marshaledJson, err := json.Marshal(encryptedDataMap)
 		if err != nil {
 			return fmt.Errorf("failed to marshal encrypted secret data")
 		}
 		encryptedJson := datatypes.JSON(marshaledJson)
-		secretDefinition.Data = &encryptedJson
 
-		// notify controller if reconciliation is required
-		if !*secretDefinition.Reconciled {
-			notifPayload, err := secretDefinition.NotificationPayload(
-				notifications.NotificationOperationCreated,
-				false,
-				time.Now().Unix(),
-			)
-			if err != nil {
-				h.Logger.Error("handler error: error creating notification payload", zap.Error(err))
-				return apiserver_lib.ResponseStatus500(c, nil, err, fullyQualifiedType)
+		// persist to DB. The notification payload carries the encrypted data,
+		// which is not in the row, so it is built from the object with that
+		// data put back. It is recorded in the same transaction as the row, so
+		// a secret definition that exists always has its notification on
+		// record, and a notification the server cannot carry rolls the create
+		// back with a 413.
+		if result := h.WriteNotify(c, func(db *gorm.DB) (*apiserver_lib.Notification, error) {
+			// clear id so a retried create does not reuse a rolled-back key
+			secretDefinition.ID = nil
+			// restore Data; BeforeCreate nils it
+			secretDefinition.Data = data
+			if err := db.Create(&secretDefinition).Error; err != nil {
+				return nil, err
 			}
-			h.JS.Publish(notif.SecretDefinitionCreateSubject, *notifPayload)
+			secretDefinition.Data = &encryptedJson
+
+			// notify controller if reconciliation is required
+			if *secretDefinition.Reconciled {
+				return nil, nil
+			}
+			return apiserver_lib.NewNotification(
+				&secretDefinition,
+				notifications.NotificationOperationCreated,
+				notif.SecretDefinitionCreateSubject,
+			)
+		}); result.Error != nil {
+			h.Logger.Error("handler error: error persisting secret definition to DB", zap.Error(result.Error))
+			// check if this is a custom HTTP error with specific status code
+			var httpErr *util_v0.HttpError
+			if errors.As(result.Error, &httpErr) {
+				return apiserver_lib.ResponseStatusErr(
+					httpErr.GetStatusCode(), c, nil, result.Error, fullyQualifiedType,
+				)
+			}
+			return apiserver_lib.RespondWriteError(
+				c,
+				h.Logger,
+				result.Error,
+				new(v0.SecretDefinition),
+				fullyQualifiedType,
+			)
 		}
 
 		response, err := apiserver_lib.CreateResponse(
