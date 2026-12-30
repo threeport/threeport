@@ -122,11 +122,49 @@ Control who can read Secrets in the control plane's namespace accordingly.
 
 ## Install on a Child Control Plane
 
-The install config isn't passed to an install the control plane runs for a child
-yet. `--install-config` and module flags are refused together with
-`--child-control-plane-name`, so a config is never silently dropped. Connect to
-the child and install on it directly instead:
+An install on a child, with `--child-control-plane-name`, is run by the parent's
+control plane in an install job in the child's namespace. `--install-config` and
+module flags work with it:
 
-```bash
-tptctl widget install --control-plane-name my-child --install-config widget-install.yaml
-```
+1. The command stages the install config in the child's control plane namespace,
+   in a Secret of its own, before it records the request. The Secret is named
+   for an ID that is new to each attempt, and the request carries the ID as a
+   trailing `inputs=<id>` token. A request refused because another install is
+   pending stages nothing.
+2. The install job mounts the config and runs the plugin with `--install-config`
+   pointing at it. A job uses the config the ID in its request names, or else the
+   config the module last installed with, which is the Secret a direct install
+   writes. A module with neither gets a job with the same arguments as before, so
+   plugins built before install configs still run.
+3. When the install succeeds, the plugin stores the config as the module's install
+   config, and the control plane removes the staged Secret. If the controller
+   gives up on the install, it removes the staged Secret and the module's install
+   config stays as it was.
+
+A job left over from an earlier install of the same image, such as a repair,
+doesn't complete a request that staged a config. Each job records which staged
+config it mounted, so the control plane replaces a job that ran another config
+and runs the request.
+
+Because the ID is new to each attempt and the request the API records carries
+it, a job mounts a staged config only if the API recorded its request. Two
+installs of the same module that race for the child can't mix their configs: the
+API server accepts one, and the one it refuses removes its own staged config. A
+config an attempt staged and never recorded, because the command was interrupted
+or its update didn't reach the server, has an ID no request carries, so no later
+install mounts it. It stays until the child is deleted.
+
+Without a file or flags, the install starts from the config the module already
+has. A module with none gets the module's defaults, which the module's `Validate`
+hook may refuse. The install job, not the command, reports that, so check the
+job's logs if a delegated install fails.
+
+The module's install config stays after the install, so repairing a module's
+install on the child, which runs the install job again, starts from it. A
+blue-green upgrade of a child copies each module's install config Secret into the
+new control plane namespace. It doesn't copy a staged Secret, which only lives
+while its request does.
+
+A plugin built before install configs doesn't have `--install-config`. If a child
+has a stored config and that module is rolled back to such a plugin, the install
+job fails on the unknown flag.

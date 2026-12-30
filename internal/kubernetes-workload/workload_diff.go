@@ -213,6 +213,9 @@ func proposedWorkloadObjects(
 		return nil, errors.New("namespaced check must be set")
 	}
 
+	// a kind this proposal defines can't be asked of the cluster, which doesn't serve it yet
+	isNamespaced = proposedNamespacing(resourceInstances, isNamespaced)
+
 	// place and label the resources the way a deploy would
 	placed, err := kube.SetNamespacesWith(
 		&resourceInstances,
@@ -237,6 +240,45 @@ func proposedWorkloadObjects(
 	}
 
 	return objects, nil
+}
+
+// proposedNamespacing returns the check that places the proposed resources.
+// A resource of a kind that a custom resource definition in the proposal introduces
+// is placed by that definition's scope, since the cluster doesn't serve the kind
+// until the proposal is applied and discovery would fail.  Every other resource is
+// left to isNamespaced.
+func proposedNamespacing(
+	resourceInstances []api.KubernetesWorkloadResourceInstance,
+	isNamespaced func(string) (bool, error),
+) func(string) (bool, error) {
+	// read the scope each proposed definition gives its kind
+	var definitions []*unstructured.Unstructured
+	for _, resourceInstance := range resourceInstances {
+		if resourceInstance.JSONDefinition == nil {
+			continue
+		}
+		object := &unstructured.Unstructured{}
+		if err := object.UnmarshalJSON(*resourceInstance.JSONDefinition); err != nil {
+			// the placement reports a resource it can't read
+			continue
+		}
+		definitions = append(definitions, object)
+	}
+	scopes := proposedCustomResourceScopes(definitions)
+	if len(scopes) == 0 {
+		return isNamespaced
+	}
+
+	return func(jsonDef string) (bool, error) {
+		object := &unstructured.Unstructured{}
+		if err := object.UnmarshalJSON([]byte(jsonDef)); err == nil {
+			if namespaced, found := scopes[object.GroupVersionKind().GroupKind()]; found {
+				return namespaced, nil
+			}
+		}
+
+		return isNamespaced(jsonDef)
+	}
 }
 
 // proposedResourceInstances returns the resources a diff compares.
@@ -499,12 +541,8 @@ func proposedCustomResourceKinds(desired []*unstructured.Unstructured) map[schem
 	// collect a definition's group, kind, and versions
 	kinds := map[schema.GroupKind]map[string]struct{}{}
 	for _, object := range desired {
-		if object.GetKind() != customResourceDefinitionKind {
-			continue
-		}
-		group, groupFound, err := unstructured.NestedString(object.Object, "spec", "group")
-		kind, kindFound, kindErr := unstructured.NestedString(object.Object, "spec", "names", "kind")
-		if err != nil || kindErr != nil || !groupFound || !kindFound || group == "" || kind == "" {
+		groupKind, defined := definedGroupKind(object)
+		if !defined {
 			continue
 		}
 		rawVersions, found, err := unstructured.NestedSlice(object.Object, "spec", "versions")
@@ -528,10 +566,48 @@ func proposedCustomResourceKinds(desired []*unstructured.Unstructured) map[schem
 		if len(versions) == 0 {
 			continue
 		}
-		kinds[schema.GroupKind{Group: group, Kind: kind}] = versions
+		kinds[groupKind] = versions
 	}
 
 	return kinds
+}
+
+// definedGroupKind returns the group and kind a custom resource definition introduces.
+// It reports false for any other object, and for a definition that doesn't name both.
+func definedGroupKind(object *unstructured.Unstructured) (schema.GroupKind, bool) {
+	// only a definition introduces a kind
+	if object.GetKind() != customResourceDefinitionKind {
+		return schema.GroupKind{}, false
+	}
+	group, groupFound, err := unstructured.NestedString(object.Object, "spec", "group")
+	kind, kindFound, kindErr := unstructured.NestedString(object.Object, "spec", "names", "kind")
+	if err != nil || kindErr != nil || !groupFound || !kindFound || group == "" || kind == "" {
+		return schema.GroupKind{}, false
+	}
+
+	return schema.GroupKind{Group: group, Kind: kind}, true
+}
+
+// proposedCustomResourceScopes returns whether each kind a custom resource definition in the proposal
+// introduces is namespaced.  A definition without a valid scope is left out, so the
+// cluster is asked about its kind.
+func proposedCustomResourceScopes(desired []*unstructured.Unstructured) map[schema.GroupKind]bool {
+	scopes := map[schema.GroupKind]bool{}
+	for _, object := range desired {
+		groupKind, defined := definedGroupKind(object)
+		if !defined {
+			continue
+		}
+		scope, _, _ := unstructured.NestedString(object.Object, "spec", "scope")
+		switch scope {
+		case "Namespaced":
+			scopes[groupKind] = true
+		case "Cluster":
+			scopes[groupKind] = false
+		}
+	}
+
+	return scopes
 }
 
 // proposedKindMissing reports whether the cluster has no match for a kind this proposal defines.

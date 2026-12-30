@@ -1,13 +1,16 @@
 package v0
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"reflect"
 
 	"github.com/spf13/pflag"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/yaml"
 
@@ -30,6 +33,14 @@ const ModuleInputsKey = "config.yaml"
 // not moduleInstallLabel: cleanup after an install job removes every Secret
 // with that one, and this Secret has to outlive the job.
 const moduleInputsLabel = "threeport.io/module-install-config"
+
+// ModuleInputsKebab returns the module name in kebab case, which names its
+// install config Secret, from the module's API name, such as
+// module.example.io/my-module-module-api.  It returns an empty string for a
+// name that isn't a module API name.
+func ModuleInputsKebab(moduleAPIName string) string {
+	return moduleKebab(moduleAPIName)
+}
 
 // ModuleInputsSecretName returns the name of the Secret that holds a module's
 // install config.  The module name is in kebab case.
@@ -250,6 +261,56 @@ func StoreModuleInstallInputs(
 	moduleKebab string,
 	config any,
 ) error {
+	return writeInputsSecret(
+		kubeClient, mapper, namespace, ModuleInputsSecretName(moduleKebab),
+		map[string]interface{}{moduleInputsLabel: moduleKebab},
+		config,
+	)
+}
+
+// StageModuleInstallInputs writes the install config one install attempt carries
+// to a Secret of its own, which the install job for that attempt's request
+// mounts.  The ID is the one the request carries, from NewModuleInstallInputsID.
+// It doesn't touch the module's stored install config: the install does that
+// once it succeeds.
+//
+// The Secret has moduleInstallLabel, not moduleInputsLabel: the controller
+// removes it when the request ends, and deleting a child removes it with the
+// other install objects, and a blue-green upgrade doesn't copy it.
+func StageModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	namespace string,
+	moduleKebab string,
+	inputsID string,
+	config any,
+) error {
+	return writeInputsSecret(
+		kubeClient, mapper, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, inputsID),
+		map[string]interface{}{moduleInstallLabel: "true"},
+		config,
+	)
+}
+
+// DeleteStagedModuleInstallInputs removes the install config an attempt staged.
+// A Secret already gone is not an error.
+func DeleteStagedModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	namespace string,
+	moduleKebab string,
+	inputsID string,
+) error {
+	return deleteModuleInstallConfig(kubeClient, namespace, ModuleInstallInputsSecretName(moduleKebab, namespace, inputsID))
+}
+
+// writeInputsSecret writes a module's install config to a Secret.
+func writeInputsSecret(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	namespace, name string,
+	labels map[string]interface{},
+	config any,
+) error {
 	contents, err := yaml.Marshal(config)
 	if err != nil {
 		return fmt.Errorf("failed to encode install config: %w", err)
@@ -259,11 +320,9 @@ func StoreModuleInstallInputs(
 		"apiVersion": "v1",
 		"kind":       "Secret",
 		"metadata": map[string]interface{}{
-			"name":      ModuleInputsSecretName(moduleKebab),
+			"name":      name,
 			"namespace": namespace,
-			"labels": map[string]interface{}{
-				moduleInputsLabel: moduleKebab,
-			},
+			"labels":    labels,
 		},
 		"data": map[string]interface{}{
 			ModuleInputsKey: util.Base64Encode(string(contents)),
@@ -271,6 +330,31 @@ func StoreModuleInstallInputs(
 	}}
 	if _, err := kube.CreateOrUpdateResource(secret, kubeClient, mapper); err != nil {
 		return fmt.Errorf("failed to store install config: %w", err)
+	}
+
+	return nil
+}
+
+// CopyModuleInstallInputs copies every module's stored install config from one
+// control plane namespace to another, labels included.  A blue-green upgrade
+// calls it, because the namespace being replaced is removed, and with it the
+// configs a later install or repair of a module starts from.  It copies
+// nothing when the source has none.
+func CopyModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	mapper meta.RESTMapper,
+	fromNamespace, toNamespace string,
+) error {
+	secrets, err := kubeClient.Resource(schema.GroupVersionResource{
+		Version: "v1", Resource: "secrets",
+	}).Namespace(fromNamespace).List(context.TODO(), metav1.ListOptions{LabelSelector: moduleInputsLabel})
+	if err != nil {
+		return fmt.Errorf("failed to list module install configs in %s: %w", fromNamespace, err)
+	}
+	for _, secret := range secrets.Items {
+		if err := CopySecret(kubeClient, mapper, secret.GetName(), fromNamespace, toNamespace); err != nil {
+			return fmt.Errorf("failed to copy module install config %s: %w", secret.GetName(), err)
+		}
 	}
 
 	return nil
