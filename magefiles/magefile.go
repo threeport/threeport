@@ -1260,6 +1260,12 @@ func generateModuleTest() error {
 		return fmt.Errorf("failed to run threeport-sdk create for the module test: %w", err)
 	}
 
+	// put the module's install hooks in place. The SDK config names them, and
+	// the generated installer imports them
+	if err := copyModuleInstallHooks(); err != nil {
+		return err
+	}
+
 	// add the support service fields the generator reads
 	if err := addModuleSupportServices(); err != nil {
 		return err
@@ -1397,6 +1403,29 @@ func addModuleSupportServices() error {
 	if err := util.RunCommandStreamOutputInDir(apiDir, "gofmt", "-w", filepath.Base(path)); err != nil {
 		return fmt.Errorf("failed to format the widget API file: %w", err)
 	}
+	return nil
+}
+
+// moduleTestHooksPackage is where the test module's install hooks go. It is the
+// package the module's SDK config names.
+const moduleTestHooksPackage = "pkg/installer/v0/hooks"
+
+// copyModuleInstallHooks copies the install hooks tracked under the module
+// test's testdata directory into the package the module's SDK config names.
+func copyModuleInstallHooks() error {
+	contents, err := os.ReadFile(filepath.Join(moduleTestPath, "testdata", "install_hooks", "hooks.go"))
+	if err != nil {
+		return fmt.Errorf("failed to read the module test's install hooks: %w", err)
+	}
+
+	destination := filepath.Join(moduleTestPath, moduleTestHooksPackage)
+	if err := os.MkdirAll(destination, 0755); err != nil {
+		return fmt.Errorf("failed to create the module test's install hooks package: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(destination, "hooks.go"), contents, 0644); err != nil {
+		return fmt.Errorf("failed to copy the module test's install hooks: %w", err)
+	}
+
 	return nil
 }
 

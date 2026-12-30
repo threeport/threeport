@@ -54,6 +54,11 @@ This document covers three distinct things:
 > the same `rootCmd` and `Execute`, and the SDK reports it.  To move to the
 > generated command, remove that entry and delete `root.go`.
 >
+> A module's generated installer, `pkg/installer/v0/installer_gen.go`, is
+> boilerplate too.  A module adds install steps with install hooks, named under
+> `Installer.Hooks` in the SDK config (see `docs/docs/sdk/install-hooks.md`),
+> and never excludes the installer.
+>
 > A module's `tptctl` plugin has a contract with the control plane.  The
 > control plane installs a module on a child control plane by running a Job
 > from the module's plugin image.  The Job runs the plugin's `install` command

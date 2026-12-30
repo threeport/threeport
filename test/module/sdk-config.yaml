@@ -6,6 +6,10 @@ ApiDocs:
   ContactName: Threeport Maintainers
   ContactEmail: maintainers@example.com
 ImageNamespace: localhost:5001
+Installer:
+  Hooks:
+    PackagePath: github.com/threeport/threeport-module-test/pkg/installer/v0/hooks
+    FuncName: NewInstallHooks
 ApiObjectGroups:
 - Name: widget
   Objects:
