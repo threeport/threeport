@@ -1,13 +1,18 @@
 package cli
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/spf13/pflag"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -81,8 +86,13 @@ func TestGenPluginInstallCmd_PreRunUsesLocalFunc(t *testing.T) {
 	if !strings.Contains(text, "cli.InstallThroughController") {
 		t.Error("generated install_gen.go does not call cli.InstallThroughController")
 	}
-	if !strings.Contains(text, `"control-plane-name"`) {
-		t.Error("generated install_gen.go does not register --control-plane-name")
+	if !strings.Contains(text, `"child-control-plane-name"`) {
+		t.Error("generated install_gen.go does not register --child-control-plane-name")
+	}
+	// the root command owns -i/--control-plane-name, and a local flag of that
+	// name would hide it
+	if strings.Contains(text, `"control-plane-name"`) {
+		t.Error("generated install_gen.go registers --control-plane-name")
 	}
 	if !strings.Contains(text, `"example.com/testmodule-module-api"`) {
 		t.Error("generated install_gen.go does not pass the registered module API name")
@@ -149,7 +159,6 @@ func TestInstallCmdKeepsTheFlagsTheInstallJobPasses(t *testing.T) {
 	assert.Regexp(t, `"`+installer.ModuleNamespaceFlag+`",\s+"",`, text)
 	assert.Contains(t, text, `"debug"`)
 	assert.Contains(t, text, `"image-pull-secret-file"`)
-	assert.Contains(t, text, `"control-plane-name"`)
 }
 
 // TestInstallCmdUsesTheClusterAddressInTheInstallJob covers the install job on
@@ -542,7 +551,8 @@ func TestInstallCmdRefusesAnInstallConfigItCannotDelegate(t *testing.T) {
 	require.NotEqual(t, -1, check)
 	assert.Less(t, check, strings.Index(text, "cli.InstallThroughController("), "the check must come before the install is recorded")
 	assert.Regexp(t, `if installConfigFile != "" \|\| moduleFlags\.Changed\(\) \{`, text)
-	assert.Contains(t, text, "can't be used with --control-plane-name yet")
+	assert.Contains(t, text, "cli.InstallDelegates(apiClient, apiEndpoint, childControlPlaneName)")
+	assert.Contains(t, text, "can't be used with --child-control-plane-name yet")
 }
 
 // TestInstallCmdOfAnExcludedInstallerTakesNoHooks covers a module that keeps its
@@ -559,4 +569,90 @@ func TestInstallCmdOfAnExcludedInstallerTakesNoHooks(t *testing.T) {
 	// the config is loaded, to reject a file, and then unused
 	assert.Contains(t, text, "LoadModuleInstallInputs(")
 	assert.Contains(t, text, "_ = installConfig")
+}
+
+// clashingHooks add one flag to the install command.
+type clashingHooks struct {
+	installer.ModuleInstallHooksBase
+	name, shorthand string
+}
+
+// Flags adds the flag.
+func (h clashingHooks) Flags(flags *pflag.FlagSet) {
+	flags.StringP(h.name, h.shorthand, "", "")
+}
+
+// rootPersistentFlags returns the name and shorthand of each persistent flag the
+// generated root command declares.
+func rootPersistentFlags(t *testing.T) map[string]string {
+	t.Helper()
+	generateRootCmd(t)
+
+	parsed, err := parser.ParseFile(token.NewFileSet(), rootGenPath, nil, 0)
+	require.NoError(t, err)
+
+	literal := func(arg ast.Expr) string {
+		lit, ok := arg.(*ast.BasicLit)
+		require.True(t, ok, "a persistent flag's name and shorthand must be literals")
+		value, err := strconv.Unquote(lit.Value)
+		require.NoError(t, err)
+
+		return value
+	}
+
+	flags := map[string]string{}
+	ast.Inspect(parsed, func(node ast.Node) bool {
+		// match rootCmd.PersistentFlags().<Type>Var[P](&target, name, ...)
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		method, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		set, ok := method.X.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if of, ok := set.Fun.(*ast.SelectorExpr); !ok || of.Sel.Name != "PersistentFlags" {
+			return true
+		}
+		shorthand := ""
+		if strings.HasSuffix(method.Sel.Name, "P") {
+			shorthand = literal(call.Args[2])
+		}
+		flags[literal(call.Args[1])] = shorthand
+
+		return true
+	})
+
+	return flags
+}
+
+// TestAModuleFlagCannotHideARootFlag covers the flags the install command
+// inherits from the generated root command. The root declares them after the
+// install command adds the module's flags, because Go runs install_gen.go's init
+// first, so AddModuleFlags has to know them. This fails when a flag is added to
+// the root command and not to the ones AddModuleFlags reserves.
+func TestAModuleFlagCannotHideARootFlag(t *testing.T) {
+	flags := rootPersistentFlags(t)
+	require.Contains(t, flags, "threeport-config")
+	require.Equal(t, "i", flags["control-plane-name"])
+
+	for name, shorthand := range flags {
+		_, err := installer.AddModuleFlags(
+			clashingHooks{name: name}, pflag.NewFlagSet("install", pflag.ContinueOnError),
+		)
+		assert.ErrorContains(t, err, "--"+name)
+
+		if shorthand == "" {
+			continue
+		}
+		_, err = installer.AddModuleFlags(
+			clashingHooks{name: "module-flag", shorthand: shorthand},
+			pflag.NewFlagSet("install", pflag.ContinueOnError),
+		)
+		assert.ErrorContains(t, err, "-"+shorthand)
+	}
 }

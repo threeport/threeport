@@ -19,6 +19,7 @@ import (
 	apiserver_lib "github.com/threeport/threeport/pkg/api-server/lib/v0"
 	api_lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	api_v0 "github.com/threeport/threeport/pkg/api/v0"
+	"github.com/threeport/threeport/pkg/encryption/v0"
 )
 
 // sqlite cannot produce SQLSTATE 23505, so these tests inject a *pgconn.PgError
@@ -93,6 +94,8 @@ var uniqueViolationCases = []uniqueViolationCase{
 func TestHandlersAnswerUniqueViolationWith409(t *testing.T) {
 	for _, test := range uniqueViolationCases {
 		t.Run(test.name, func(t *testing.T) {
+			// the secret definition handler encrypts before it writes
+			t.Setenv(encryption.KeyEnvVar, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 			registerValidateTags(test.objectType, test.object)
 
 			c, rec := newUniqueViolationRequest(test.route, test.body)

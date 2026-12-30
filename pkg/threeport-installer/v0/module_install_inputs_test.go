@@ -302,6 +302,64 @@ func TestAModuleFlagCannotTakeAnInstallCommandFlagsShorthand(t *testing.T) {
 	assert.Contains(t, err.Error(), "-r")
 }
 
+// TestAModuleFlagCannotHideAFlagTheInstallCommandInherits runs a module's flags
+// under a root command that declares its persistent flags afterwards, as the
+// generated plugin does. A module flag named threeport-config would take the
+// value meant for the root's, and the install would connect to the control
+// plane in the default config.
+func TestAModuleFlagCannotHideAFlagTheInstallCommandInherits(t *testing.T) {
+	for _, tc := range []struct{ name, shorthand, want string }{
+		{"threeport-config", "", "--threeport-config"},
+		{"provider-config", "", "--provider-config"},
+		{"control-plane-name", "", "--control-plane-name"},
+		{"help", "", "--help"},
+		{"interval", "i", "-i"},
+		{"host", "h", "-h"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			flags := pflag.NewFlagSet("install", pflag.ContinueOnError)
+
+			_, err := AddModuleFlags(oneFlagHooks{name: tc.name, shorthand: tc.shorthand}, flags)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.False(t, flags.HasFlags(), "a refused flag must not be added")
+		})
+	}
+}
+
+// oneFlagHooks add one flag.
+type oneFlagHooks struct {
+	ModuleInstallHooksBase
+	name, shorthand string
+}
+
+func (h oneFlagHooks) Flags(flags *pflag.FlagSet) { flags.StringP(h.name, h.shorthand, "", "") }
+
+// TestResettingAFlagIsNotTheUserSettingIt covers what the generated plugin
+// contract test does to every flag of the install command: it sets the default
+// and marks the flag as not set. A flag reset that way was not passed, and
+// parsing it afterwards gives only what was parsed.
+func TestResettingAFlagIsNotTheUserSettingIt(t *testing.T) {
+	hooks := newWidgetInputsHooks()
+	flags := pflag.NewFlagSet("install", pflag.ContinueOnError)
+	moduleFlags, err := AddModuleFlags(hooks, flags)
+	require.NoError(t, err)
+
+	for range 2 {
+		flags.VisitAll(func(flag *pflag.Flag) {
+			require.NoError(t, flag.Value.Set(flag.DefValue))
+			flag.Changed = false
+		})
+	}
+	assert.False(t, moduleFlags.Changed())
+
+	require.NoError(t, flags.Parse([]string{"--tags", "a", "--tags", "b"}))
+	config, err := LoadModuleInstallInputs(hooks, "", moduleFlags)
+	require.NoError(t, err)
+	assert.Equal(t, &widgetInputs{Region: "us-east-1", Replicas: 2, Tags: []string{"a", "b"}}, config)
+}
+
 func TestModuleFlagsReportWhetherTheUserSetAny(t *testing.T) {
 	flags := pflag.NewFlagSet("install", pflag.ContinueOnError)
 	moduleFlags, err := AddModuleFlags(newWidgetInputsHooks(), flags)

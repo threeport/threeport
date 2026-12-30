@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	. "github.com/dave/jennifer/jen"
@@ -15,6 +14,24 @@ import (
 	"github.com/threeport/threeport/pkg/sdk/v0/gen"
 	"github.com/threeport/threeport/pkg/sdk/v0/util"
 )
+
+// controlPlaneNameFlag returns the registration of -i/--control-plane-name on a
+// generated command. A module plugin's root command declares the flag for all
+// of its commands, so a module's commands get nothing. Core tptctl's root does
+// not, so each of its commands declares it.
+func controlPlaneNameFlag(module bool, cmdVar string) *Statement {
+	if module {
+		return Null()
+	}
+	return Id(cmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
+		Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
+		Line().Lit("control-plane-name"),
+		Lit("i"),
+		Lit(""),
+		Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
+		Line(),
+	)
+}
 
 // GenCliCommands generates commands for the tptctl CLI tool and its plugins.
 func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
@@ -374,12 +391,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							)),
 							Line(),
 						),
-						Id(getCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-							Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-							Line().Lit("control-plane-name"), Lit("i"), Lit(""),
-							Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-							Line(),
-						),
+						controlPlaneNameFlag(gen.Module, getCmdVar),
 					)
 
 					// defined instance create command
@@ -568,14 +580,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							Lit("Read config from stdin instead of file."),
 							Line(),
 						),
-						Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-							Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-							Line().Lit("control-plane-name"),
-							Lit("i"),
-							Lit(""),
-							Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-							Line(),
-						),
+						controlPlaneNameFlag(gen.Module, createCmdVar),
 						Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 							Line().Op("&").Id(versionVar),
 							Line().Lit("version"),
@@ -764,14 +769,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 							)),
 							Line(),
 						),
-						Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-							Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-							Line().Lit("control-plane-name"),
-							Lit("i"),
-							Lit(""),
-							Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-							Line(),
-						),
+						controlPlaneNameFlag(gen.Module, deleteCmdVar),
 						Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 							Line().Op("&").Id(versionVar),
 							Line().Lit("version"),
@@ -1065,12 +1063,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						)),
 						Line(),
 					),
-					Id(getCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"), Lit("i"), Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, getCmdVar),
 				)
 
 				// create command
@@ -1229,14 +1222,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						Lit("Read config from stdin instead of file."),
 						Line(),
 					),
-					Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"),
-						Lit("i"),
-						Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, createCmdVar),
 					Id(createCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 						Line().Op("&").Id(versionVar),
 						Line().Lit("version"),
@@ -1410,14 +1396,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						Line(),
 					),
 					Id(replaceCmdVar).Dot("MarkFlagRequired").Call(Lit("name")),
-					Id(replaceCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"),
-						Lit("i"),
-						Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, replaceCmdVar),
 					Id(replaceCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 						Line().Op("&").Id(versionVar),
 						Line().Lit("version"),
@@ -1626,14 +1605,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 						)),
 						Line(),
 					),
-					Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
-						Line().Op("&").Id("cliArgs").Dot("ControlPlaneName"),
-						Line().Lit("control-plane-name"),
-						Lit("i"),
-						Lit(""),
-						Lit("Optional. Name of control plane. Will default to current control plane if not provided."),
-						Line(),
-					),
+					controlPlaneNameFlag(gen.Module, deleteCmdVar),
 					Id(deleteCmdVar).Dot("Flags").Call().Dot("StringVarP").Call(
 						Line().Op("&").Id(versionVar),
 						Line().Lit("version"),
@@ -1768,7 +1740,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				commandsDir,
 				fmt.Sprintf("%s.go", util.FilenameSansExt(apiObjGroup.ModelFilename)),
 			)
-			if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+			if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 				cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			} else {
 				fileWritten, err := util.WriteCodeToFile(commandCode, genFilepath, false)
@@ -1795,7 +1767,7 @@ func GenCliCommands(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				commandsDir,
 				fmt.Sprintf("%s_get_output.go", util.FilenameSansExt(apiObjGroup.ModelFilename)),
 			)
-			if slices.Contains(sdkConfig.ExcludeFiles, genFilepath) {
+			if util.IsExcluded(sdkConfig.ExcludeFiles, genFilepath) {
 				cli.Info(fmt.Sprintf("source code generation skipped for %s", genFilepath))
 			} else {
 				fileWritten, err := util.WriteCodeToFile(getOutputCode, genFilepath, false)

@@ -51,7 +51,9 @@ func (h *widgetHooks) Flags(flags *pflag.FlagSet) {
 ```
 
 A module flag can't have the name or shorthand of a flag the install command
-already has. The install command stops with an error if one does.
+already has. That includes the flags every plugin command has:
+`--threeport-config`, `--provider-config`, `-i`/`--control-plane-name` and
+`-h`/`--help`. The plugin stops with an error if one does.
 
 Check the config in the `Validate` hook. It gets the filled config in
 `ctx.InstallConfig`:
@@ -122,5 +124,9 @@ Control who can read Secrets in the control plane's namespace accordingly.
 
 The install config isn't passed to an install the control plane runs for a child
 yet. `--install-config` and module flags are refused together with
-`--control-plane-name`, so a config is never silently dropped. Install on the
-child control plane directly, with the Threeport config pointing at the child.
+`--child-control-plane-name`, so a config is never silently dropped. Connect to
+the child and install on it directly instead:
+
+```bash
+tptctl widget install --control-plane-name my-child --install-config widget-install.yaml
+```
