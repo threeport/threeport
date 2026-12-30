@@ -700,6 +700,78 @@ func TestUninstallPassesATypeTheInstalledModuleDropped(t *testing.T) {
 	w.requireRemoved()
 }
 
+// pluginType is a type the plugin has a generated client for, which gets a 404
+// when the path isn't in served.
+func pluginType(typeName, path string) ModuleObjectType {
+	return ModuleObjects(typeName, func(apiClient *http.Client, apiEndpoint string) (*[]registeredObject, error) {
+		return listRegisteredObjects(apiClient, apiEndpoint, path)
+	})
+}
+
+// TestUninstallPassesAPluginTypeTheInstalledModuleLacks covers a plugin newer than
+// the installed module, which has a type the module never registered, and one
+// older, which has a type the module no longer serves.
+func TestUninstallPassesAPluginTypeTheInstalledModuleLacks(t *testing.T) {
+	for name, registered := range map[string]bool{"newer plugin": false, "older plugin": true} {
+		t.Run(name, func(t *testing.T) {
+			w := newUninstallWorld(t)
+			w.register(7, "v0", "Widget", "widgets")
+			if registered {
+				w.register(7, "v0", "Gadget", "gadgets")
+			}
+			// another module's type of the same name doesn't count
+			w.register(9, "v0", "Gadget", "gadgets")
+			uninstall := func() ModuleUninstall {
+				u := w.uninstall()
+				u.Objects = append([]ModuleObjectType{pluginType("v0.Gadget", "/module-7/v0/gadgets")}, u.Objects...)
+
+				return u
+			}
+
+			// the types the module does serve still count
+			w.widgets = []testWidget{{Common: api.Common{ID: util.Ptr(uint(3))}, Name: util.Ptr("blue")}}
+			err := UninstallModule(uninstall())
+			require.ErrorIs(t, err, ErrModuleHasObjects)
+			require.ErrorContains(t, err, "v0.Widget: blue")
+			w.requireUntouched()
+
+			w.widgets = nil
+			require.NoError(t, UninstallModule(uninstall()))
+			w.requireRemoved()
+		})
+	}
+}
+
+// TestUninstallIsRefusedWhenTheModuleAnswersForNoType covers a control plane that
+// hasn't loaded the module's routes, which gives a 404 for types that have objects.
+func TestUninstallIsRefusedWhenTheModuleAnswersForNoType(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.register(7, "v0", "Widget", "widgets")
+	w.register(7, "v0", "Gadget", "gadgets")
+	uninstall := w.uninstall()
+	uninstall.Objects = []ModuleObjectType{
+		pluginType("v0.Widget", "/module-7/v0/widgets"),
+		// one the module never registered says nothing about the others
+		pluginType("v1.Widget", "/module-7/v1/widgets"),
+	}
+	err := UninstallModule(uninstall)
+	require.ErrorContains(t, err, "serves none of the object types")
+	require.ErrorContains(t, err, "v0.Widget, v0.Gadget")
+	require.Empty(t, w.hooks.pre)
+	w.requireUntouched()
+}
+
+// TestUninstallIsRefusedWhenAPluginTypeHasNoRoute covers a type the module
+// registered whose route is missing, so its objects can't be seen.
+func TestUninstallIsRefusedWhenAPluginTypeHasNoRoute(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.register(7, "v0", "Gadget", "")
+	uninstall := w.uninstall()
+	uninstall.Objects = append(uninstall.Objects, pluginType("v0.Gadget", "/module-7/v0/gadgets"))
+	require.ErrorContains(t, UninstallModule(uninstall), "failed to check for objects of type v0.Gadget")
+	w.requireUntouched()
+}
+
 // TestUninstallIsRefusedWhenATypeCannotBeChecked covers a registered type with no
 // route to list it by.
 func TestUninstallIsRefusedWhenATypeCannotBeChecked(t *testing.T) {

@@ -19,8 +19,11 @@ until they are gone, and run it again.
 
 The plugin and the installed module can be different versions. The uninstall also
 looks for objects of the types the installed version registered and the plugin
-doesn't have, because their tables are dropped too. A type that an earlier version
-registered and the installed one no longer serves is reported and passed over.
+doesn't have, because their tables are dropped too. A type only the plugin has is
+passed over. So is one that an earlier version registered and the installed one no
+longer serves, with a warning. If the control plane serves none of the types the
+module registered, the uninstall is refused, because objects could exist that it
+can't see.
 
 While it checks, the Threeport API refuses requests that create objects of the
 module, with a `409 Conflict`. It still serves reads, updates and deletes, so the

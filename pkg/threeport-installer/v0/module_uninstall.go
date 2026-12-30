@@ -180,7 +180,8 @@ type ModuleUninstall struct {
 	ControllerNames []string
 
 	// The types of object the module serves, in every version, that the plugin
-	// has.  The uninstall adds those a newer installed version registered.
+	// has.  The uninstall adds those a newer installed version registered, and
+	// passes over those the installed version doesn't have.
 	Objects []ModuleObjectType
 
 	// If true, the module's tables stay in the control plane database.
@@ -586,19 +587,9 @@ func (run *moduleUninstallRun) check() error {
 	// with no registration the API serves none of the module's routes, so
 	// there are no objects anyone could list or delete
 	if run.moduleApi != nil {
-		installed, err := run.installedObjectTypes()
+		found, err := run.findObjects()
 		if err != nil {
 			return err
-		}
-		var found []string
-		for _, objectType := range append(run.Objects[:len(run.Objects):len(run.Objects)], installed...) {
-			objects, err := objectType.List(run.Context.ApiClient, run.Context.ApiEndpoint)
-			if err != nil {
-				return fmt.Errorf("failed to check for objects of type %s: %w", objectType.Type, err)
-			}
-			for _, object := range objects {
-				found = append(found, fmt.Sprintf("  %s: %s", objectType.Type, object))
-			}
 		}
 		if len(found) > 0 {
 			return fmt.Errorf(
@@ -623,6 +614,60 @@ func (run *moduleUninstallRun) check() error {
 	return run.record(uninstallCheckedKey, uninstallDone)
 }
 
+// findObjects returns a description of each object the module serves.  It lists
+// the types the plugin has and those the installed module registered, which
+// differ when the two are different versions.
+//
+// A type the API has no path for is passed over when the installed module can't
+// have objects of it.  One the module never registered had no path to create them
+// through.  One it registered may have been dropped by a later version, since the
+// registration stays, but a control plane that hasn't loaded the module's routes
+// answers the same way.  So the module has to have answered for another type.
+func (run *moduleUninstallRun) findObjects() ([]string, error) {
+	paths, installed, err := run.installedObjectTypes()
+	if err != nil {
+		return nil, err
+	}
+
+	var found, dropped []string
+	answered := false
+	for _, objectType := range append(run.Objects[:len(run.Objects):len(run.Objects)], installed...) {
+		objects, err := objectType.List(run.Context.ApiClient, run.Context.ApiEndpoint)
+		if errors.Is(err, client_lib.ErrObjectNotFound) {
+			path, registered := paths[objectType.Type]
+			if !registered {
+				continue
+			}
+			if path != "" {
+				dropped = append(dropped, objectType.Type)
+
+				continue
+			}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to check for objects of type %s: %w", objectType.Type, err)
+		}
+		answered = true
+		for _, object := range objects {
+			found = append(found, fmt.Sprintf("  %s: %s", objectType.Type, object))
+		}
+	}
+	if len(dropped) > 0 && !answered {
+		return nil, fmt.Errorf(
+			"the control plane serves none of the object types module %s registered, so they cannot be checked for: make sure the module's API is running, wait a minute, and uninstall it again: %s",
+			run.Module, strings.Join(dropped, ", "),
+		)
+	}
+	for _, typeName := range dropped {
+		fmt.Printf(
+			"Warning: module %s registered objects of type %s and no longer serves them, so they were not checked for\n",
+			run.Module, typeName,
+		)
+	}
+
+	return found, nil
+}
+
 // registeredObject is what an uninstall reads of an object whose type the plugin
 // that runs it doesn't have.
 type registeredObject struct {
@@ -631,48 +676,39 @@ type registeredObject struct {
 	DeletionScheduled *time.Time
 }
 
-// installedObjectTypes returns the types the installed module registered that
-// aren't in Objects.  Objects comes from the plugin that runs the uninstall, and
-// a newer version of the module may be installed, whose migrator drops the tables
-// of the types it added.
-//
-// The types are listed through the routes the module registered.  A registration
-// stays when a later version of the module drops the type, so one the module no
-// longer serves doesn't stop the uninstall.
-func (run *moduleUninstallRun) installedObjectTypes() ([]ModuleObjectType, error) {
+// installedObjectTypes returns the path of each type the installed module
+// registered, which is empty when it registered no route for the type, and how to
+// list those that aren't in Objects.  Objects comes from the plugin that runs the
+// uninstall, and a newer version of the module may be installed, whose migrator
+// drops the tables of the types it added.
+func (run *moduleUninstallRun) installedObjectTypes() (map[string]string, []ModuleObjectType, error) {
+	moduleObjects, err := client.GetModuleObjects(run.Context.ApiClient, run.Context.ApiEndpoint)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to list the object types module %s registered: %w", run.Module, err)
+	}
+	routes, err := client.GetModuleApiRoutes(run.Context.ApiClient, run.Context.ApiEndpoint)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to list the API routes module %s registered: %w", run.Module, err)
+	}
+
 	known := map[string]bool{}
 	for _, objectType := range run.Objects {
 		known[objectType.Type] = true
 	}
-
-	moduleObjects, err := client.GetModuleObjects(run.Context.ApiClient, run.Context.ApiEndpoint)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list the object types module %s registered: %w", run.Module, err)
-	}
-	var unknown []api.ModuleObject
-	for _, object := range *moduleObjects {
-		typeName := fmt.Sprintf("%s.%s", util.DerefString(object.Version), util.DerefString(object.Name))
-		if object.ModuleApiID != nil && *object.ModuleApiID == *run.moduleApi.ID && !known[typeName] {
-			known[typeName] = true
-			unknown = append(unknown, object)
-		}
-	}
-	if len(unknown) == 0 {
-		return nil, nil
-	}
-
-	routes, err := client.GetModuleApiRoutes(run.Context.ApiClient, run.Context.ApiEndpoint)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list the API routes module %s registered: %w", run.Module, err)
-	}
+	paths := map[string]string{}
 	var objectTypes []ModuleObjectType
-	for _, object := range unknown {
-		typeName := fmt.Sprintf("%s.%s", *object.Version, *object.Name)
+	for _, object := range *moduleObjects {
+		if object.ModuleApiID == nil || *object.ModuleApiID != *run.moduleApi.ID {
+			continue
+		}
+		version, name := util.DerefString(object.Version), util.DerefString(object.Name)
+		typeName := fmt.Sprintf("%s.%s", version, name)
+		if _, seen := paths[typeName]; seen {
+			continue
+		}
 
 		// the SDK generates the path as /<API namespace>/<version>/<plural name>
-		suffix := fmt.Sprintf(
-			"/%s/%s", *object.Version, pluralize.NewClient().Pluralize(strcase.ToKebab(*object.Name), 2, false),
-		)
+		suffix := fmt.Sprintf("/%s/%s", version, pluralize.NewClient().Pluralize(strcase.ToKebab(name), 2, false))
 		path := ""
 		for _, route := range *routes {
 			if route.ModuleApiID != nil && *route.ModuleApiID == *run.moduleApi.ID &&
@@ -680,8 +716,12 @@ func (run *moduleUninstallRun) installedObjectTypes() ([]ModuleObjectType, error
 				path = *route.Path
 			}
 		}
+		paths[typeName] = path
+		if known[typeName] {
+			continue
+		}
 		if path == "" {
-			return nil, fmt.Errorf(
+			return nil, nil, fmt.Errorf(
 				"module %s registered objects of type %s, which this plugin does not have and cannot check for: uninstall it with the plugin of the version that is installed",
 				run.Module, typeName,
 			)
@@ -690,22 +730,12 @@ func (run *moduleUninstallRun) installedObjectTypes() ([]ModuleObjectType, error
 		objectTypes = append(objectTypes, ModuleObjects(
 			typeName,
 			func(apiClient *http.Client, apiEndpoint string) (*[]registeredObject, error) {
-				objects, err := listRegisteredObjects(apiClient, apiEndpoint, path)
-				if errors.Is(err, client_lib.ErrObjectNotFound) {
-					fmt.Printf(
-						"Warning: module %s registered objects of type %s and no longer serves them, so they were not checked for\n",
-						run.Module, typeName,
-					)
-
-					return nil, nil
-				}
-
-				return objects, err
+				return listRegisteredObjects(apiClient, apiEndpoint, path)
 			},
 		))
 	}
 
-	return objectTypes, nil
+	return paths, objectTypes, nil
 }
 
 // listRegisteredObjects returns every object served at a path, as a generated
