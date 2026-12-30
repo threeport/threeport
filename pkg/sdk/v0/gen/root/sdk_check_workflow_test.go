@@ -18,6 +18,34 @@ import (
 
 const sdkCheckWorkflowPath = ".github/workflows/threeport-sdk-check.yml"
 
+// sdkCheckWorkflowContent is the workflow for a config at the usual path.
+var sdkCheckWorkflowContent = renderSdkCheckWorkflow("sdk-config.yaml")
+
+// workflowCommands returns the commands a workflow runs, in order.
+func workflowCommands(t *testing.T, content string) []string {
+	t.Helper()
+	var workflow struct {
+		On   map[string]any `yaml:"on"`
+		Jobs map[string]struct {
+			Steps []struct {
+				Run string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(content), &workflow))
+	assert.Contains(t, workflow.On, "pull_request")
+
+	var commands []string
+	for _, step := range workflow.Jobs["sdk-check"].Steps {
+		if step.Run != "" {
+			commands = append(commands, strings.TrimSpace(step.Run))
+		}
+	}
+	require.Len(t, commands, 4)
+
+	return commands
+}
+
 // TestOnlyAModuleGetsTheSdkCheckWorkflow covers that GenRoot writes the
 // workflow for a module and not for core Threeport, which pins no SDK.
 func TestOnlyAModuleGetsTheSdkCheckWorkflow(t *testing.T) {
@@ -26,6 +54,7 @@ func TestOnlyAModuleGetsTheSdkCheckWorkflow(t *testing.T) {
 		require.NoError(t, GenRoot(
 			&gen.Generator{Module: module, ModulePath: "example.com/widget-module"},
 			&sdk.SdkConfig{ModuleName: "Widget", ApiNamespace: "widget.example.com"},
+			"sdk-config.yaml",
 		))
 
 		if module {
@@ -43,7 +72,7 @@ func TestTheSdkCheckWorkflowIsBoilerplate(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(sdkCheckWorkflowPath), 0755))
 	require.NoError(t, os.WriteFile(sdkCheckWorkflowPath, []byte("edited"), 0644))
 
-	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, &sdk.SdkConfig{}))
+	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, &sdk.SdkConfig{}, "sdk-config.yaml"))
 
 	generated, err := os.ReadFile(sdkCheckWorkflowPath)
 	require.NoError(t, err)
@@ -57,12 +86,12 @@ func TestAModuleCanExcludeTheSdkCheckWorkflow(t *testing.T) {
 	t.Chdir(t.TempDir())
 	config := &sdk.SdkConfig{ExcludeFiles: []string{sdkCheckWorkflowPath}}
 
-	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, config))
+	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, config, "sdk-config.yaml"))
 	assert.NoFileExists(t, sdkCheckWorkflowPath)
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(sdkCheckWorkflowPath), 0755))
 	require.NoError(t, os.WriteFile(sdkCheckWorkflowPath, []byte("my own"), 0644))
-	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, config))
+	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, config, "sdk-config.yaml"))
 	kept, err := os.ReadFile(sdkCheckWorkflowPath)
 	require.NoError(t, err)
 	assert.Equal(t, "my own", string(kept))
@@ -97,7 +126,7 @@ func TestTheDriftCheckCoversTheSdkCheckWorkflow(t *testing.T) {
 
 			sdkutil.EnableCheck(config.ExcludeFiles)
 			t.Cleanup(sdkutil.DisableCheck)
-			require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, config))
+			require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, config, "sdk-config.yaml"))
 			report, err := sdkutil.FinishCheck()
 			require.NoError(t, err)
 
@@ -116,24 +145,7 @@ func TestTheDriftCheckCoversTheSdkCheckWorkflow(t *testing.T) {
 // TestTheSdkCheckWorkflowRunsTheChecksInOrder covers that the workflow is valid
 // YAML, runs on pull requests, and installs the matching SDK before it uses it.
 func TestTheSdkCheckWorkflowRunsTheChecksInOrder(t *testing.T) {
-	var workflow struct {
-		On   map[string]any `yaml:"on"`
-		Jobs map[string]struct {
-			Steps []struct {
-				Run string `yaml:"run"`
-			} `yaml:"steps"`
-		} `yaml:"jobs"`
-	}
-	require.NoError(t, yaml.Unmarshal([]byte(sdkCheckWorkflowContent), &workflow))
-	assert.Contains(t, workflow.On, "pull_request")
-
-	var commands []string
-	for _, step := range workflow.Jobs["sdk-check"].Steps {
-		if step.Run != "" {
-			commands = append(commands, step.Run)
-		}
-	}
-	require.Len(t, commands, 4)
+	commands := workflowCommands(t, sdkCheckWorkflowContent)
 	assert.Contains(t, commands[0], "mage install:threeportSdk")
 	assert.Contains(t, commands[1], "threeport-sdk gen --check")
 	assert.Contains(t, commands[2], "go build")
@@ -152,4 +164,39 @@ func TestTheSdkCheckWorkflowPinsThreeportsActions(t *testing.T) {
 	for _, pin := range pins {
 		assert.Contains(t, string(threeports), pin, "the pin has to follow .github/workflows/test.yml")
 	}
+}
+
+// TestTheSdkCheckWorkflowUsesTheConfigGenWasGiven covers a config that is not
+// sdk-config.yaml at the project root, and that every way of writing one path
+// gives the same workflow. Otherwise the check would report drift when a
+// developer and the workflow write the path differently.
+func TestTheSdkCheckWorkflowUsesTheConfigGenWasGiven(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	const check = "threeport-sdk gen --check --config "
+
+	for given, command := range map[string]string{
+		"sdk-config.yaml":                      check + "sdk-config.yaml",
+		"./sdk-config.yaml":                    check + "sdk-config.yaml",
+		filepath.Join(root, "config/sdk.yaml"): check + "config/sdk.yaml",
+		"config/../config/sdk.yaml":            check + "config/sdk.yaml",
+		"my config: #1/it's.yaml":              check + `'my config: #1/it'\''s.yaml'`,
+	} {
+		t.Run(given, func(t *testing.T) {
+			require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, &sdk.SdkConfig{}, given))
+			generated, err := os.ReadFile(sdkCheckWorkflowPath)
+			require.NoError(t, err)
+
+			assert.Equal(t, command, workflowCommands(t, string(generated))[1])
+			assert.NotContains(t, string(generated), sdkConfigPathPlaceholder)
+		})
+	}
+}
+
+// TestNoSdkCheckWorkflowForAConfigOutsideTheProject covers a config that a
+// workflow could not read: generation succeeds and writes no workflow.
+func TestNoSdkCheckWorkflowForAConfigOutsideTheProject(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, GenSdkCheckWorkflow(&gen.Generator{Module: true}, &sdk.SdkConfig{}, "../sdk-config.yaml"))
+	assert.NoFileExists(t, sdkCheckWorkflowPath)
 }

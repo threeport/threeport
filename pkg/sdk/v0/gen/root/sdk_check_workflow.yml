@@ -8,11 +8,11 @@
 # result:
 #
 #   mage install:threeportSdk
-#   threeport-sdk gen --config sdk-config.yaml
+#   threeport-sdk gen --config SDK_CONFIG_PATH
 #
 # To maintain your own version of this workflow, add
-# .github/workflows/threeport-sdk-check.yml to ExcludeFiles in sdk-config.yaml
-# and replace the first line of this file.
+# .github/workflows/threeport-sdk-check.yml to ExcludeFiles in the SDK config and
+# replace the first line of this file.
 
 name: Threeport SDK Check
 
@@ -63,7 +63,8 @@ jobs:
       run: go run github.com/magefile/mage install:threeportSdk
 
     - name: Check for drift from the SDK
-      run: threeport-sdk gen --check --config sdk-config.yaml
+      run: |
+        threeport-sdk gen --check --config SDK_CONFIG_PATH
 
     # magefiles is a main package with no main function, so go build cannot
     # link it. Mage compiled it in the install step.
