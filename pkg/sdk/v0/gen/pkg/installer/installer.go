@@ -1252,7 +1252,9 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 		g.Line()
 
 		g.Comment("keep the install config in the control plane's namespace, so a later install")
-		g.Comment("of this module can start from it")
+		g.Comment("of this module can start from it.  A module that no longer has one removes what")
+		g.Comment("an earlier version stored, which can hold secrets.  The hook is asked too, so an")
+		g.Comment("install command that doesn't set InstallConfig removes nothing")
 		g.If(Id("i").Dot("InstallConfig").Op("!=").Nil()).Block(
 			If(Err().Op(":=").Qual(libPath, "StoreModuleInstallInputs").Call(
 				Line().Id("i").Dot("KubeClient"),
@@ -1260,6 +1262,15 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 				Line().Id("i").Dot("ThreeportNamespace"),
 				Line().Lit(moduleNameKebab),
 				Line().Id("i").Dot("InstallConfig"),
+				Line(),
+			), Err().Op("!=").Nil()).Block(
+				Return(Err()),
+			),
+		).Else().If(Id("i").Dot("Hooks").Dot("Config").Call().Op("==").Nil()).Block(
+			If(Err().Op(":=").Qual(libPath, "DeleteModuleInstallInputs").Call(
+				Line().Id("i").Dot("KubeClient"),
+				Line().Id("i").Dot("ThreeportNamespace"),
+				Line().Lit(moduleNameKebab),
 				Line(),
 			), Err().Op("!=").Nil()).Block(
 				Return(Err()),

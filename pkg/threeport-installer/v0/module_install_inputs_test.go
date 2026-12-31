@@ -238,6 +238,18 @@ func TestAModuleWithoutAnInstallConfigRejectsTheFile(t *testing.T) {
 	assert.Contains(t, err.Error(), "no install config")
 }
 
+// TestTheInstallJobIgnoresAFileTheModuleNoLongerHasAConfigFor covers the install
+// job of a module that dropped its install config: the job passes the stored one,
+// and rejecting it would fail the install that removes it.
+func TestTheInstallJobIgnoresAFileTheModuleNoLongerHasAConfigFor(t *testing.T) {
+	t.Setenv(ModuleInstallJobEnv, "true")
+
+	config, err := LoadModuleInstallInputs(&ModuleInstallHooksBase{}, writeInputsFile(t, "token: old\n"), nil)
+
+	require.NoError(t, err)
+	assert.Nil(t, config)
+}
+
 func TestAModuleWithoutAnInstallConfigRejectsItsOwnFlags(t *testing.T) {
 	hooks := &flagsOnlyHooks{}
 	flags := pflag.NewFlagSet("install", pflag.ContinueOnError)
@@ -426,6 +438,32 @@ func TestReinstallingReplacesTheStoredInstallConfig(t *testing.T) {
 	decoded, err := util.Base64Decode(data)
 	require.NoError(t, err)
 	assert.Contains(t, decoded, "two")
+}
+
+// TestDeletingTheStoredInstallConfigRemovesOnlyThatModules checks the Secret of
+// one module in one namespace is removed, and that there being none is no error.
+func TestDeletingTheStoredInstallConfigRemovesOnlyThatModules(t *testing.T) {
+	kubeClient := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme())
+	mapper := inputsSecretMapper()
+	require.NoError(t, StoreModuleInstallInputs(kubeClient, mapper, "ns", "widget", &widgetInputs{Region: "one"}))
+	require.NoError(t, StoreModuleInstallInputs(kubeClient, mapper, "ns", "gadget", &widgetInputs{Region: "two"}))
+	require.NoError(t, StoreModuleInstallInputs(kubeClient, mapper, "other", "widget", &widgetInputs{Region: "three"}))
+
+	require.NoError(t, DeleteModuleInstallInputs(kubeClient, "ns", "widget"))
+	require.NoError(t, DeleteModuleInstallInputs(kubeClient, "ns", "widget"), "a Secret already gone is not an error")
+
+	for _, want := range []struct {
+		namespace, module string
+		stored            bool
+	}{
+		{"ns", "widget", false},
+		{"ns", "gadget", true},
+		{"other", "widget", true},
+	} {
+		stored, err := ModuleInputsStored(kubeClient, want.namespace, want.module)
+		require.NoError(t, err)
+		assert.Equal(t, want.stored, stored, "%s in %s", want.module, want.namespace)
+	}
 }
 
 // TestModuleInputsStoredReportsTheSecret checks the install job's question: is
