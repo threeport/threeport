@@ -84,7 +84,7 @@ end of the version, so that the SDK reports which commit it is. Set `version` an
 ```bash
 go install \
   -ldflags=-X=github.com/threeport/threeport/internal/version.Commit=eb239bf \
-  github.com/threeport/threeport/cmd/sdk@$version &&
+  github.com/threeport/threeport/cmd/sdk@${version:?go.mod replaces Threeport with a local checkout or a fork} &&
   mv "$bin/sdk" "$bin/threeport-sdk"
 ```
 
