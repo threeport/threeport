@@ -29,7 +29,9 @@ type ModuleInstallHooks interface {
 	// from the module's defaults, then --install-config, then the module's
 	// flags.  It returns the same pointer every time it is called, so the
 	// flags and the installer see one config.  A module with no install config
-	// returns nil, and its install command rejects --install-config.
+	// returns nil, and its install command rejects --install-config.  When an
+	// earlier version of the module had one, the installer removes the config
+	// that version stored.
 	Config() any
 
 	// Flags adds module flags to the install command.  Each flag sets a field

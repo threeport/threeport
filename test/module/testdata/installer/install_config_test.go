@@ -215,3 +215,77 @@ func TestAModuleWithoutAnInstallConfigStoresNone(t *testing.T) {
 		Get(context.TODO(), "threeport-test-install-config", metav1.GetOptions{})
 	require.Error(t, err)
 }
+
+// storedInstallConfig is the Secret an earlier version of the module left.
+func storedInstallConfig() runtime.Object {
+	return &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "v1",
+		"kind":       "Secret",
+		"metadata": map[string]interface{}{
+			"name":      "threeport-test-install-config",
+			"namespace": defaultThreeportNamespace,
+		},
+		"data": map[string]interface{}{"config.yaml": util.Base64Encode("token: s3cret\n")},
+	}}
+}
+
+// failingPostInstallHooks have no install config, and fail the install at its
+// last hook.
+type failingPostInstallHooks struct {
+	tp_installer.ModuleInstallHooksBase
+}
+
+func (failingPostInstallHooks) PostInstall(*tp_installer.ModuleInstallContext) error {
+	return fmt.Errorf("post-install refused")
+}
+
+// unvalidatedHooks declare an install config, and accept an installer that was
+// not given it.
+type unvalidatedHooks struct {
+	tp_installer.ModuleInstallHooksBase
+}
+
+func (unvalidatedHooks) Config() any { return &hooks.InstallConfig{} }
+
+// TestAStoredInstallConfigIsRemovedWhenTheModuleHasNone covers an install over an
+// earlier version of the module that stored an install config: it is removed
+// once the install succeeds, and only when the module declares none.
+func TestAStoredInstallConfigIsRemovedWhenTheModuleHasNone(t *testing.T) {
+	for name, test := range map[string]struct {
+		hooks      tp_installer.ModuleInstallHooks
+		installErr string
+		kept       bool
+	}{
+		"the module has no install config": {
+			hooks: &tp_installer.ModuleInstallHooksBase{},
+		},
+		"the install fails": {
+			hooks:      &failingPostInstallHooks{},
+			installErr: "post-install refused",
+			kept:       true,
+		},
+		"the install command didn't pass on the config the module has": {
+			hooks: &unvalidatedHooks{},
+			kept:  true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := installAnswering(t)
+			installer, kubeClient := newFakeInstaller(t, nil, append(controlPlaneObjects(), storedInstallConfig())...)
+			installer.ApiClient = server.Client()
+			installer.ApiEndpoint = strings.TrimPrefix(server.URL, "http://")
+			installer.Hooks = test.hooks
+
+			err := installer.InstallTestModule()
+			if test.installErr != "" {
+				require.ErrorContains(t, err, test.installErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			stored, err := tp_installer.ModuleInputsStored(kubeClient, defaultThreeportNamespace, "test")
+			require.NoError(t, err)
+			assert.Equal(t, test.kept, stored)
+		})
+	}
+}

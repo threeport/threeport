@@ -117,6 +117,12 @@ plane's namespace, in the Secret `threeport-<module>-install-config`, under the
 key `config.yaml`. `<module>` is the module name in kebab case. A later install
 of the module replaces the Secret. A module with no install config has none.
 
+If a later version of the module has no install config, because its `Config` hook
+is gone or returns nil, installing that version removes the Secret. This is the
+last step of the install, so an install that fails leaves the Secret as it was.
+Rolling back to a version with an install config starts from that version's
+defaults, so pass the config again.
+
 The module's [uninstall](uninstall.md) gives this config to the uninstall hooks,
 and deletes the Secret when they have run. A key the struct no longer has is
 ignored there, so a newer plugin can uninstall what an older one installed.
@@ -168,6 +174,11 @@ install on the child, which runs the install job again, starts from it. A
 blue-green upgrade of a child copies each module's install config Secret into the
 new control plane namespace. It doesn't copy a staged Secret, which only lives
 while its request does.
+
+If the child has a stored config and the new version of the module has no install
+config, the job still passes `--install-config`. The plugin ignores the file when
+it runs in the install job, and removes the stored config once the install
+succeeds.
 
 A plugin built before install configs doesn't have `--install-config`. If a child
 has a stored config and that module is rolled back to such a plugin, the install
