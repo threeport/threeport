@@ -283,9 +283,9 @@ func truncateError(err error) string {
 }
 
 // abandonMessage gives up on a message JetStream rejected in a way a retry
-// cannot fix. The message stays on record, marked abandoned so the sweeper
-// leaves it alone and the messages behind it are not held up, and a Warning
-// event on the object says controllers were not told.
+// cannot fix. The message is marked abandoned so the sweeper leaves it alone and
+// the messages behind it are not held up, and a Warning event on the object says
+// controllers were not told. The row is kept until the table's TTL deletes it.
 func abandonMessage(
 	db *gorm.DB,
 	logger *zap.Logger,

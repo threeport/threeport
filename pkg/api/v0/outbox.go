@@ -8,8 +8,9 @@ import "time"
 // publishes the message to JetStream after the commit and stamps PublishedAt
 // when the publish is acknowledged. A message that is not acknowledged stays
 // pending and is retried by the outbox sweeper. A message that JetStream
-// rejects in a way no retry can fix is abandoned: it stays on record, is not
-// retried and does not hold up the messages behind it.
+// rejects in a way no retry can fix is abandoned: it is not retried and does not
+// hold up the messages behind it. Published and abandoned messages are kept for
+// a while and then deleted by the table's row-level TTL.
 //
 // It is not an API object: it has no routes, is never returned to clients and
 // is not soft deleted.
