@@ -2,7 +2,12 @@
 
 package v0
 
-import gorm "gorm.io/gorm"
+import (
+	gorm "gorm.io/gorm"
+
+	lib "github.com/threeport/threeport/pkg/api/lib/v0"
+	util "github.com/threeport/threeport/pkg/util/v0"
+)
 
 // beforeCreate runs before the HelmWorkloadDefinition is created.
 func (h *HelmWorkloadDefinition) beforeCreate(tx *gorm.DB) error {
@@ -51,7 +56,18 @@ func (h *HelmWorkloadDefinition) afterDelete(tx *gorm.DB) error {
 
 // beforeCreate runs before the HelmWorkloadInstance is created.
 func (h *HelmWorkloadInstance) beforeCreate(tx *gorm.DB) error {
-	return nil
+	// the owner decides the namespace when there is one
+	if h.NamespaceKubernetesWorkloadInstanceID != nil && util.Deref(h.ReleaseNamespace) != "" {
+		return util.NewBadRequestError(
+			"ReleaseNamespace must be unset when NamespaceKubernetesWorkloadInstanceID is set",
+		)
+	}
+
+	return validateNamespaceOwner(
+		tx,
+		h.NamespaceKubernetesWorkloadInstanceID,
+		h.KubernetesRuntimeInstanceID,
+	)
 }
 
 // beforeUpdate runs before the HelmWorkloadInstance is updated.
@@ -71,7 +87,37 @@ func (h *HelmWorkloadInstance) beforeCreate(tx *gorm.DB) error {
 //
 //	lib "github.com/threeport/threeport/pkg/api/lib/v0"
 func (h *HelmWorkloadInstance) beforeUpdate(tx *gorm.DB) error {
-	return nil
+	// refuse to move a running workload between namespaces
+	if err := refuseNamespaceOwnerChange(tx); err != nil {
+		return err
+	}
+
+	return refuseReleaseNamespaceChange(tx)
+}
+
+// refuseReleaseNamespaceChange returns an error when an update changes a
+// release namespace that has a value.  Helm looks for a release only in the
+// namespace it's given, so a new one would leave the installed release behind.
+func refuseReleaseNamespaceChange(tx *gorm.DB) error {
+	// leave an update that keeps the namespace alone
+	changed, err := lib.IsFieldChanged(tx, "ReleaseNamespace")
+	if err != nil || !changed {
+		return err
+	}
+
+	// the first value is set when the chart is installed
+	stored, err := lib.LoadObjectFromDB(tx)
+	if err != nil {
+		return err
+	}
+	if util.Deref(stored.(*HelmWorkloadInstance).ReleaseNamespace) == "" {
+		return nil
+	}
+
+	return util.NewBadRequestError(
+		"ReleaseNamespace can't be changed once it's set - " +
+			"delete and recreate the instance to change its namespace",
+	)
 }
 
 // beforeDelete runs before the HelmWorkloadInstance is deleted.

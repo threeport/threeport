@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	logr "github.com/go-logr/logr"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
@@ -137,11 +138,11 @@ func v0KubernetesWorkloadDefinitionUpdated(
 			existingJSON = append(existingJSON, *wrd.JSONDefinition)
 		}
 	}
-	namespaceBefore, err := managedNamespace(existingJSON)
+	namespaceBefore, err := workload_util.ManagedNamespace(existingJSON)
 	if err != nil {
 		return controller.Retry(fmt.Errorf("failed to determine namespace of stored resource definitions: %w", err))
 	}
-	namespaceAfter, err := managedNamespace(jsonObjects)
+	namespaceAfter, err := workload_util.ManagedNamespace(jsonObjects)
 	if err != nil {
 		return controller.Retry(definitionUpdateError(fmt.Sprintf("failed to determine namespace of YAML document: %s", err)))
 	}
@@ -190,7 +191,7 @@ func v0KubernetesWorkloadDefinitionUpdated(
 	for _, k8sWorkloadInstance := range *k8sWorkloadInstances {
 		waitFor, err := updateInstanceResources(r, &k8sWorkloadInstance, *existingWRDs, plan.desired, log)
 		if err != nil {
-			return controller.Retry(err)
+			return controller.Retry(instanceUpdateError(&k8sWorkloadInstance, err))
 		}
 		if waitFor != "" {
 			waitingFor = append(waitingFor, waitFor)
@@ -242,6 +243,26 @@ func v0KubernetesWorkloadDefinitionUpdated(
 // instanceWaitRequeueDelay is how long, in seconds, a definition update waits
 // before trying again an instance it could not write yet.
 const instanceWaitRequeueDelay = 10
+
+// instanceUpdateError names the instance that a definition update failed on.
+// An event carried by the error is recorded on the definition, so it names the
+// instance too.
+func instanceUpdateError(k8sWorkloadInstance *v0.KubernetesWorkloadInstance, err error) error {
+	// name the instance in the event as well
+	var withEvent *tp_errors.ErrWithEvent
+	if errors.As(err, &withEvent) {
+		message := fmt.Sprintf(
+			"failed to update kubernetes workload instance %s: %s",
+			*k8sWorkloadInstance.Name,
+			withEvent.Message,
+		)
+		instanceEvent := withEvent.Event
+		instanceEvent.Note = &message
+		return &tp_errors.ErrWithEvent{Message: message, Event: instanceEvent}
+	}
+
+	return fmt.Errorf("failed to update kubernetes workload instance %s: %w", *k8sWorkloadInstance.Name, err)
+}
 
 // updateInstanceResources rewrites one instance's resource instances for a
 // change to its definition's resources and marks the instance for update.
@@ -322,7 +343,11 @@ func updateInstanceResources(
 	placed := []v0.KubernetesWorkloadResourceInstance{}
 	if len(renderedAfter) > 0 {
 		toPlace := append([]v0.KubernetesWorkloadResourceInstance{}, renderedAfter...)
-		processed, err := kube.SetNamespacesWith(&toPlace, k8sWorkloadInstance.Name, k8sWorkloadInstance.ID, isNamespaced)
+		shared, err := workload_util.GetSharedNamespace(r, k8sWorkloadInstance.NamespaceKubernetesWorkloadInstanceID)
+		if err != nil {
+			return "", err
+		}
+		processed, err := placeResources(k8sWorkloadInstance, &toPlace, shared, isNamespaced)
 		if err != nil {
 			return "", fmt.Errorf("failed to set namespaces for kubernetes workload resource instances: %w", err)
 		}

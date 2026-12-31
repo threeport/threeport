@@ -19186,12 +19186,16 @@ const docTemplate = `{
                     "description": "An arbitrary name the instance",
                     "type": "string"
                 },
+                "NamespaceKubernetesWorkloadInstanceID": {
+                    "description": "The kubernetes workload instance whose namespace the chart is deployed\ninto.  That instance can't be deleted while this one exists.  It must run\nin the same kubernetes runtime.  It can only be set when the instance is\ncreated, and ReleaseNamespace must then be left unset.",
+                    "type": "integer"
+                },
                 "Reconciled": {
                     "description": "Indicates if object is considered to be reconciled by the object's controller.",
                     "type": "boolean"
                 },
                 "ReleaseNamespace": {
-                    "description": "Namespace to deploy the helm chart to.",
+                    "description": "Namespace to deploy the helm chart to.  It can't be changed once it's set.\nWhen it's left unset, Threeport sets it when the chart is installed.",
                     "type": "string"
                 },
                 "Status": {
@@ -19636,6 +19640,10 @@ const docTemplate = `{
                 "Name": {
                     "description": "An arbitrary name the instance",
                     "type": "string"
+                },
+                "NamespaceKubernetesWorkloadInstanceID": {
+                    "description": "The kubernetes workload instance whose namespace this instance deploys\ninto.  That instance owns the namespace and can't be deleted while this\none exists.  It must run in the same kubernetes runtime.  When unset,\nthis instance has a namespace of its own.  It can only be set when the\ninstance is created.",
+                    "type": "integer"
                 },
                 "Reconciled": {
                     "description": "Indicates if object is considered to be reconciled by the object's controller.",

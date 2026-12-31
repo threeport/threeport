@@ -9,12 +9,10 @@ import (
 	"gorm.io/datatypes"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	v0 "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
-
-// namespaceKind is the kind a definition uses to manage its own namespace.
-const namespaceKind = "Namespace"
 
 // sameJSON reports whether two JSON documents hold the same content. The API
 // stores them as jsonb, which does not keep the key order or spacing they were
@@ -29,26 +27,6 @@ func sameJSON(left, right []byte) bool {
 	}
 
 	return reflect.DeepEqual(leftValue, rightValue)
-}
-
-// managedNamespace returns the name of the first Namespace among a set of
-// resources, or "" when there is none and threeport manages the namespace.
-//
-// kube.SetNamespaces makes the same choice for every instance, so this is the
-// namespace each instance's namespaced resources are placed in.
-func managedNamespace(jsonDefinitions [][]byte) (string, error) {
-	for _, jsonDefinition := range jsonDefinitions {
-		var object map[string]interface{}
-		if err := json.Unmarshal(jsonDefinition, &object); err != nil {
-			return "", fmt.Errorf("failed to unmarshal resource json: %w", err)
-		}
-		resource := unstructured.Unstructured{Object: object}
-		if object != nil && resource.GetKind() == namespaceKind {
-			return resource.GetName(), nil
-		}
-	}
-
-	return "", nil
 }
 
 // resourceDefinitionPlan is the set of writes that brings a workload
@@ -310,7 +288,7 @@ func planResourceInstances(
 		if err := json.Unmarshal(*previous.JSONDefinition, &object); err != nil {
 			return nil, fmt.Errorf("failed to unmarshal resource json: %w", err)
 		}
-		if (&unstructured.Unstructured{Object: object}).GetKind() == namespaceKind {
+		if (&unstructured.Unstructured{Object: object}).GetKind() == workload_util.NamespaceKind {
 			continue
 		}
 		plan.remove = append(plan.remove, v0.KubernetesWorkloadResourceInstance{

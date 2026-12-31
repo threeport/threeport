@@ -30,6 +30,11 @@ type KubernetesWorkloadValues struct {
 	Secret                    *SecretValues
 	Status                    *string
 	Age                       *string
+	// The kubernetes workload instance whose namespace the workload is deployed
+	// into. That instance owns the namespace and can't be deleted while this
+	// workload exists. Only its name is read, and it can only be set when the
+	// workload is created.
+	NamespaceKubernetesWorkloadInstance *KubernetesWorkloadInstanceValues
 }
 
 // Get gets a kubernetes workload definition and instance from the Threeport API.
@@ -194,9 +199,10 @@ func (w *KubernetesWorkloadConfig) GetOperations(
 	// add kubernetes workload instance operation
 	k8sWorkloadInstanceConfig := KubernetesWorkloadInstanceConfig{
 		KubernetesWorkloadInstance: KubernetesWorkloadInstanceValues{
-			Name:                         k8sWorkloadValues.Name,
-			KubernetesRuntimeInstance:    k8sWorkloadValues.KubernetesRuntimeInstance,
-			KubernetesWorkloadDefinition: &k8sWorkloadDefinitionConfig.KubernetesWorkloadDefinition,
+			Name:                                k8sWorkloadValues.Name,
+			KubernetesRuntimeInstance:           k8sWorkloadValues.KubernetesRuntimeInstance,
+			KubernetesWorkloadDefinition:        &k8sWorkloadDefinitionConfig.KubernetesWorkloadDefinition,
+			NamespaceKubernetesWorkloadInstance: k8sWorkloadValues.NamespaceKubernetesWorkloadInstance,
 		},
 	}
 	operations.AppendOperation(util.Operation{
@@ -462,8 +468,9 @@ func mapToK8sWorkloadDefinedInstances(
 						//DomainName:                inst.KubernetesWorkloadInstance.DomainName,
 						//Gateway:                   inst.KubernetesWorkloadInstance.Gateway,
 						//Secret:                    inst.KubernetesWorkloadInstance.Secret,
-						Status: inst.KubernetesWorkloadInstance.Status,
-						Age:    inst.KubernetesWorkloadInstance.Age,
+						Status:                              inst.KubernetesWorkloadInstance.Status,
+						Age:                                 inst.KubernetesWorkloadInstance.Age,
+						NamespaceKubernetesWorkloadInstance: inst.KubernetesWorkloadInstance.NamespaceKubernetesWorkloadInstance,
 					},
 				}
 				k8sWorkloadConfigs = append(k8sWorkloadConfigs, k8sWorkloadConfig)

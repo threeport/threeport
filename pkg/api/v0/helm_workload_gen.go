@@ -166,5 +166,10 @@ func (h *HelmWorkloadInstance) RelationshipTaggedForeignKeys() []RelationshipTag
 		ObjectID:     h.KubernetesRuntimeInstanceID,
 		ObjectType:   new(KubernetesRuntimeInstance).GetFullyQualifiedType(),
 		Relationship: RelationshipRequires,
+	}, {
+		FieldName:    "NamespaceKubernetesWorkloadInstanceID",
+		ObjectID:     h.NamespaceKubernetesWorkloadInstanceID,
+		ObjectType:   new(KubernetesWorkloadInstance).GetFullyQualifiedType(),
+		Relationship: RelationshipRequires,
 	}}
 }

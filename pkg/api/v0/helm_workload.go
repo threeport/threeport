@@ -48,8 +48,15 @@ type HelmWorkloadInstance struct {
 	// The kubernetes runtime to which the helm workload is deployed.
 	KubernetesRuntimeInstanceID *uint `validate:"required" gorm:"not null" relationship:"requires"`
 
-	// Namespace to deploy the helm chart to.
+	// Namespace to deploy the helm chart to.  It can't be changed once it's set.
+	// When it's left unset, Threeport sets it when the chart is installed.
 	ReleaseNamespace *string `validate:"optional"`
+
+	// The kubernetes workload instance whose namespace the chart is deployed
+	// into.  That instance can't be deleted while this one exists.  It must run
+	// in the same kubernetes runtime.  It can only be set when the instance is
+	// created, and ReleaseNamespace must then be left unset.
+	NamespaceKubernetesWorkloadInstanceID *uint `validate:"optional" relationship:"requires;type:KubernetesWorkloadInstance"`
 
 	// The definition used to configure the kubernetes workload instance.
 	HelmWorkloadDefinitionID *uint `validate:"required" gorm:"not null" relationship:"requires"`

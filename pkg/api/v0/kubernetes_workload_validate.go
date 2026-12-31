@@ -3,9 +3,14 @@
 package v0
 
 import (
+	"errors"
 	"fmt"
+	"io"
+	"strings"
 
+	yamlv3 "gopkg.in/yaml.v3"
 	gorm "gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	lib "github.com/threeport/threeport/pkg/api/lib/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
@@ -42,7 +47,81 @@ func (w *KubernetesWorkloadDefinition) beforeCreate(tx *gorm.DB) error {
 //
 //	lib "github.com/threeport/threeport/pkg/api/lib/v0"
 func (w *KubernetesWorkloadDefinition) beforeUpdate(tx *gorm.DB) error {
-	return nil
+	// leave a manifest that didn't change alone
+	changed, err := lib.IsFieldChanged(tx, "YAMLDocument")
+	if err != nil || !changed {
+		return err
+	}
+	incoming, ok := lib.IncomingValues(tx).(*KubernetesWorkloadDefinition)
+	if !ok {
+		return nil
+	}
+
+	return refuseNamespaceForJoinedInstances(tx, incoming.YAMLDocument)
+}
+
+// refuseNamespaceForJoinedInstances returns an error when a changed manifest
+// includes a Namespace and an instance of it deploys into a shared one.
+func refuseNamespaceForJoinedInstances(tx *gorm.DB, yamlDocument *string) error {
+	// a manifest with no namespace suits every instance
+	included, err := includesNamespace(yamlDocument)
+	if err != nil || !included {
+		return err
+	}
+
+	// lock the definition so no instance can join before this commits
+	stored, err := lib.LockObjectInDB(tx)
+	if err != nil {
+		return err
+	}
+
+	// find the instances that joined a namespace
+	var joined []KubernetesWorkloadInstance
+	if err := lib.NewCleanSession(tx).
+		Where("kubernetes_workload_definition_id = ?", *stored.(*KubernetesWorkloadDefinition).ID).
+		Where("namespace_kubernetes_workload_instance_id IS NOT NULL").
+		Order("id").
+		Find(&joined).Error; err != nil {
+		return fmt.Errorf("failed to find instances that share a namespace: %w", err)
+	}
+	var names []string
+	for _, instance := range joined {
+		names = append(names, *instance.Name)
+	}
+	if len(names) == 0 {
+		return nil
+	}
+
+	return util.NewBadRequestError(fmt.Sprintf(
+		"YAMLDocument must not include a Namespace while these kubernetes workload instances deploy into a shared namespace: %s",
+		strings.Join(names, ", "),
+	))
+}
+
+// includesNamespace reports whether a manifest includes a Namespace resource.
+func includesNamespace(yamlDocument *string) (bool, error) {
+	// a missing manifest includes nothing
+	if yamlDocument == nil {
+		return false, nil
+	}
+
+	// read the kind of each document
+	decoder := yamlv3.NewDecoder(strings.NewReader(*yamlDocument))
+	for {
+		var resource struct {
+			Kind string `yaml:"kind"`
+		}
+		err := decoder.Decode(&resource)
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil {
+			return false, util.NewBadRequestError(fmt.Sprintf("failed to parse YAMLDocument: %s", err))
+		}
+		if resource.Kind == "Namespace" {
+			return true, nil
+		}
+	}
 }
 
 // beforeDelete runs before the KubernetesWorkloadDefinition is deleted.
@@ -70,7 +149,114 @@ func (w *KubernetesWorkloadDefinition) afterDelete(tx *gorm.DB) error {
 // pkg/api/lib/v0/update_helpers.go), so KustomizeOverlay can be read
 // directly off w.
 func (w *KubernetesWorkloadInstance) beforeCreate(tx *gorm.DB) error {
-	return validateKustomizeOverlaySize(w.KustomizeOverlay)
+	if err := validateKustomizeOverlaySize(w.KustomizeOverlay); err != nil {
+		return err
+	}
+
+	// refuse a namespace this instance can't join
+	if err := validateNamespaceOwner(
+		tx,
+		w.NamespaceKubernetesWorkloadInstanceID,
+		w.KubernetesRuntimeInstanceID,
+	); err != nil {
+		return err
+	}
+
+	return w.validateJoinedManifest(tx)
+}
+
+// validateJoinedManifest returns an error when an instance that shares a
+// namespace deploys a manifest that includes one of its own.
+func (w *KubernetesWorkloadInstance) validateJoinedManifest(tx *gorm.DB) error {
+	// an instance that names no owner can include its namespace
+	if w.NamespaceKubernetesWorkloadInstanceID == nil || w.KubernetesWorkloadDefinitionID == nil {
+		return nil
+	}
+
+	// lock the definition so its manifest can't change before this commits
+	var definition KubernetesWorkloadDefinition
+	definitionID := *w.KubernetesWorkloadDefinitionID
+	err := lib.NewCleanSession(tx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		First(&definition, definitionID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"KubernetesWorkloadDefinitionID %d not found", definitionID,
+		))
+	}
+	if err != nil {
+		return fmt.Errorf("failed to load kubernetes workload definition with ID %d: %w", definitionID, err)
+	}
+
+	// refuse a second namespace
+	included, err := includesNamespace(definition.YAMLDocument)
+	if err != nil {
+		return err
+	}
+	if included {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"the YAMLDocument of kubernetes workload definition %s must not include a Namespace when NamespaceKubernetesWorkloadInstanceID is set",
+			*definition.Name,
+		))
+	}
+
+	return nil
+}
+
+// validateNamespaceOwner returns an error unless the instance a workload shares
+// a namespace with can hold that namespace for as long as the workload exists.
+func validateNamespaceOwner(
+	tx *gorm.DB,
+	namespaceKubernetesWorkloadInstanceID *uint,
+	kubernetesRuntimeInstanceID *uint,
+) error {
+	// a workload that names no owner has its own namespace
+	if namespaceKubernetesWorkloadInstanceID == nil {
+		return nil
+	}
+
+	// lock the owner so its deletion can't be scheduled before this commits
+	var owner KubernetesWorkloadInstance
+	ownerID := *namespaceKubernetesWorkloadInstanceID
+	err := lib.NewCleanSession(tx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		First(&owner, ownerID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"NamespaceKubernetesWorkloadInstanceID %d not found", ownerID,
+		))
+	}
+	if err != nil {
+		return fmt.Errorf("failed to load namespace owner with ID %d: %w", ownerID, err)
+	}
+
+	// collect every reason the owner can't be used
+	var namespaceOwnerErrors []error
+	if owner.NamespaceKubernetesWorkloadInstanceID != nil {
+		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
+			"kubernetes workload instance %d deploys into the namespace of instance %d - use that instance instead",
+			ownerID, *owner.NamespaceKubernetesWorkloadInstanceID,
+		))
+	}
+	if owner.DeletionScheduled != nil {
+		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
+			"kubernetes workload instance %d is being deleted", ownerID,
+		))
+	}
+	if kubernetesRuntimeInstanceID == nil ||
+		owner.KubernetesRuntimeInstanceID == nil ||
+		*kubernetesRuntimeInstanceID != *owner.KubernetesRuntimeInstanceID {
+		namespaceOwnerErrors = append(namespaceOwnerErrors, fmt.Errorf(
+			"kubernetes workload instance %d must run in the same kubernetes runtime", ownerID,
+		))
+	}
+	if err := errors.Join(namespaceOwnerErrors...); err != nil {
+		return util.NewBadRequestError(fmt.Sprintf(
+			"invalid NamespaceKubernetesWorkloadInstanceID: %s", err,
+		))
+	}
+
+	return nil
 }
 
 // beforeUpdate runs before the KubernetesWorkloadInstance is updated.
@@ -94,7 +280,56 @@ func (w *KubernetesWorkloadInstance) beforeUpdate(tx *gorm.DB) error {
 				"accepted and ignored - delete and recreate the instance to change it",
 		)
 	}
+
+	// refuse to move a running workload between namespaces
+	if err := refuseNamespaceOwnerChange(tx); err != nil {
+		return err
+	}
+
+	return refuseBlockedDeletionSchedule(tx)
+}
+
+// refuseNamespaceOwnerChange returns an error when an update changes which
+// instance owns the namespace a workload deploys into.
+func refuseNamespaceOwnerChange(tx *gorm.DB) error {
+	// compare the owner with the stored one
+	changed, err := lib.IsFieldChanged(tx, "NamespaceKubernetesWorkloadInstanceID")
+	if err != nil {
+		return err
+	}
+	if changed {
+		return util.NewBadRequestError(
+			"NamespaceKubernetesWorkloadInstanceID can only be set when the instance is created - " +
+				"delete and recreate the instance to change its namespace",
+		)
+	}
+
 	return nil
+}
+
+// refuseBlockedDeletionSchedule returns a BlockedDeleteError when an update
+// schedules the deletion of an instance that something still references.
+//
+// An instance that joins a namespace locks its owner and commits a reference
+// to it. Taking the same lock here means either this sees that reference, or
+// the join sees the owner being deleted.
+func refuseBlockedDeletionSchedule(tx *gorm.DB) error {
+	// leave an update that schedules nothing alone
+	incoming, ok := lib.IncomingValues(tx).(*KubernetesWorkloadInstance)
+	if !ok || incoming.DeletionScheduled == nil {
+		return nil
+	}
+
+	// lock the row, and leave a deletion that is already scheduled alone
+	stored, err := lib.LockObjectInDB(tx)
+	if err != nil {
+		return err
+	}
+	if stored.(*KubernetesWorkloadInstance).DeletionScheduled != nil {
+		return nil
+	}
+
+	return CheckBlockingAttachedObjectReferences(lib.NewCleanSession(tx), stored)
 }
 
 // validateKustomizeOverlaySize enforces MaxKustomizeOverlayBytes with an

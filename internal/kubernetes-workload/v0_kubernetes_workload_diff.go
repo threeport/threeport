@@ -8,6 +8,7 @@ import (
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	client "github.com/threeport/threeport/pkg/client/v0"
 	controller "github.com/threeport/threeport/pkg/controller/v0"
@@ -156,11 +157,16 @@ func kubernetesWorkloadDiffObjects(
 	}
 
 	// build the objects the comparison reads
+	shared, err := workload_util.GetSharedNamespace(r, workloadInstance.NamespaceKubernetesWorkloadInstanceID)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	objects, err = proposedWorkloadObjects(
 		kubernetesWorkloadDiff.YAMLDocument,
 		workloadInstance,
 		workloadDefinition,
 		stored,
+		shared,
 		isNamespaced,
 	)
 	if err != nil {

@@ -50,6 +50,13 @@ type KubernetesWorkloadInstance struct {
 	// The definition used to configure the kubernetes workload instance.
 	KubernetesWorkloadDefinitionID *uint `validate:"required" gorm:"not null" relationship:"requires"`
 
+	// The kubernetes workload instance whose namespace this instance deploys
+	// into.  That instance owns the namespace and can't be deleted while this
+	// one exists.  It must run in the same kubernetes runtime.  When unset,
+	// this instance has a namespace of its own.  It can only be set when the
+	// instance is created.
+	NamespaceKubernetesWorkloadInstanceID *uint `validate:"optional" relationship:"requires;type:KubernetesWorkloadInstance"`
+
 	// The associated kubernetes workload resource instances that are derived.
 	KubernetesWorkloadResourceInstances []*KubernetesWorkloadResourceInstance `validate:"optional,association"`
 

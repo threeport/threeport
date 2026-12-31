@@ -40,6 +40,7 @@ type fakeThreeportAPI struct {
 	wrds      map[uint]*v0.KubernetesWorkloadResourceDefinition
 	instances map[uint]*v0.KubernetesWorkloadInstance
 	wris      map[uint]*v0.KubernetesWorkloadResourceInstance
+	helms     map[uint]*v0.HelmWorkloadInstance
 	writes    []string
 
 	// failWrite, when set, fails every write to a path with this prefix
@@ -60,6 +61,7 @@ func newFakeThreeportAPI() *fakeThreeportAPI {
 		wrds:      map[uint]*v0.KubernetesWorkloadResourceDefinition{},
 		instances: map[uint]*v0.KubernetesWorkloadInstance{},
 		wris:      map[uint]*v0.KubernetesWorkloadResourceInstance{},
+		helms:     map[uint]*v0.HelmWorkloadInstance{},
 	}
 }
 
@@ -142,15 +144,34 @@ func (f *fakeThreeportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == v0.PathKubernetesWorkloadInstances && r.Method == http.MethodGet:
 		var found []apiserver_lib.Object
 		for _, id := range sortedIDs(f.instances) {
-			if *f.instances[id].KubernetesWorkloadDefinitionID == queryID("kubernetesworkloaddefinitionid") {
+			if !r.URL.Query().Has("kubernetesworkloaddefinitionid") ||
+				*f.instances[id].KubernetesWorkloadDefinitionID == queryID("kubernetesworkloaddefinitionid") {
 				found = append(found, *f.instances[id])
 			}
 		}
 		respond(http.StatusOK, found...)
 	case strings.HasPrefix(r.URL.Path, v0.PathKubernetesWorkloadInstances+"/"):
-		instance := f.instances[pathID(v0.PathKubernetesWorkloadInstances)]
+		instance, found := f.instances[pathID(v0.PathKubernetesWorkloadInstances)]
+		if !found {
+			respond(http.StatusNotFound)
+			return
+		}
 		_ = json.NewDecoder(r.Body).Decode(instance)
 		respond(http.StatusOK, *instance)
+
+	case r.URL.Path == v0.PathHelmWorkloadInstances && r.Method == http.MethodGet:
+		var found []apiserver_lib.Object
+		for _, id := range sortedIDs(f.helms) {
+			found = append(found, *f.helms[id])
+		}
+		respond(http.StatusOK, found...)
+	case strings.HasPrefix(r.URL.Path, v0.PathHelmWorkloadInstances+"/"):
+		helm, found := f.helms[pathID(v0.PathHelmWorkloadInstances)]
+		if !found {
+			respond(http.StatusNotFound)
+			return
+		}
+		respond(http.StatusOK, *helm)
 
 	case r.URL.Path == v0.PathKubernetesWorkloadResourceInstances && r.Method == http.MethodGet:
 		var found []apiserver_lib.Object
@@ -167,8 +188,13 @@ func (f *fakeThreeportAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.wris[*wri.ID] = &wri
 		respond(http.StatusCreated, wri)
 	case strings.HasPrefix(r.URL.Path, v0.PathKubernetesWorkloadResourceInstances+"/"):
-		wri := f.wris[pathID(v0.PathKubernetesWorkloadResourceInstances)]
-		_ = json.NewDecoder(r.Body).Decode(wri)
+		id := pathID(v0.PathKubernetesWorkloadResourceInstances)
+		wri := f.wris[id]
+		if r.Method == http.MethodDelete {
+			delete(f.wris, id)
+		} else {
+			_ = json.NewDecoder(r.Body).Decode(wri)
+		}
 		respond(http.StatusOK, *wri)
 
 	default:

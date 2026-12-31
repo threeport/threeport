@@ -18,6 +18,7 @@ import (
 	kubetesting "k8s.io/client-go/testing"
 
 	"github.com/threeport/threeport/internal/agent"
+	workload_util "github.com/threeport/threeport/internal/kubernetes-workload/util"
 	api "github.com/threeport/threeport/pkg/api/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -158,7 +159,7 @@ func diffDefinition() *api.KubernetesWorkloadDefinition {
 func TestProposedWorkloadObjects_RejectsADocumentWithoutAnInstance(t *testing.T) {
 	// the document names no workload instance
 	document := configMapDocument
-	_, err := proposedWorkloadObjects(&document, nil, nil, nil, nil)
+	_, err := proposedWorkloadObjects(&document, nil, nil, nil, "", nil)
 
 	// the instance is what selects the workload
 	require.ErrorIs(t, err, errWorkloadInstanceUnset)
@@ -173,6 +174,7 @@ func TestProposedWorkloadObjects_LabelsAnInstanceDocument(t *testing.T) {
 		diffInstance(),
 		diffDefinition(),
 		nil,
+		"",
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)
@@ -197,6 +199,7 @@ func TestProposedWorkloadObjects_RendersAnOverlayWithoutStoringIt(t *testing.T) 
 		instance,
 		diffDefinition(),
 		nil,
+		"",
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)
@@ -217,6 +220,7 @@ func TestProposedWorkloadObjects_UsesStoredResources(t *testing.T) {
 		diffInstance(),
 		diffDefinition(),
 		[]api.KubernetesWorkloadResourceInstance{{JSONDefinition: &jsonDefinition}},
+		"",
 		clusterIgnoresNamespacing,
 	)
 	require.NoError(t, err)
@@ -408,7 +412,7 @@ func TestCompareLiveObjects_AcceptsAProposedNamespace(t *testing.T) {
 			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "configmaps"}, "app")
 		},
 		func(object *unstructured.Unstructured) (*unstructured.Unstructured, error) {
-			if object.GetKind() == namespaceKind {
+			if object.GetKind() == workload_util.NamespaceKind {
 				return object, nil
 			}
 			return nil, kubeerr.NewNotFound(schema.GroupResource{Resource: "namespaces"}, object.GetNamespace())
@@ -658,7 +662,7 @@ func TestRemovedWorkloadObjects_CoversADroppedObject(t *testing.T) {
 	dropped := configMap("one")
 	dropped.SetName("extra")
 	namespace := configMap("one")
-	namespace.SetKind(namespaceKind)
+	namespace.SetKind(workload_util.NamespaceKind)
 	namespace.SetName("app")
 	namespace.SetNamespace("")
 	elsewhere := configMap("one")
