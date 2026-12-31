@@ -23,15 +23,6 @@ import (
 // upgradeImageTag is the image tag the command writes.
 var upgradeImageTag string
 
-// upgradeOldControlPlaneName names the control plane an upgrade changes.
-// An empty value changes the connected control plane.
-var upgradeOldControlPlaneName string
-
-const (
-	upgradeOldControlPlaneFlag = "old-control-plane-name"
-	upgradeOldControlPlaneHelp = "Name of the control plane this upgrade changes. Empty changes the connected control plane."
-)
-
 // upgradeImageNamespace is the image repo to record when the flag is set.
 var upgradeImageNamespace string
 
@@ -80,7 +71,7 @@ recreate manifests, RBAC, or configmaps. Use tptctl reinstall for those.`,
 		// reject a child connection, then select the named descendant
 		controlPlaneInstance, err = upgradeRollTarget(
 			controlPlaneInstance,
-			upgradeOldControlPlaneName,
+			upgradeChildControlPlaneName,
 			func(name string) (*api_v0.ControlPlaneInstance, error) {
 				return client.GetControlPlaneInstanceByName(apiClient, apiEndpoint, name)
 			},
@@ -94,12 +85,12 @@ recreate manifests, RBAC, or configmaps. Use tptctl reinstall for those.`,
 		}
 
 		// record the child and let its controller roll the deployments
-		if upgradeOldControlPlaneName != "" {
+		if upgradeChildControlPlaneName != "" {
 			if err := recordControlPlaneImage(apiClient, apiEndpoint, controlPlaneInstance.ID); err != nil {
 				cli.Error("failed to record control plane image", err)
 				os.Exit(1)
 			}
-			cli.Complete(fmt.Sprintf("recorded image %s on %s", upgradeImageTag, upgradeOldControlPlaneName))
+			cli.Complete(fmt.Sprintf("recorded image %s on %s", upgradeImageTag, upgradeChildControlPlaneName))
 			return
 		}
 
@@ -281,10 +272,7 @@ func init() {
 		&cliArgs.ControlPlaneName,
 		"control-plane-name", "i", "", "Optional. Name of control plane. Will default to current control plane if not provided.",
 	)
-	upgradeControlPlaneCmd.PersistentFlags().StringVar(
-		&upgradeOldControlPlaneName,
-		upgradeOldControlPlaneFlag, "", upgradeOldControlPlaneHelp,
-	)
+	addChildControlPlaneFlags(upgradeControlPlaneCmd)
 
 	UpgradeControlPlaneCmd.Flags().StringVar(
 		&upgradeImageNamespace,

@@ -12,8 +12,6 @@ import (
 	client "github.com/threeport/threeport/pkg/client/v0"
 )
 
-var blueGreenNewName string
-
 // upgradeDryRun stops a blue-green upgrade after its preflight checks.
 var upgradeDryRun bool
 
@@ -26,11 +24,19 @@ var UpgradeBlueGreenCmd = &cobra.Command{
 The new control plane runs this tptctl version in a namespace of the same name.
 --control-plane-image-namespace and --control-plane-image-tag override that image. Omit them to keep the default.
 --control-plane-name selects the control plane the command connects to.
---old-control-plane-name selects a child. The controller installs the image recorded on that child.
+--new-control-plane-name names the copy of that control plane.
+--child-control-plane-name selects a child instead, and --new-child-control-plane-name names its copy.
+The controller installs the image recorded on that child.
 The source stays stopped unless the new control plane fails to come up.`,
 	SilenceUsage: true,
 	PreRun:       CommandPreRunFunc,
 	Run: func(cmd *cobra.Command, args []string) {
+		// check the names before any request is made
+		newName, err := newControlPlaneName(cmd)
+		if err != nil {
+			cli.Error("failed to create control plane", err)
+			os.Exit(1)
+		}
 		apiClient, threeportConfig, apiEndpoint, requestedControlPlane := GetClientContext(cmd)
 
 		// refuse a connection to a child before selecting a source
@@ -46,10 +52,10 @@ The source stays stopped unless the new control plane fails to come up.`,
 
 		// a name is a descendant, and the controller installs it
 		sourceName := ""
-		if upgradeOldControlPlaneName != "" {
+		if upgradeChildControlPlaneName != "" {
 			if _, err := upgradeRollTarget(
 				self,
-				upgradeOldControlPlaneName,
+				upgradeChildControlPlaneName,
 				func(name string) (*api_v0.ControlPlaneInstance, error) {
 					return client.GetControlPlaneInstanceByName(apiClient, apiEndpoint, name)
 				},
@@ -60,7 +66,7 @@ The source stays stopped unless the new control plane fails to come up.`,
 				cli.Error("failed to create control plane", err)
 				os.Exit(1)
 			}
-			sourceName = upgradeOldControlPlaneName
+			sourceName = upgradeChildControlPlaneName
 		}
 
 		controlPlane, err := threeportConfig.GetControlPlaneConfig(requestedControlPlane)
@@ -91,7 +97,7 @@ The source stays stopped unless the new control plane fails to come up.`,
 		}
 		if err := cli.PreflightBlueGreen(apiClient, apiEndpoint, cli.BlueGreenPreflight{
 			SourceName:     sourceName,
-			NewName:        blueGreenNewName,
+			NewName:        newName,
 			ImageNamespace: upgradeImageNamespace,
 			ImageTag:       checkTag,
 		}); err != nil {
@@ -109,7 +115,7 @@ The source stays stopped unless the new control plane fails to come up.`,
 			apiEndpoint,
 			encryptionKey,
 			sourceName,
-			blueGreenNewName,
+			newName,
 			childTag,
 			upgradeImageNamespace,
 			upgradeImageTag,
@@ -118,18 +124,14 @@ The source stays stopped unless the new control plane fails to come up.`,
 			cli.Error("failed to create control plane", err)
 			os.Exit(1)
 		}
-		cli.Complete(fmt.Sprintf("control plane %s created", blueGreenNewName))
+		cli.Complete(fmt.Sprintf("control plane %s created", newName))
 	},
 }
 
 // init registers the blue-green upgrade command and its flags.
 func init() {
 	// register the new control plane name
-	UpgradeBlueGreenCmd.Flags().StringVar(
-		&blueGreenNewName,
-		"new-control-plane-name", "", "Name of the new control plane",
-	)
-	UpgradeBlueGreenCmd.MarkFlagRequired("new-control-plane-name")
+	addNewControlPlaneFlags(UpgradeBlueGreenCmd)
 	UpgradeBlueGreenCmd.Flags().StringVar(
 		&upgradeImageNamespace,
 		"control-plane-image-namespace", "", "Image namespace of the new control plane. Empty keeps the source namespace.",

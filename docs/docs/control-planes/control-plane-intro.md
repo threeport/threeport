@@ -63,7 +63,7 @@ Patch a child.  The parent controller applies the tag.
 
 ```bash
 tptctl upgrade control-plane image \
-  --old-control-plane-name [child name] \
+  --child-control-plane-name [child name] \
   --control-plane-image-tag [image tag]
 ```
 
@@ -82,8 +82,8 @@ controller version.
 
 ```bash
 tptctl upgrade control-plane blue-green \
-  --old-control-plane-name [child name] \
-  --new-control-plane-name [new control plane name] \
+  --child-control-plane-name [child name] \
+  --new-child-control-plane-name [new child name] \
   --control-plane-image-namespace [image namespace] \
   --control-plane-image-tag [image tag]
 ```
@@ -110,7 +110,7 @@ Patch a module image on a child.
 
 ```bash
 tptctl upgrade module image \
-  --old-control-plane-name [child name] \
+  --child-control-plane-name [child name] \
   --module-name [module name] \
   --module-image-tag [module image tag]
 ```
@@ -140,10 +140,10 @@ removed when that install succeeds.
 
 ```bash
 tptctl upgrade module blue-green \
-  --old-control-plane-name [child name] \
+  --child-control-plane-name [child name] \
   --module-name [module name] \
   --module-image-tag [module image tag] \
-  --new-control-plane-name [new control plane name]
+  --new-child-control-plane-name [new child name]
 ```
 
 Install the module on the connected control plane.
@@ -158,7 +158,7 @@ Ask the parent controller to install the module on a child.
 
 ```bash
 tptctl $module install \
-  --control-plane-name [child name] \
+  --child-control-plane-name [child name] \
   --control-plane-image-namespace [image namespace] \
   --control-plane-image-tag [image tag]
 ```
