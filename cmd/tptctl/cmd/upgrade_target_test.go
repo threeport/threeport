@@ -45,6 +45,8 @@ func TestUpgradeRollTargetMatrix(t *testing.T) {
 	}
 	byName := func(name string) (*api_v0.ControlPlaneInstance, error) {
 		switch name {
+		case "genesis":
+			return genesis, nil
 		case "primary":
 			return primary, nil
 		case "child":
@@ -64,7 +66,7 @@ func TestUpgradeRollTargetMatrix(t *testing.T) {
 		}
 	}
 
-	// each row is the connection the command already resolved, plus --old-control-plane-name
+	// each row is the connection the command already resolved, plus --child-control-plane-name
 	rows := []struct {
 		name    string
 		self    *api_v0.ControlPlaneInstance
@@ -108,6 +110,10 @@ func TestUpgradeRollTargetMatrix(t *testing.T) {
 	// a name that is not a descendant is refused
 	_, err := upgradeRollTarget(genesis, "other", byName, byID)
 	require.Error(t, err)
+
+	// the connected control plane is not its own child
+	_, err = upgradeRollTarget(genesis, "genesis", byName, byID)
+	require.ErrorContains(t, err, "genesis is not a child of the connected control plane genesis")
 }
 
 // childSelf is a child API's own row, so a direct connection is refused.

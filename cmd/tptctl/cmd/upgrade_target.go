@@ -38,7 +38,7 @@ func upgradeRollTarget(
 	}
 	if !controlPlaneDescendsFrom(target, self, byID) {
 		return nil, fmt.Errorf(
-			"%s is not a control plane of %s",
+			"%s is not a child of the connected control plane %s",
 			name,
 			util.DerefString(self.Name),
 		)

@@ -24,7 +24,6 @@ const controlPlaneControllerDeploy = "threeport-" + installer.ThreeportControlPl
 var moduleUpgradeName string
 var moduleUpgradeImageNamespace string
 var moduleUpgradeImageTag string
-var moduleNewControlPlaneName string
 
 // UpgradeModuleCmd updates a module through the control plane that owns it.
 var UpgradeModuleCmd = &cobra.Command{
@@ -49,9 +48,12 @@ var UpgradeModuleInPlaceCmd = &cobra.Command{
 
 // UpgradeModuleBlueGreenCmd copies the control plane that runs the module.
 var UpgradeModuleBlueGreenCmd = &cobra.Command{
-	Use:          "blue-green",
-	Short:        "Copy the control plane that runs the module",
-	Long:         `Copy the control plane that runs the module.`,
+	Use:   "blue-green",
+	Short: "Copy the control plane that runs the module",
+	Long: `Copy the control plane that runs the module.
+
+--new-control-plane-name names the copy of the connected control plane.
+--child-control-plane-name selects a child instead, and --new-child-control-plane-name names its copy.`,
 	SilenceUsage: true,
 	PreRun:       CommandPreRunFunc,
 	Run:          runModuleBlueGreenUpgrade,
@@ -66,20 +68,36 @@ func runModuleImageUpgrade(cmd *cobra.Command, args []string) {
 		cli.Error("failed to get encryption key", err)
 		os.Exit(1)
 	}
-	if err := cli.UpgradeModule(
-		apiClient,
-		apiEndpoint,
-		encryptionKey,
-		upgradeOldControlPlaneName,
-		moduleUpgradeName,
-		moduleUpgradeImageNamespace,
-		moduleUpgradeImageTag,
-		true,
-	); err != nil {
+	if err := upgradeModuleImage(apiClient, apiEndpoint, encryptionKey, upgradeChildControlPlaneName); err != nil {
 		cli.Error("failed to upgrade module", err)
 		os.Exit(1)
 	}
 	cli.Complete(fmt.Sprintf("module %s upgrade started", moduleUpgradeName))
+}
+
+// upgradeModuleImage records the module image on the named child, or on the
+// connected control plane when the name is empty.
+func upgradeModuleImage(
+	apiClient *http.Client,
+	apiEndpoint string,
+	encryptionKey string,
+	childName string,
+) error {
+	// refuse a name that is not a child before anything is saved
+	if _, err := runningControlPlane(apiClient, apiEndpoint, childName); err != nil {
+		return err
+	}
+
+	return cli.UpgradeModule(
+		apiClient,
+		apiEndpoint,
+		encryptionKey,
+		childName,
+		moduleUpgradeName,
+		moduleUpgradeImageNamespace,
+		moduleUpgradeImageTag,
+		true,
+	)
 }
 
 // recordModuleThenInstall writes the module image before the backup that blue-green takes.
@@ -110,6 +128,13 @@ func moduleBlueGreenInstall(
 
 // runModuleBlueGreenUpgrade records the module image, then requests a new control plane.
 func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
+	// check the names before any request is made
+	newName, err := newControlPlaneName(cmd)
+	if err != nil {
+		cli.Error("failed to upgrade module", err)
+		os.Exit(1)
+	}
+
 	// record the module image before requesting the new control plane
 	apiClient, threeportConfig, apiEndpoint, requestedControlPlane := GetClientContext(cmd)
 	encryptionKey, err := threeportConfig.GetThreeportEncryptionKey(requestedControlPlane)
@@ -124,7 +149,7 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 	}
 
 	// resolve the control plane image from the one being replaced before anything is saved
-	running, err := runningControlPlane(apiClient, apiEndpoint, upgradeOldControlPlaneName)
+	running, err := runningControlPlane(apiClient, apiEndpoint, upgradeChildControlPlaneName)
 	if err != nil {
 		cli.Error("failed to upgrade module", err)
 		os.Exit(1)
@@ -137,8 +162,8 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 
 	// check the upgrade before the module image is saved, and stop there for a dry run
 	if err := cli.PreflightBlueGreen(apiClient, apiEndpoint, cli.BlueGreenPreflight{
-		SourceName:           upgradeOldControlPlaneName,
-		NewName:              moduleNewControlPlaneName,
+		SourceName:           upgradeChildControlPlaneName,
+		NewName:              newName,
 		ImageNamespace:       imageNamespace,
 		ImageTag:             imageTag,
 		ModuleName:           moduleUpgradeName,
@@ -158,7 +183,7 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 				apiClient,
 				apiEndpoint,
 				encryptionKey,
-				upgradeOldControlPlaneName,
+				upgradeChildControlPlaneName,
 				moduleUpgradeName,
 				moduleUpgradeImageNamespace,
 				moduleUpgradeImageTag,
@@ -167,7 +192,7 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 		},
 		func() error {
 			childTag := ""
-			if upgradeOldControlPlaneName != "" {
+			if upgradeChildControlPlaneName != "" {
 				_, childTag, err = parentControlPlaneImage(apiClient, apiEndpoint, encryptionKey, true)
 				if err != nil {
 					return err
@@ -175,7 +200,7 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 			}
 
 			// a child reinstalls the module on its new control plane through its controller
-			moduleInstall, err := moduleBlueGreenInstall(apiClient, apiEndpoint, upgradeOldControlPlaneName)
+			moduleInstall, err := moduleBlueGreenInstall(apiClient, apiEndpoint, upgradeChildControlPlaneName)
 			if err != nil {
 				return err
 			}
@@ -185,8 +210,8 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 				apiClient,
 				apiEndpoint,
 				encryptionKey,
-				upgradeOldControlPlaneName,
-				moduleNewControlPlaneName,
+				upgradeChildControlPlaneName,
+				newName,
 				childTag,
 				imageNamespace,
 				imageTag,
@@ -201,27 +226,33 @@ func runModuleBlueGreenUpgrade(cmd *cobra.Command, args []string) {
 	cli.Complete(fmt.Sprintf("module %s upgrade started", moduleUpgradeName))
 }
 
-// runningControlPlane returns the control plane a module blue-green replaces: the
-// named child, or the connected control plane when the name is empty.
+// runningControlPlane returns the control plane a module upgrade changes: the
+// named child, or the connected control plane when the name is empty. A name
+// that is not a child of the connected control plane is refused.
 func runningControlPlane(
 	apiClient *http.Client,
 	apiEndpoint string,
 	name string,
 ) (*api.ControlPlaneInstance, error) {
-	// the connected control plane is the one replaced when no child is named
-	if name == "" {
-		self, err := client.GetSelfControlPlaneInstance(apiClient, apiEndpoint)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get control plane instance: %w", err)
-		}
-		return self, nil
+	self, err := client.GetSelfControlPlaneInstance(apiClient, apiEndpoint)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get control plane instance: %w", err)
 	}
 
-	child, err := client.GetControlPlaneInstanceByName(apiClient, apiEndpoint, name)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get control plane %s: %w", name, err)
-	}
-	return child, nil
+	return upgradeRollTarget(
+		self,
+		name,
+		func(name string) (*api.ControlPlaneInstance, error) {
+			child, err := client.GetControlPlaneInstanceByName(apiClient, apiEndpoint, name)
+			if err != nil {
+				return nil, fmt.Errorf("failed to get control plane %s: %w", name, err)
+			}
+			return child, nil
+		},
+		func(id uint) (*api.ControlPlaneInstance, error) {
+			return client.GetControlPlaneInstanceByID(apiClient, apiEndpoint, id)
+		},
+	)
 }
 
 // moduleBlueGreenImage returns the image namespace and tag of the new control
@@ -413,17 +444,10 @@ func init() {
 		&cliArgs.ControlPlaneName,
 		"control-plane-name", "i", "", "Optional. Name of control plane. Will default to current control plane if not provided.",
 	)
-	UpgradeModuleCmd.PersistentFlags().StringVar(
-		&upgradeOldControlPlaneName,
-		upgradeOldControlPlaneFlag, "", upgradeOldControlPlaneHelp,
-	)
+	addChildControlPlaneFlags(UpgradeModuleCmd)
 	UpgradeModuleCmd.MarkPersistentFlagRequired("module-name")
 	UpgradeModuleCmd.MarkPersistentFlagRequired("module-image-tag")
-	UpgradeModuleBlueGreenCmd.Flags().StringVar(
-		&moduleNewControlPlaneName,
-		"new-control-plane-name", "", "Name of the new control plane",
-	)
-	UpgradeModuleBlueGreenCmd.MarkFlagRequired("new-control-plane-name")
+	addNewControlPlaneFlags(UpgradeModuleBlueGreenCmd)
 	UpgradeModuleBlueGreenCmd.Flags().BoolVar(
 		&upgradeDryRun,
 		"dry-run", false, "Run the preflight checks and stop before anything changes.",
