@@ -621,16 +621,14 @@ func (run *moduleUninstallRun) check() error {
 // A type the API has no path for is passed over when the installed module can't
 // have objects of it.  One the module never registered had no path to create them
 // through.  One it registered may have been dropped by a later version, since the
-// registration stays, but a control plane that hasn't loaded the module's routes
-// answers the same way.  So the module has to have answered for another type.
+// registration stays, which confirmDropped makes sure of.
 func (run *moduleUninstallRun) findObjects() ([]string, error) {
 	paths, installed, err := run.installedObjectTypes()
 	if err != nil {
 		return nil, err
 	}
 
-	var found, dropped []string
-	answered := false
+	var found []string
 	for _, objectType := range append(run.Objects[:len(run.Objects):len(run.Objects)], installed...) {
 		objects, err := objectType.List(run.Context.ApiClient, run.Context.ApiEndpoint)
 		if errors.Is(err, client_lib.ErrObjectNotFound) {
@@ -639,7 +637,13 @@ func (run *moduleUninstallRun) findObjects() ([]string, error) {
 				continue
 			}
 			if path != "" {
-				dropped = append(dropped, objectType.Type)
+				if err := run.confirmDropped(objectType.Type, path); err != nil {
+					return nil, err
+				}
+				fmt.Printf(
+					"Warning: module %s registered objects of type %s and no longer serves them, so they were not checked for\n",
+					run.Module, objectType.Type,
+				)
 
 				continue
 			}
@@ -647,25 +651,54 @@ func (run *moduleUninstallRun) findObjects() ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to check for objects of type %s: %w", objectType.Type, err)
 		}
-		answered = true
 		for _, object := range objects {
 			found = append(found, fmt.Sprintf("  %s: %s", objectType.Type, object))
 		}
 	}
-	if len(dropped) > 0 && !answered {
-		return nil, fmt.Errorf(
-			"the control plane serves none of the object types module %s registered, so they cannot be checked for: make sure the module's API is running, wait a minute, and uninstall it again: %s",
-			run.Module, strings.Join(dropped, ", "),
-		)
-	}
-	for _, typeName := range dropped {
-		fmt.Printf(
-			"Warning: module %s registered objects of type %s and no longer serves them, so they were not checked for\n",
-			run.Module, typeName,
+
+	return found, nil
+}
+
+// confirmDropped returns an error unless the installed module itself answers that
+// it doesn't serve a type it registered.  Objects of the type may exist when the
+// 404 came from anything else: a Threeport API server that hasn't loaded the
+// module's route yet, which another one may have created objects through, or a pod
+// of the module that an upgrade has yet to replace.
+func (run *moduleUninstallRun) confirmDropped(typeName, path string) error {
+	unconfirmed := func(reason string) error {
+		return fmt.Errorf(
+			"objects of type %s, which module %s registered, could not be checked for because %s: wait a minute, and uninstall it again",
+			typeName, run.Module, reason,
 		)
 	}
 
-	return found, nil
+	// before the request, so no pod from before an upgrade can answer it
+	deployment, err := run.Context.KubeClient.Resource(deploymentGVR).Namespace(run.Context.ModuleNamespace).Get(
+		context.Background(), run.ApiServerName, metav1.GetOptions{},
+	)
+	if err != nil {
+		return fmt.Errorf("failed to get deployment %s/%s: %w", run.Context.ModuleNamespace, run.ApiServerName, err)
+	}
+	generation, _, _ := util.NestedInt64OrFloat64(deployment.Object, "metadata", "generation")
+	observed, _, _ := util.NestedInt64OrFloat64(deployment.Object, "status", "observedGeneration")
+	updated, _, _ := util.NestedInt64OrFloat64(deployment.Object, "status", "updatedReplicas")
+	total, _, _ := util.NestedInt64OrFloat64(deployment.Object, "status", "replicas")
+	if observed < generation || total > updated {
+		return unconfirmed("an upgrade of the module's API server has not finished")
+	}
+
+	response, err := run.Context.ApiClient.Get(
+		client_lib.ApiUrl(run.Context.ApiClient, run.Context.ApiEndpoint+path),
+	)
+	if err != nil {
+		return fmt.Errorf("failed to check for objects of type %s: %w", typeName, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusNotFound || response.Header.Get(api.ModuleAnsweredHeader) == "" {
+		return unconfirmed("the control plane has not loaded the module's routes")
+	}
+
+	return nil
 }
 
 // registeredObject is what an uninstall reads of an object whose type the plugin

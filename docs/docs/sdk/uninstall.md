@@ -21,9 +21,10 @@ The plugin and the installed module can be different versions. The uninstall als
 looks for objects of the types the installed version registered and the plugin
 doesn't have, because their tables are dropped too. A type only the plugin has is
 passed over. So is one that an earlier version registered and the installed one no
-longer serves, with a warning. If the control plane serves none of the types the
-module registered, the uninstall is refused, because objects could exist that it
-can't see.
+longer serves, with a warning. That takes an answer from the module's own API
+server. Until the control plane has loaded the module's routes, or while an upgrade
+of the module is still replacing pods, the uninstall is refused, because objects
+could exist that it can't see. Wait a minute and run it again.
 
 While it checks, the Threeport API refuses requests that create objects of the
 module, with a `409 Conflict`. It still serves reads, updates and deletes, so the

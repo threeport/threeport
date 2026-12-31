@@ -558,6 +558,30 @@ func TestModuleRouterRefusesCreatesDuringAnUninstall(t *testing.T) {
 	require.Equal(t, http.StatusConflict, moduleRequest(t, http.MethodPost, path).Code)
 }
 
+// TestModuleRouterMarksWhatTheModuleAnswered covers a caller that has to know
+// whether a 404 is the module's or that of a process without its route.
+func TestModuleRouterMarksWhatTheModuleAnswered(t *testing.T) {
+	db := setupModuleRouterTestDB(t)
+	path := "/example-com/v0/widgets"
+	id := seedServedModule(t, db, path)
+	require.Equal(t, "true", moduleRequest(t, http.MethodGet, path).Header().Get(ModuleAnsweredHeader))
+
+	// a process that hasn't loaded the route
+	e := echo.New()
+	e.Use(ModRouter.ServeModuleRoutes)
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/example-com/v0/gadgets", nil))
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	require.Empty(t, recorder.Header().Get(ModuleAnsweredHeader))
+
+	// a module that can't be reached
+	require.NoError(t, db.Model(&ModuleApi{}).Where("id = ?", id).Update("endpoint", "127.0.0.1:1").Error)
+	require.NoError(t, ReconcileModuleRoute(db, path))
+	unreachable := moduleRequest(t, http.MethodGet, path)
+	require.Equal(t, http.StatusBadGateway, unreachable.Code)
+	require.Empty(t, unreachable.Header().Get(ModuleAnsweredHeader))
+}
+
 // TestModuleRouterRefusesCreatesItCannotCheck covers a database that doesn't
 // answer: a create is not let through on a guess.
 func TestModuleRouterRefusesCreatesItCannotCheck(t *testing.T) {

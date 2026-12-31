@@ -88,6 +88,9 @@ type uninstallWorld struct {
 	// the objects served at each path the plugin has no client for.  Any other
 	// path is one no module serves
 	served map[string][]testWidget
+
+	// the paths the API server that answers has no route for yet
+	unrouted map[string]bool
 }
 
 // register adds a type to what a module registered, with the routes the SDK
@@ -389,6 +392,12 @@ func (w *uninstallWorld) serve() (*http.Client, string) {
 
 // serveRecords serves the records that belong to the module API, two at a time.
 func (w *uninstallWorld) serveRecords(rw http.ResponseWriter, r *http.Request, id uint) {
+	if w.unrouted[r.URL.Path] {
+		rw.WriteHeader(http.StatusNotFound)
+		_, _ = rw.Write([]byte(`{"message":"Not Found"}`))
+
+		return
+	}
 	if r.Method == http.MethodGet && !r.URL.Query().Has("moduleapiid") {
 		switch objects, served := w.served[r.URL.Path]; {
 		case r.URL.Path == api.PathModuleObjects:
@@ -400,11 +409,13 @@ func (w *uninstallWorld) serveRecords(rw http.ResponseWriter, r *http.Request, i
 
 			return
 		case served:
+			rw.Header().Set(api.ModuleAnsweredHeader, "true")
 			page(w.t, rw, r, objects)
 
 			return
 		case strings.HasPrefix(r.URL.Path, "/module-"):
 			// a module's API server answers as Echo does for a path it lacks
+			rw.Header().Set(api.ModuleAnsweredHeader, "true")
 			rw.WriteHeader(http.StatusNotFound)
 			_, _ = rw.Write([]byte(`{"message":"Not Found"}`))
 
@@ -742,23 +753,82 @@ func TestUninstallPassesAPluginTypeTheInstalledModuleLacks(t *testing.T) {
 	}
 }
 
-// TestUninstallIsRefusedWhenTheModuleAnswersForNoType covers a control plane that
-// hasn't loaded the module's routes, which gives a 404 for types that have objects.
-func TestUninstallIsRefusedWhenTheModuleAnswersForNoType(t *testing.T) {
-	w := newUninstallWorld(t)
-	w.register(7, "v0", "Widget", "widgets")
-	w.register(7, "v0", "Gadget", "gadgets")
-	uninstall := w.uninstall()
-	uninstall.Objects = []ModuleObjectType{
-		pluginType("v0.Widget", "/module-7/v0/widgets"),
-		// one the module never registered says nothing about the others
-		pluginType("v1.Widget", "/module-7/v1/widgets"),
+// TestUninstallIsRefusedWhenTheModuleDidNotAnswer covers an API server that hasn't
+// loaded the route of a type yet, though another has created objects through it.
+// It gives a 404 for that type and serves the module's others.
+func TestUninstallIsRefusedWhenTheModuleDidNotAnswer(t *testing.T) {
+	for name, known := range map[string]bool{"type the plugin has": true, "type it lacks": false} {
+		t.Run(name, func(t *testing.T) {
+			w := newUninstallWorld(t)
+			gadgets := "/module-7/v0/gadgets"
+			w.register(7, "v0", "Widget", "widgets")
+			w.register(7, "v0", "Gadget", "gadgets")
+			w.served = map[string][]testWidget{gadgets: {{Common: api.Common{ID: util.Ptr(uint(3))}, Name: util.Ptr("blue")}}}
+			w.unrouted = map[string]bool{gadgets: true}
+			uninstall := func() ModuleUninstall {
+				u := w.uninstall()
+				if known {
+					u.Objects = append(u.Objects, pluginType("v0.Gadget", gadgets))
+				}
+
+				return u
+			}
+			err := UninstallModule(uninstall())
+			require.ErrorContains(t, err, "v0.Gadget")
+			require.ErrorContains(t, err, "has not loaded the module's routes")
+			require.Empty(t, w.hooks.pre)
+			w.requireUntouched()
+
+			// once it has, the object is found
+			w.unrouted = nil
+			require.ErrorContains(t, UninstallModule(uninstall()), "v0.Gadget: blue")
+			w.requireUntouched()
+		})
 	}
-	err := UninstallModule(uninstall)
-	require.ErrorContains(t, err, "serves none of the object types")
-	require.ErrorContains(t, err, "v0.Widget, v0.Gadget")
-	require.Empty(t, w.hooks.pre)
+}
+
+// TestUninstallIsRefusedWhenAnotherApiServerAnswers covers a list that gets a 404
+// from an API server without the route, and a second request that one with it
+// answers.
+func TestUninstallIsRefusedWhenAnotherApiServerAnswers(t *testing.T) {
+	w := newUninstallWorld(t)
+	w.register(7, "v0", "Gadget", "gadgets")
+	w.served = map[string][]testWidget{"/module-7/v0/gadgets": nil}
+	uninstall := w.uninstall()
+	uninstall.Objects = append(uninstall.Objects, pluginType("v0.Gadget", "/module-7/v0/elsewhere"))
+	require.ErrorContains(t, UninstallModule(uninstall), "has not loaded the module's routes")
 	w.requireUntouched()
+}
+
+// TestUninstallIsRefusedWhileAnOldPodOfTheModuleMayAnswer covers an upgrade that
+// hasn't replaced every pod: an old one gives a 404 for a type the new version
+// added.
+func TestUninstallIsRefusedWhileAnOldPodOfTheModuleMayAnswer(t *testing.T) {
+	for name, status := range map[string]map[string]interface{}{
+		"not observed": {"observedGeneration": int64(1), "replicas": int64(2), "updatedReplicas": int64(2)},
+		"old pod left": {"observedGeneration": int64(2), "replicas": int64(3), "updatedReplicas": int64(2)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newUninstallWorld(t)
+			w.register(7, "v0", "Gadget", "gadgets")
+			setStatus := func(status map[string]interface{}) {
+				deployments := w.kube.Resource(deploymentGVR).Namespace(uninstallTestNamespace)
+				deployment, err := deployments.Get(context.Background(), uninstallTestApi, metav1.GetOptions{})
+				require.NoError(t, err)
+				deployment.SetGeneration(2)
+				deployment.Object["status"] = status
+				_, err = deployments.Update(context.Background(), deployment, metav1.UpdateOptions{})
+				require.NoError(t, err)
+			}
+			setStatus(status)
+			require.ErrorContains(t, UninstallModule(w.uninstall()), "upgrade of the module's API server has not finished")
+			w.requireUntouched()
+
+			setStatus(map[string]interface{}{"observedGeneration": int64(2), "replicas": int64(2), "updatedReplicas": int64(2)})
+			require.NoError(t, UninstallModule(w.uninstall()))
+			w.requireRemoved()
+		})
+	}
 }
 
 // TestUninstallIsRefusedWhenAPluginTypeHasNoRoute covers a type the module

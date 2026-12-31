@@ -25,6 +25,12 @@ import (
 // their routes in the database, and matching requests are proxied to
 // those API servers.
 
+// ModuleAnsweredHeader is set on every response that came from a module's API
+// server.  A process that hasn't loaded a module's route answers a request for it
+// with a 404, as the module does for a path it doesn't serve, and only this header
+// tells the two apart.
+const ModuleAnsweredHeader = "Threeport-Module-Answered"
+
 // ModuleRouter is a reverse proxy from core API paths to module APIs.
 // Scheme and transport are written at startup and read on later route adds.
 type ModuleRouter struct {
@@ -250,6 +256,12 @@ func moduleProxyHandler(
 		proxy := httputil.NewSingleHostReverseProxy(proxyUrl)
 		// use the shared module proxy transport
 		proxy.Transport = transport
+		// say that the module answered, which isn't so for the proxy's own errors
+		proxy.ModifyResponse = func(response *http.Response) error {
+			response.Header.Set(ModuleAnsweredHeader, "true")
+
+			return nil
+		}
 		// serve the proxied request
 		proxy.ServeHTTP(c.Response().Writer, c.Request())
 
