@@ -268,3 +268,51 @@ func TestARefusedDelegatedInstallStoresNothing(t *testing.T) {
 
 	require.ErrorIs(t, err, api.ErrModuleInstallPending)
 }
+
+// TestADelegatedInstallIsRefusedDuringAnUninstall covers a request for a module
+// the child is still uninstalling: it is refused before anything is recorded.  A
+// child whose API doesn't answer still takes the request, since its install job
+// checks again.
+func TestADelegatedInstallIsRefusedDuringAnUninstall(t *testing.T) {
+	for name, test := range map[string]struct {
+		flag     string
+		answers  bool
+		recorded bool
+	}{
+		"being uninstalled":        {flag: "true", answers: true},
+		"installed":                {flag: "false", answers: true, recorded: true},
+		"the child doesn't answer": {recorded: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"Data":[{"ID":5,"Name":"m.io/widget-module-api","UninstallStarted":`+test.flag+`}]}`)
+			}))
+			t.Cleanup(child.Close)
+			if !test.answers {
+				child.Close()
+			}
+
+			recorded := false
+			parent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				recorded = recorded || r.Method == http.MethodPatch
+				fmt.Fprint(w, `{"Data":[{"ID":2,"Name":"child","IsSelf":false,"ParentControlPlaneInstanceID":1,`+
+					`"ApiServerEndpoint":"`+strings.TrimPrefix(child.URL, "http://")+`"}]}`)
+			}))
+			t.Cleanup(parent.Close)
+
+			err := InstallModuleWithInputs(
+				parent.Client(), strings.TrimPrefix(parent.URL, "http://"), "", "child",
+				"m.io/widget-module-api", "ns", "tag", nil, "",
+			)
+
+			require.Equal(t, test.recorded, recorded)
+			if test.recorded {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, installer.ErrModuleUninstalling)
+			}
+		})
+	}
+}

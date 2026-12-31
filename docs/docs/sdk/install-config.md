@@ -117,6 +117,10 @@ plane's namespace, in the Secret `threeport-<module>-install-config`, under the
 key `config.yaml`. `<module>` is the module name in kebab case. A later install
 of the module replaces the Secret. A module with no install config has none.
 
+The module's [uninstall](uninstall.md) gives this config to the uninstall hooks,
+and deletes the Secret when they have run. A key the struct no longer has is
+ignored there, so a newer plugin can uninstall what an older one installed.
+
 The Secret holds every field of the config, including secrets like a token.
 Control who can read Secrets in the control plane's namespace accordingly.
 

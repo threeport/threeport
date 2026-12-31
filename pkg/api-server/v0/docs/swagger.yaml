@@ -2760,6 +2760,13 @@ definitions:
       Name:
         description: An arbitrary name for the module API.
         type: string
+      UninstallStarted:
+        description: |-
+          If true, the module is being uninstalled.  The core API refuses requests
+          that create objects on the module's routes, and the control plane doesn't
+          restart, repair or install the module.  The module's uninstall sets it,
+          and clears it when the uninstall is refused.
+        type: boolean
     required:
     - Endpoint
     - Name

@@ -7,6 +7,7 @@ import (
 	"reflect"
 
 	"github.com/spf13/pflag"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -358,4 +359,45 @@ func CopyModuleInstallInputs(
 	}
 
 	return nil
+}
+
+// loadStoredModuleInputs returns the install config a module was last installed
+// with, or nil when the module has no install config.  A module whose install
+// stored none gets its defaults.
+//
+// A field the struct no longer has is ignored.  The plugin may be newer than the
+// install that stored the config, and an uninstall can't ask for the config to be
+// corrected the way an install can.
+func loadStoredModuleInputs(
+	kubeClient dynamic.Interface,
+	namespace, moduleKebab string,
+	hooks ModuleInstallHooks,
+) (any, error) {
+	config := hooks.Config()
+	if config == nil {
+		return nil, nil
+	}
+	name := ModuleInputsSecretName(moduleKebab)
+	secret, err := kubeClient.Resource(secretGVR).Namespace(namespace).Get(
+		context.TODO(), name, metav1.GetOptions{},
+	)
+	if k8serrors.IsNotFound(err) {
+		return config, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get module install config %s: %w", name, err)
+	}
+	encoded, _, err := unstructured.NestedString(secret.Object, "data", ModuleInputsKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read module install config %s: %w", name, err)
+	}
+	contents, err := util.Base64Decode(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decode module install config %s: %w", name, err)
+	}
+	if err := yaml.Unmarshal([]byte(contents), config); err != nil {
+		return nil, fmt.Errorf("failed to read module install config %s: %w", name, err)
+	}
+
+	return config, nil
 }

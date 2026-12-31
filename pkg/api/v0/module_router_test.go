@@ -1,8 +1,12 @@
 package v0
 
 import (
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -478,4 +482,114 @@ func TestReconcileModuleRoutes_OneBadPathDoesNotBlockTheRest(t *testing.T) {
 		t, routeServed(stale),
 		"a path another process deleted has to be dropped even when an earlier path fails",
 	)
+}
+
+// moduleRequest sends a request to a module's route the way the API server does,
+// and returns the response.  The module's API server answers any request it gets
+// with 299, so that status means the request was proxied.
+func moduleRequest(t *testing.T, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	e := echo.New()
+	request := httptest.NewRequest(method, path, strings.NewReader("{}"))
+	recorder := httptest.NewRecorder()
+	handler, ok := ModRouter.routes.Load(path)
+	require.True(t, ok, "%s is not routed", path)
+	require.NoError(t, handler.(echo.HandlerFunc)(e.NewContext(request, recorder)))
+
+	return recorder
+}
+
+// seedServedModule registers a module whose API server is running, with a route,
+// and returns the module API's ID.
+func seedServedModule(t *testing.T, db *gorm.DB, path string) uint {
+	t.Helper()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(299)
+	}))
+	t.Cleanup(server.Close)
+	id := seedModuleApi(t, db, "example.com/widget-module-api", false)
+	require.NoError(t, db.Model(&ModuleApi{}).Where("id = ?", id).
+		Update("endpoint", strings.TrimPrefix(server.URL, "http://")).Error)
+	require.NoError(t, db.Create(&ModuleApiRoute{Path: util.Ptr(path), ModuleApiID: &id}).Error)
+	require.NoError(t, ReconcileModuleRoute(db, path))
+
+	return id
+}
+
+// TestModuleRouterRefusesCreatesDuringAnUninstall covers a module being
+// uninstalled: nothing can be created on its routes, and everything its
+// controllers need to finish deleting objects still works.  The flag is set
+// without the route being added again, as when another API server process
+// handled the request that set it.
+func TestModuleRouterRefusesCreatesDuringAnUninstall(t *testing.T) {
+	db := setupModuleRouterTestDB(t)
+	path := "/example-com/v0/widgets"
+	id := seedServedModule(t, db, path)
+	setFlag := func(started bool) {
+		require.NoError(t, db.Model(&ModuleApi{}).Where("id = ?", id).Update("uninstall_started", started).Error)
+	}
+
+	require.Equal(t, 299, moduleRequest(t, http.MethodPost, path).Code, "a module that isn't being uninstalled")
+
+	setFlag(true)
+	refused := moduleRequest(t, http.MethodPost, path)
+	require.Equal(t, http.StatusConflict, refused.Code)
+	var body struct {
+		Status struct {
+			Code  int    `json:"code"`
+			Error string `json:"error"`
+		}
+	}
+	require.NoError(t, json.Unmarshal(refused.Body.Bytes(), &body))
+	assert.Equal(t, http.StatusConflict, body.Status.Code)
+	assert.Contains(t, body.Status.Error, "example.com/widget-module-api is being uninstalled")
+	for _, method := range []string{http.MethodGet, http.MethodPatch, http.MethodPut, http.MethodDelete} {
+		assert.Equal(t, 299, moduleRequest(t, method, path).Code, method)
+	}
+
+	// a refused uninstall clears it
+	setFlag(false)
+	require.Equal(t, 299, moduleRequest(t, http.MethodPost, path).Code, "after the uninstall was refused")
+
+	// the uninstall deletes the registration, and this process still has the route
+	require.NoError(t, db.Session(&gorm.Session{SkipHooks: true}).Delete(&ModuleApi{}, id).Error)
+	require.Equal(t, http.StatusConflict, moduleRequest(t, http.MethodPost, path).Code)
+}
+
+// TestModuleRouterMarksWhatTheModuleAnswered covers a caller that has to know
+// whether a 404 is the module's or that of a process without its route.
+func TestModuleRouterMarksWhatTheModuleAnswered(t *testing.T) {
+	db := setupModuleRouterTestDB(t)
+	path := "/example-com/v0/widgets"
+	id := seedServedModule(t, db, path)
+	require.Equal(t, "true", moduleRequest(t, http.MethodGet, path).Header().Get(ModuleAnsweredHeader))
+
+	// a process that hasn't loaded the route
+	e := echo.New()
+	e.Use(ModRouter.ServeModuleRoutes)
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/example-com/v0/gadgets", nil))
+	require.Equal(t, http.StatusNotFound, recorder.Code)
+	require.Empty(t, recorder.Header().Get(ModuleAnsweredHeader))
+
+	// a module that can't be reached
+	require.NoError(t, db.Model(&ModuleApi{}).Where("id = ?", id).Update("endpoint", "127.0.0.1:1").Error)
+	require.NoError(t, ReconcileModuleRoute(db, path))
+	unreachable := moduleRequest(t, http.MethodGet, path)
+	require.Equal(t, http.StatusBadGateway, unreachable.Code)
+	require.Empty(t, unreachable.Header().Get(ModuleAnsweredHeader))
+}
+
+// TestModuleRouterRefusesCreatesItCannotCheck covers a database that doesn't
+// answer: a create is not let through on a guess.
+func TestModuleRouterRefusesCreatesItCannotCheck(t *testing.T) {
+	db := setupModuleRouterTestDB(t)
+	path := "/example-com/v0/widgets"
+	seedServedModule(t, db, path)
+	require.NoError(t, db.Migrator().DropTable(&ModuleApi{}))
+
+	require.Equal(t, http.StatusInternalServerError, moduleRequest(t, http.MethodPost, path).Code)
+	require.Equal(t, 299, moduleRequest(t, http.MethodGet, path).Code)
 }

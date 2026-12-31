@@ -220,6 +220,15 @@ func InstallModuleWithInputs(
 		return api.ErrModuleInstallPending
 	}
 
+	// refuse while the module is being uninstalled.  A child whose API doesn't
+	// answer yet can still take a request: the install job checks again
+	uninstalling, err := installer.ModuleFlaggedUninstalling(target.APIClient, target.APIEndpoint, moduleName)
+	if err == nil && uninstalling {
+		return fmt.Errorf(
+			"%w: finish the uninstall of %s, then install it", installer.ErrModuleUninstalling, moduleName,
+		)
+	}
+
 	// record the request so the parent controller creates the job
 	module := &api.ModuleApi{
 		Name:           &moduleName,

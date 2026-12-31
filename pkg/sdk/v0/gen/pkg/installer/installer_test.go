@@ -96,12 +96,12 @@ func TestAModuleInstallsIntoTheConnectedControlPlanesNamespace(t *testing.T) {
 	source := generateInstaller(t)
 
 	// assert the lookup uses the connected control plane, only for the default
-	assert.Contains(t, source, "i.ThreeportNamespace == defaultThreeportNamespace")
+	assert.Contains(t, source, "i.ThreeportNamespace != defaultThreeportNamespace || i.ApiClient == nil")
 	assert.Contains(t, source, "client.GetSelfControlPlaneInstance(i.ApiClient, i.ApiEndpoint)")
 	assert.Contains(t, source, "i.ThreeportNamespace = *controlPlane.Namespace")
 
 	// assert the lookup comes before the first secret is copied
-	lookup := strings.Index(source, "GetSelfControlPlaneInstance")
+	lookup := strings.Index(source, "i.findThreeportNamespace()")
 	firstCopy := strings.Index(source, "CopySecret(")
 	require.NotEqual(t, -1, lookup)
 	require.NotEqual(t, -1, firstCopy)
@@ -323,4 +323,82 @@ func TestTheInstallerStoresTheInstallConfigInTheControlPlanesNamespace(t *testin
 	source := generateInstaller(t)
 
 	assert.Regexp(t, `if i\.InstallConfig != nil \{\s+if err := tp_installer\.StoreModuleInstallInputs\(\s+i\.KubeClient,\s+\*i\.KubeRestMapper,\s+i\.ThreeportNamespace,\s+"widget",\s+i\.InstallConfig,`, source)
+}
+
+// TestAModuleRefusesToInstallDuringItsUninstall checks that the generated
+// installer refuses before it changes anything.
+func TestAModuleRefusesToInstallDuringItsUninstall(t *testing.T) {
+	source := generateInstaller(t)
+
+	reject := strings.Index(source, `tp_installer.RejectUninstallingModule(
+		i.KubeClient,
+		i.ApiClient,
+		i.ApiEndpoint,
+		i.ThreeportNamespace,
+		"widget",
+		"widget.example.com/widget-module-api",
+	)`)
+	lookup := strings.Index(source, "err := i.findThreeportNamespace()")
+	create := strings.Index(source, "// create namespace")
+	require.NotEqual(t, -1, reject)
+	assert.Less(t, lookup, reject, "the control plane's namespace is not known yet")
+	assert.Less(t, reject, create)
+}
+
+// TestTheUninstallCoversTheWholeModule checks what the generated uninstall gives
+// the library: every controller deployment the install creates, and every type in
+// every version, listed with the module's own client.
+func TestTheUninstallCoversTheWholeModule(t *testing.T) {
+	t.Chdir(t.TempDir())
+	version := func(version string, types ...string) gen.VersionedApiObjectCollection {
+		var objects []*gen.ApiObject
+		for _, typeName := range types {
+			objects = append(objects, &gen.ApiObject{TypeName: typeName, Version: version})
+		}
+
+		return gen.VersionedApiObjectCollection{
+			Version:                  version,
+			VersionedApiObjectGroups: []gen.VersionedApiObjectGroup{{Name: "widget", ApiObjects: objects}},
+		}
+	}
+	require.NoError(t, GenInstaller(
+		&gen.Generator{
+			Module:     true,
+			ModulePath: "example.com/big-widget-module",
+			ApiObjectGroups: []gen.ApiObjectGroup{
+				{ControllerShortName: "widget", ReconciledObjects: []gen.ReconciledObject{{Name: "WidgetInstance", Versions: []string{"v0"}}}},
+				{ControllerShortName: "policy"},
+				{ControllerShortName: "gadget", ReconciledObjects: []gen.ReconciledObject{{Name: "Gadget", Versions: []string{"v0"}}}},
+			},
+			VersionedApiObjectCollections: []gen.VersionedApiObjectCollection{
+				version("v0", "WidgetInstance", "WidgetPolicy"), version("v1", "WidgetInstance"),
+			},
+		},
+		&sdk.SdkConfig{ModuleName: "BigWidget", ApiNamespace: "widget.example.com"},
+	))
+	generated, err := os.ReadFile(filepath.Join("pkg", "installer", "v0", "installer_gen.go"))
+	require.NoError(t, err)
+	source := string(generated)
+
+	_, uninstall, found := strings.Cut(source, "func (i *Installer) UninstallBigWidgetModule() error {")
+	require.True(t, found)
+	uninstall, _, _ = strings.Cut(uninstall, "\n}\n")
+	assert.Contains(t, uninstall, "i.findThreeportNamespace()")
+	assert.Regexp(t, `Module:\s+"big-widget",`, uninstall)
+	assert.Regexp(t, `ModuleApiName:\s+"widget.example.com/big-widget-module-api",`, uninstall)
+	assert.Regexp(t, `ApiServerName:\s+apiServerName,`, uninstall)
+	assert.Regexp(t, `KeepData:\s+i.KeepData,`, uninstall)
+	assert.Regexp(t, `Hooks:\s+i.Hooks,`, uninstall)
+	assert.Regexp(t, `Context:\s+i.hookContext\(\),`, uninstall)
+
+	controllers := regexp.MustCompile(`"threeport-big-widget-[a-z]+-controller"`)
+	assert.Equal(t, []string{
+		`"threeport-big-widget-widget-controller"`, `"threeport-big-widget-gadget-controller"`,
+	}, controllers.FindAllString(uninstall, -1))
+	assert.Equal(t, []string{
+		`ModuleObjects("v0.WidgetInstance", client_v0.GetWidgetInstances)`,
+		`ModuleObjects("v0.WidgetPolicy", client_v0.GetWidgetPolicies)`,
+		`ModuleObjects("v1.WidgetInstance", client_v1.GetWidgetInstances)`,
+	}, regexp.MustCompile(`ModuleObjects\(.*\)`).FindAllString(uninstall, -1))
+	assert.Contains(t, source, `client_v1 "example.com/big-widget-module/pkg/client/v1"`)
 }

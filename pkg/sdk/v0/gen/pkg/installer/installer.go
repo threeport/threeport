@@ -42,6 +42,10 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 			fmt.Sprintf("%s/pkg/api/%s", gen.ModulePath, objCollection.Version),
 			fmt.Sprintf("api_%s", objCollection.Version),
 		)
+		f.ImportAlias(
+			fmt.Sprintf("%s/pkg/client/%s", gen.ModulePath, objCollection.Version),
+			fmt.Sprintf("client_%s", objCollection.Version),
+		)
 	}
 
 	pluralizeClient := pluralize.NewClient()
@@ -56,6 +60,9 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	moduleNameSnake := strcase.ToSnake(sdkConfig.ModuleName)
 	moduleNameCamel := strcase.ToCamel(sdkConfig.ModuleName)
 	moduleNameLowerCamel := strcase.ToLowerCamel(sdkConfig.ModuleName)
+
+	// the name the module registers its API with
+	moduleAPIName := fmt.Sprintf("%s/%s-module-api", sdkConfig.ApiNamespace, moduleNameKebab)
 
 	// pick the first API object's collection path constant as the readiness probe
 	// any collection GET is enough, so the first object found is used
@@ -179,6 +186,10 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		Comment("get it, and the installer stores it after the install.  Nil when the"),
 		Comment("module has no install config."),
 		Id("InstallConfig").Any(),
+
+		Line().Comment("If true, an uninstall leaves the module's tables in the control"),
+		Comment("plane's database."),
+		Id("KeepData").Bool(),
 	)
 
 	// emit getImagePullPolicy() helper on Installer so the per-deployment
@@ -260,6 +271,37 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		g.Line()
 	}
 
+	f.Comment("findThreeportNamespace sets ThreeportNamespace to the namespace of the control")
+	f.Comment("plane the API client is connected to, unless the caller set another one.")
+	f.Func().Params(Id("i").Op("*").Id("Installer")).Id("findThreeportNamespace").Params().Error().Block(
+		If(
+			Id("i").Dot("ThreeportNamespace").Op("!=").Id("defaultThreeportNamespace").
+				Op("||").Id("i").Dot("ApiClient").Op("==").Nil().
+				Op("||").Id("i").Dot("ApiEndpoint").Op("==").Lit(""),
+		).Block(
+			Return(Nil()),
+		),
+		List(Id("controlPlane"), Err()).Op(":=").Qual(
+			"github.com/threeport/threeport/pkg/client/v0",
+			"GetSelfControlPlaneInstance",
+		).Call(Id("i").Dot("ApiClient"), Id("i").Dot("ApiEndpoint")),
+		If(Err().Op("!=").Nil()).Block(
+			Return(Qual("fmt", "Errorf").Call(
+				Lit("failed to get the connected control plane: %w"),
+				Err(),
+			)),
+		),
+		If(
+			Id("controlPlane").Dot("Namespace").Op("!=").Nil().
+				Op("&&").Op("*").Id("controlPlane").Dot("Namespace").Op("!=").Lit(""),
+		).Block(
+			Id("i").Dot("ThreeportNamespace").Op("=").Op("*").Id("controlPlane").Dot("Namespace"),
+		),
+		Line(),
+		Return(Nil()),
+	)
+	f.Line()
+
 	installFuncName := fmt.Sprintf("Install%sModule", moduleNameCamel)
 	f.Comment(fmt.Sprintf(
 		"%s installs the controller and API for the %s module.",
@@ -271,27 +313,8 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 	).Id(installFuncName).Params().Error().BlockFunc(func(g *Group) {
 		g.Comment("install against the control plane the API client is connected to, so a")
 		g.Comment("child control plane's own secrets are copied and not the default's")
-		g.If(
-			Id("i").Dot("ThreeportNamespace").Op("==").Id("defaultThreeportNamespace").
-				Op("&&").Id("i").Dot("ApiClient").Op("!=").Nil().
-				Op("&&").Id("i").Dot("ApiEndpoint").Op("!=").Lit(""),
-		).Block(
-			List(Id("controlPlane"), Err()).Op(":=").Qual(
-				"github.com/threeport/threeport/pkg/client/v0",
-				"GetSelfControlPlaneInstance",
-			).Call(Id("i").Dot("ApiClient"), Id("i").Dot("ApiEndpoint")),
-			If(Err().Op("!=").Nil()).Block(
-				Return(Qual("fmt", "Errorf").Call(
-					Lit("failed to get the control plane to install into: %w"),
-					Err(),
-				)),
-			),
-			If(
-				Id("controlPlane").Dot("Namespace").Op("!=").Nil().
-					Op("&&").Op("*").Id("controlPlane").Dot("Namespace").Op("!=").Lit(""),
-			).Block(
-				Id("i").Dot("ThreeportNamespace").Op("=").Op("*").Id("controlPlane").Dot("Namespace"),
-			),
+		g.If(Err().Op(":=").Id("i").Dot("findThreeportNamespace").Call(), Err().Op("!=").Nil()).Block(
+			Return(Err()),
 		)
 		g.Line()
 
@@ -307,6 +330,21 @@ func GenInstaller(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 				Lit("invalid install config: %w"),
 				Err(),
 			)),
+		)
+		g.Line()
+
+		g.Comment("refuse a module whose uninstall hasn't finished, which would remove what")
+		g.Comment("this install creates")
+		g.If(Err().Op(":=").Qual(libPath, "RejectUninstallingModule").Call(
+			Line().Id("i").Dot("KubeClient"),
+			Line().Id("i").Dot("ApiClient"),
+			Line().Id("i").Dot("ApiEndpoint"),
+			Line().Id("i").Dot("ThreeportNamespace"),
+			Line().Lit(moduleNameKebab),
+			Line().Lit(moduleAPIName),
+			Line(),
+		), Err().Op("!=").Nil()).Block(
+			Return(Err()),
 		)
 		g.Line()
 
@@ -1269,6 +1307,63 @@ GRANT ALL ON DATABASE %[1]s TO threeport;`, moduleDbName)).Op(",").Line(),
 
 		g.Return(Nil())
 	})
+	f.Line()
+
+	uninstallFuncName := fmt.Sprintf("Uninstall%sModule", moduleNameCamel)
+	f.Comment(fmt.Sprintf(
+		"%s removes the %s module from the control plane the API client",
+		uninstallFuncName,
+		moduleNameKebab,
+	))
+	f.Comment("is connected to: its deployments, its tables unless KeepData is set, its")
+	f.Comment("namespace and its registration.  It is refused while any object the module")
+	f.Comment("serves exists.  One that was interrupted finishes when it is called again.")
+	f.Func().Params(
+		Id("i").Op("*").Id("Installer"),
+	).Id(uninstallFuncName).Params().Error().Block(
+		If(Err().Op(":=").Id("i").Dot("findThreeportNamespace").Call(), Err().Op("!=").Nil()).Block(
+			Return(Err()),
+		),
+		Line(),
+		Return(Qual(libPath, "UninstallModule").Call(Qual(libPath, "ModuleUninstall").Values(Dict{
+			Id("Module"):        Lit(moduleNameKebab),
+			Id("ModuleApiName"): Lit(moduleAPIName),
+			Id("ApiServerName"): Id("apiServerName"),
+			Id("ControllerNames"): Index().String().ValuesFunc(func(g *Group) {
+				for _, objGroup := range gen.ApiObjectGroups {
+					// skip if no controllers for this object group
+					if len(objGroup.ReconciledObjects) == 0 {
+						continue
+					}
+					g.Line().Lit(fmt.Sprintf(
+						"threeport-%s-%s-controller",
+						moduleNameKebab,
+						objGroup.ControllerShortName,
+					))
+				}
+				g.Line()
+			}),
+			Id("Objects"): Index().Qual(libPath, "ModuleObjectType").ValuesFunc(func(g *Group) {
+				for _, objCollection := range gen.VersionedApiObjectCollections {
+					for _, objGroup := range objCollection.VersionedApiObjectGroups {
+						for _, apiObject := range objGroup.ApiObjects {
+							g.Line().Qual(libPath, "ModuleObjects").Call(
+								Lit(fmt.Sprintf("%s.%s", objCollection.Version, apiObject.TypeName)),
+								Qual(
+									fmt.Sprintf("%s/pkg/client/%s", gen.ModulePath, objCollection.Version),
+									fmt.Sprintf("Get%s", pluralizeClient.Pluralize(apiObject.TypeName, 2, false)),
+								),
+							)
+						}
+					}
+				}
+				g.Line()
+			}),
+			Id("KeepData"): Id("i").Dot("KeepData"),
+			Id("Hooks"):    Id("i").Dot("Hooks"),
+			Id("Context"):  Id("i").Dot("hookContext").Call(),
+		}))),
+	)
 	f.Line()
 
 	f.Comment("getApiCa gets the Threeport API CA cert secret from the Kubernetes cluster")

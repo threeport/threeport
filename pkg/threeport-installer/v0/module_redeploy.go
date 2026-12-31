@@ -94,6 +94,11 @@ func (cpi *ControlPlaneInstaller) redeployInstalledModule(
 		return nil
 	}
 
+	// leave a module that is being uninstalled stopped
+	if boolSet(moduleAPI.UninstallStarted) {
+		return nil
+	}
+
 	// read the module namespace from its registered endpoint
 	apiServer, ok := moduleApiServerFromEndpoint(moduleAPI.Endpoint)
 	if !ok {

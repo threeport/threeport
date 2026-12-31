@@ -262,6 +262,12 @@ func (cpi *ControlPlaneInstaller) resumeModuleWriters(
 	kubeClient dynamic.Interface,
 	scales []ModuleDeploymentScale,
 ) error {
+	// leave a module that is being uninstalled stopped
+	scales, err := withoutUninstallingModules(kubeClient, cpi.Opts.Namespace, scales)
+	if err != nil {
+		return err
+	}
+
 	// bring each recorded writer back
 	var resumeErrors []error
 	for _, scale := range scales {
@@ -1213,6 +1219,17 @@ var (
 // left, running, starting or terminating.  A Deployment's readiness says
 // nothing about a pod still in its init containers or shutting down.
 func waitForPodsGone(kubeClient dynamic.Interface, namespace string, deployments map[string]int64) error {
+	return waitForSelectedPodsGone(kubeClient, namespace, deployments, "")
+}
+
+// waitForSelectedPodsGone is waitForPodsGone for the pods that also match a
+// label selector.  An empty selector matches every pod.
+func waitForSelectedPodsGone(
+	kubeClient dynamic.Interface,
+	namespace string,
+	deployments map[string]int64,
+	selector string,
+) error {
 	selectors := map[string]string{}
 	for name := range deployments {
 		deployment, err := kubeClient.Resource(deploymentGVR).Namespace(namespace).Get(
@@ -1231,6 +1248,9 @@ func waitForPodsGone(kubeClient dynamic.Interface, namespace string, deployments
 		var terms []string
 		for key, value := range matchLabels {
 			terms = append(terms, key+"="+value)
+		}
+		if selector != "" {
+			terms = append(terms, selector)
 		}
 		sort.Strings(terms)
 		selectors[name] = strings.Join(terms, ",")
@@ -1799,6 +1819,12 @@ func (cpi *ControlPlaneInstaller) InstallRestored(
 	// carry the modules' stored install configs over, so a module that has to be
 	// installed again on this control plane starts from them
 	if err := CopyModuleInstallInputs(kubeClient, *mapper, cpi.Opts.FromNamespace, cpi.Opts.Namespace); err != nil {
+		return false, err
+	}
+
+	// carry the record of an unfinished module uninstall over, so it can be
+	// finished on this control plane and the module isn't started meanwhile
+	if err := CopyModuleUninstalls(kubeClient, cpi.Opts.FromNamespace, cpi.Opts.Namespace); err != nil {
 		return false, err
 	}
 

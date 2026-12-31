@@ -259,216 +259,124 @@ func GenPluginInstallCmd(gen *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		Id("Run"): Func().Params(Id("cmd").Op("*").Qual(
 			"github.com/spf13/cobra",
 			"Command",
-		), Id("args").Index().String()).Block(
-			Id("apiClient").Op(",").Id("_").Op(",").Id("apiEndpoint").Op(",").Id("requestedControlPlane").Op(":=").Qual(
-				"github.com/threeport/threeport/cmd/tptctl/cmd",
-				"GetClientContext",
-			).Call(Id("cmd")),
-			Line(),
-
-			Comment("get Kubernetes runtime instance for control plane"),
-			Id("queryString").Op(":=").Lit("ThreeportControlPlaneHost=true"),
-			Id("kubernetesRuntimeInstances").Op(",").Id("err").Op(":=").Qual(
-				"github.com/threeport/threeport/pkg/client/v0",
-				"GetKubernetesRuntimeInstancesByQueryString",
-			).Call(
-				Line().Id("apiClient"),
-				Line().Id("apiEndpoint"),
-				Line().Id("queryString"),
-				Line(),
-			),
-			If(Id("err").Op("!=").Nil()).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to get kubernetes runtime instances"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			If(Len(Op("*").Id("kubernetesRuntimeInstances")).Op("!=").Lit(1)).Block(
-				Qual("github.com/threeport/threeport/pkg/cli/v0", "Error").Call(
-					Qual("fmt", "Sprintf").Call(
-						Lit("found %d k8s runtime instances"), Len(Op("*").Id("kubernetesRuntimeInstances")),
-					), Id("err"),
+		), Id("args").Index().String()).Block(slices.Concat(
+			controlPlaneContext(),
+			[]Code{
+				Comment("fill the module's install config from its defaults, then the install config"),
+				Comment("file, then the module's flags.  A module with no install config rejects the file"),
+				Id("installConfig").Op(",").Err().Op(":=").Qual(libPath, "LoadModuleInstallInputs").Call(
+					Id("installHooks"), Id("installConfigFile"), Id("moduleFlags"),
 				),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			Id("kubeRuntimes").Op(":=").Op("*").Id("kubernetesRuntimeInstances"),
-			Line(),
-
-			Comment("get threeport config"),
-			Id("threeportConfig").Op(",").Id("_").Op(",").Id("err").Op(":=").Qual(
-				"github.com/threeport/threeport/pkg/cli/v0",
-				"GetThreeportConfig",
-			).Call(Id("requestedControlPlane")),
-			If(Id("err").Op("!=").Nil()).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to get threeport config"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			Line(),
-
-			Comment("get encryption key"),
-			Id("encryptionKey").Op(",").Id("err").Op(":=").Id("threeportConfig").Dot("GetThreeportEncryptionKey").Call(
-				Id("requestedControlPlane"),
-			),
-			If(Id("err").Op("!=").Nil()).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to get Threeport API encryption key"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			Line(),
-
-			Comment("fill the module's install config from its defaults, then the install config"),
-			Comment("file, then the module's flags.  A module with no install config rejects the file"),
-			Id("installConfig").Op(",").Err().Op(":=").Qual(libPath, "LoadModuleInstallInputs").Call(
-				Id("installHooks"), Id("installConfigFile"), Id("moduleFlags"),
-			),
-			If(Err().Op("!=").Nil()).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to load install config"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			hookOutput(excludesInstaller, Id("_").Op("=").Id("installConfig")),
-			Line(),
-
-			Comment("a delegated install stores the install config in the child's control plane"),
-			Comment("namespace, where the control plane's install job reads it"),
-			Id("installInputs").Op(":=").Op("&").Qual(
-				"github.com/threeport/threeport/pkg/cli/v0",
-				"ModuleInstallInputs",
-			).Values(Dict{
-				Id("Config"): Id("installConfig"),
-				Id("Supplied"): Id("installConfigFile").Op("!=").Lit("").Op("||").
-					Id("moduleFlags").Dot("Changed").Call(),
-			}),
-			Line(),
-
-			Comment("record the install on a child when this command is pointed at a parent"),
-			List(Id("delegated"), Err()).Op(":=").Qual(
-				"github.com/threeport/threeport/pkg/cli/v0",
-				"InstallThroughControllerWithInputs",
-			).Call(
-				Line().Id("apiClient"),
-				Line().Id("apiEndpoint"),
-				Line().Id("encryptionKey"),
-				Line().Id("childControlPlaneName"),
-				Line().Lit(moduleAPIName),
-				Line().Id("controlPlaneImageRepo"),
-				Line().Id("controlPlaneImageTag"),
-				Line().Id("installInputs"),
-				Line().Id("moduleNamespace"),
+				If(Err().Op("!=").Nil()).Block(
+					Qual(
+						"github.com/threeport/threeport/pkg/cli/v0",
+						"Error",
+					).Call(Lit("failed to load install config"), Id("err")),
+					Qual("os", "Exit").Call(Lit(1)),
+				),
+				hookOutput(excludesInstaller, Id("_").Op("=").Id("installConfig")),
 				Line(),
-			),
-			If(Err().Op("!=").Nil()).Block(
-				Qual(
+
+				Comment("a delegated install stores the install config in the child's control plane"),
+				Comment("namespace, where the control plane's install job reads it"),
+				Id("installInputs").Op(":=").Op("&").Qual(
 					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to install module"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			If(Id("delegated")).Block(
+					"ModuleInstallInputs",
+				).Values(Dict{
+					Id("Config"): Id("installConfig"),
+					Id("Supplied"): Id("installConfigFile").Op("!=").Lit("").Op("||").
+						Id("moduleFlags").Dot("Changed").Call(),
+				}),
+				Line(),
+
+				Comment("record the install on a child when this command is pointed at a parent"),
+				List(Id("delegated"), Err()).Op(":=").Qual(
+					"github.com/threeport/threeport/pkg/cli/v0",
+					"InstallThroughControllerWithInputs",
+				).Call(
+					Line().Id("apiClient"),
+					Line().Id("apiEndpoint"),
+					Line().Id("encryptionKey"),
+					Line().Id("childControlPlaneName"),
+					Line().Lit(moduleAPIName),
+					Line().Id("controlPlaneImageRepo"),
+					Line().Id("controlPlaneImageTag"),
+					Line().Id("installInputs"),
+					Line().Id("moduleNamespace"),
+					Line(),
+				),
+				If(Err().Op("!=").Nil()).Block(
+					Qual(
+						"github.com/threeport/threeport/pkg/cli/v0",
+						"Error",
+					).Call(Lit("failed to install module"), Id("err")),
+					Qual("os", "Exit").Call(Lit(1)),
+				),
+				If(Id("delegated")).Block(
+					Qual(
+						"github.com/threeport/threeport/pkg/cli/v0",
+						"Complete",
+					).Call(Lit("module install started")),
+					Return(),
+				),
+				Line(),
+			},
+			controlPlaneKubeClient(),
+			[]Code{
+				Comment("create installer"),
+				Id("inst").Op(":=").Qual(installerPkg, "NewInstaller").Call(
+					Id("dynamicInterface"), Id("restMapper"),
+				),
+				Id("inst").Dot("AuthEnabled").Op("=").Id("authEnabled"),
+				Id("inst").Dot("ControlPlaneImageRepo").Op("=").Id("controlPlaneImageRepo"),
+				Id("inst").Dot("ControlPlaneImageTag").Op("=").Id("controlPlaneImageTag"),
+				Id("inst").Dot("Debug").Op("=").Id("debug"),
+				Id("inst").Dot("ApiClient").Op("=").Id("apiClient"),
+				Id("inst").Dot("ApiEndpoint").Op("=").Id("apiEndpoint"),
+				Id("inst").Dot("ImagePullSecretFile").Op("=").Id("imagePullSecretFile"),
+				hookInput(excludesInstaller, Comment("what the module's install hooks are given")),
+				hookInput(excludesInstaller, Id("inst").Dot("ThreeportConfig").Op("=").Id("threeportConfig")),
+				hookInput(excludesInstaller, Id("inst").Dot("ControlPlaneName").Op("=").Id("requestedControlPlane")),
+				hookInput(excludesInstaller, Id("inst").Dot("KubernetesRuntimeInstance").Op("=").Op("&").Id("kubeRuntimes").Index(Lit(0))),
+				hookInput(excludesInstaller, Id("inst").Dot("Hooks").Op("=").Id("installHooks")),
+				hookInput(excludesInstaller, Id("inst").Dot("InstallConfig").Op("=").Id("installConfig")),
+				Comment("use a module namespace when the flag names one"),
+				If(Id("moduleNamespace").Op("!=").Lit("")).Block(
+					Id("inst").Dot("ModuleNamespace").Op("=").Id("moduleNamespace"),
+				),
+				Line(),
+
+				Comment("install extension module"),
+				If(
+					Id("err").Op(":=").Id("inst").Dot(fmt.Sprintf(
+						"Install%sModule",
+						strcase.ToCamel(sdkConfig.ModuleName),
+					)).Call(), Id("err").Op("!=").Nil(),
+				).Block(
+					Qual(
+						"github.com/threeport/threeport/pkg/cli/v0",
+						"Error",
+					).Call(
+						Lit(fmt.Sprintf(
+							"failed to install %s module",
+							sdkConfig.ModuleName,
+						)), Id("err"),
+					),
+					Qual("os", "Exit").Call(Lit(1)),
+				),
+				Line(),
+
 				Qual(
 					"github.com/threeport/threeport/pkg/cli/v0",
 					"Complete",
-				).Call(Lit("module install started")),
-				Return(),
-			),
-			Line(),
-
-			Comment("determine if auth is enabled on control plane"),
-			List(Id("authEnabled"), Err()).Op(":=").Id("threeportConfig").Dot("GetThreeportAuthEnabled").Call(
-				Id("requestedControlPlane"),
-			),
-			If(Err().Op("!=").Nil()).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to determine if auth is enabled"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			Line(),
-
-			Comment("get Kubernetes client. The install job runs in the control plane's cluster, where the"),
-			Comment("runtime's recorded API endpoint can be unreachable, such as a kind host address"),
-			Id("dynamicInterface").Op(",").Id("restMapper").Op(",").Id("err").Op(":=").Qual(
-				"github.com/threeport/threeport/pkg/kube/v0",
-				"GetClient",
-			).Call(
-				Line().Op("&").Id("kubeRuntimes").Index(Lit(0)),
-				Line().Qual("os", "Getenv").Call(Lit(installer.ModuleInstallJobEnv)).Op("!=").Lit(""),
-				Line().Id("apiClient"),
-				Line().Id("apiEndpoint"),
-				Line().Id("encryptionKey"),
-				Line(),
-			),
-			If(Id("err").Op("!=").Nil()).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
-				).Call(Lit("failed to get Kube client"), Id("err")),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			Line(),
-
-			Comment("create installer"),
-			Id("inst").Op(":=").Qual(installerPkg, "NewInstaller").Call(
-				Id("dynamicInterface"), Id("restMapper"),
-			),
-			Id("inst").Dot("AuthEnabled").Op("=").Id("authEnabled"),
-			Id("inst").Dot("ControlPlaneImageRepo").Op("=").Id("controlPlaneImageRepo"),
-			Id("inst").Dot("ControlPlaneImageTag").Op("=").Id("controlPlaneImageTag"),
-			Id("inst").Dot("Debug").Op("=").Id("debug"),
-			Id("inst").Dot("ApiClient").Op("=").Id("apiClient"),
-			Id("inst").Dot("ApiEndpoint").Op("=").Id("apiEndpoint"),
-			Id("inst").Dot("ImagePullSecretFile").Op("=").Id("imagePullSecretFile"),
-			hookInput(excludesInstaller, Comment("what the module's install hooks are given")),
-			hookInput(excludesInstaller, Id("inst").Dot("ThreeportConfig").Op("=").Id("threeportConfig")),
-			hookInput(excludesInstaller, Id("inst").Dot("ControlPlaneName").Op("=").Id("requestedControlPlane")),
-			hookInput(excludesInstaller, Id("inst").Dot("KubernetesRuntimeInstance").Op("=").Op("&").Id("kubeRuntimes").Index(Lit(0))),
-			hookInput(excludesInstaller, Id("inst").Dot("Hooks").Op("=").Id("installHooks")),
-			hookInput(excludesInstaller, Id("inst").Dot("InstallConfig").Op("=").Id("installConfig")),
-			Comment("use a module namespace when the flag names one"),
-			If(Id("moduleNamespace").Op("!=").Lit("")).Block(
-				Id("inst").Dot("ModuleNamespace").Op("=").Id("moduleNamespace"),
-			),
-			Line(),
-
-			Comment("install extension module"),
-			If(
-				Id("err").Op(":=").Id("inst").Dot(fmt.Sprintf(
-					"Install%sModule",
-					strcase.ToCamel(sdkConfig.ModuleName),
-				)).Call(), Id("err").Op("!=").Nil(),
-			).Block(
-				Qual(
-					"github.com/threeport/threeport/pkg/cli/v0",
-					"Error",
 				).Call(
 					Lit(fmt.Sprintf(
-						"failed to install %s module",
+						"%s module installed",
 						sdkConfig.ModuleName,
-					)), Id("err"),
+					)),
 				),
-				Qual("os", "Exit").Call(Lit(1)),
-			),
-			Line(),
-
-			Qual(
-				"github.com/threeport/threeport/pkg/cli/v0",
-				"Complete",
-			).Call(
-				Lit(fmt.Sprintf(
-					"%s module installed",
-					sdkConfig.ModuleName,
-				)),
-			),
-		),
+			},
+		)...),
 	})
 	f.Line()
 

@@ -118,9 +118,18 @@ a controller named `widget`, they are `threeport-widget-api-server` and
 
 `Config`, `Flags` and `Validate` give the module an [install config](install-config.md).
 
-The interface also defines `PreUninstall` and `PostUninstall`. The installer
-doesn't call them yet. Implement them as the base does, and they will take
-effect when they are wired up.
+### Uninstall Hooks
+
+The module's [uninstall](uninstall.md) calls these:
+
+| Hook | When it runs |
+|---|---|
+| `PreUninstall` | After the check that none of the module's objects exist, before anything is removed. The module is still running. A returned error refuses the uninstall, and the module keeps working. |
+| `PostUninstall` | After the module's namespace and registration are removed. A returned error leaves the uninstall unfinished. |
+
+An uninstall that is run again after an interruption, a refusal or an error can
+call a hook again. `PostUninstall` can't use the module's API, its tables or
+anything in its namespace.
 
 ### What a Hook Gets
 
@@ -139,15 +148,19 @@ Each hook receives a `ModuleInstallContext`:
 | `ImageNamespace`, `ImageTag` | Where the module's images come from. |
 | `InstallConfig` | The module's [install config](install-config.md), the struct `Config` returned, filled in. Nil when the module has none. |
 
+In an uninstall, `ModuleNamespace`, `ImageNamespace` and `ImageTag` are those the
+module was installed with, and `InstallConfig` is the config its last install
+stored.
+
 ## Rules for Hooks
 
 * **Idempotent.** A hook runs on every install, including retries and installs
-  the control plane runs again, so it adopts what an earlier run created.
+  the control plane runs again, so it adopts what an earlier run created. An
+  uninstall hook accepts that what it removes may be gone already.
 * **Unattended.** A hook never prompts and never reads local files, because the
   control plane can run an install without a person present.
 * **Additive.** `Component` can add environment variables, volumes, annotations
   and other settings. It must not change names, labels or selectors, because
   control plane lifecycle code finds module deployments by them.
 * **Undone on uninstall.** Anything a hook creates outside the module namespace
-  should be removed by the `PreUninstall` or `PostUninstall` hook once those are
-  supported.
+  is removed by the `PreUninstall` or `PostUninstall` hook.

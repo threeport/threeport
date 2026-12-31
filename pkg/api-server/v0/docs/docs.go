@@ -20405,6 +20405,10 @@ const docTemplate = `{
                 "Name": {
                     "description": "An arbitrary name for the module API.",
                     "type": "string"
+                },
+                "UninstallStarted": {
+                    "description": "If true, the module is being uninstalled.  The core API refuses requests\nthat create objects on the module's routes, and the control plane doesn't\nrestart, repair or install the module.  The module's uninstall sets it,\nand clears it when the uninstall is refused.",
+                    "type": "boolean"
                 }
             }
         },

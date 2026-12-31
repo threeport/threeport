@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"strings"
 
@@ -20,7 +19,6 @@ import (
 	"sigs.k8s.io/yaml"
 
 	api "github.com/threeport/threeport/pkg/api/v0"
-	client "github.com/threeport/threeport/pkg/client/v0"
 	kube "github.com/threeport/threeport/pkg/kube/v0"
 	util "github.com/threeport/threeport/pkg/util/v0"
 )
@@ -518,6 +516,24 @@ func ensureModuleInstallJob(
 		return false, fmt.Errorf("failed to get module install job %s: %w", name, err)
 	}
 
+	// an unfinished uninstall of the module goes first.  This isn't an error, which
+	// would stop the caller from reconciling the rest of the control plane.  A job
+	// that already installed what was asked for still ends its request below
+	uninstalling, uninstallErr := moduleUninstallStarted(kubeClient, namespace, kebab)
+	if uninstallErr != nil {
+		return false, uninstallErr
+	}
+	if uninstalling {
+		installed := false
+		if err == nil && jobSucceeded(existing) {
+			image, _ := namedContainerImage(existing, "containers", "install")
+			installed = image == wanted && !ranOtherInputs(existing, stagedFingerprint)
+		}
+		if !installed {
+			return false, nil
+		}
+	}
+
 	// act on the job that exists
 	attempts := int64(1)
 	replaceAbandoned := false
@@ -631,35 +647,6 @@ func ensureModuleInstallJob(
 	}
 
 	return false, nil
-}
-
-// UninstallModule deletes the module namespace and then the module API row.
-func UninstallModule(
-	kubeClient dynamic.Interface,
-	mapper *meta.RESTMapper,
-	apiClient *http.Client,
-	apiEndpoint string,
-	module *api.ModuleApi,
-) error {
-	// delete the workload namespace
-	namespace := moduleWorkloadNamespace(module)
-	ns := &unstructured.Unstructured{}
-	ns.SetAPIVersion("v1")
-	ns.SetKind("Namespace")
-	ns.SetName(namespace)
-	if err := kube.DeleteResource(ns, kubeClient, *mapper); err != nil && !k8serrors.IsNotFound(err) {
-		return fmt.Errorf("failed to delete module namespace %s: %w", namespace, err)
-	}
-
-	// delete the module API row
-	if module.ID == nil {
-		return fmt.Errorf("failed to delete module %s: id is empty", util.DerefString(module.Name))
-	}
-	if _, err := client.DeleteModuleApi(apiClient, apiEndpoint, *module.ID); err != nil {
-		return fmt.Errorf("failed to delete module %s: %w", util.DerefString(module.Name), err)
-	}
-
-	return nil
 }
 
 // WorkloadRESTMapper returns a mapper for the workloads a control plane upgrade touches.

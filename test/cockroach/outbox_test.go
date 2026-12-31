@@ -3,6 +3,7 @@ package cockroach
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -75,12 +76,11 @@ func TestMigratorCreatesOutboxTable(t *testing.T) {
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, version, int64(outboxMigrationVersion), "every migration ran, the outbox's among them")
 
-	// an existing control plane that has every migration but the outbox's gets
-	// the table, with the versions before it still recorded
-	require.NoError(t, db.Migrator().DropTable(&api_v0.OutboxMessage{}))
-	require.NoError(t, db.Exec(fmt.Sprintf(
-		"DELETE FROM threeport_goose_db_version WHERE version_id = %d", outboxMigrationVersion,
-	)).Error)
+	// an existing control plane from before the outbox migration gets the table,
+	// with the versions before it still recorded. The later migrations are rolled
+	// back with it, as goose refuses to apply one older than the current version.
+	require.NoError(t, goose.RunContext(ctx, "down-to", sqlDb, ".", strconv.Itoa(outboxMigrationVersion-1)))
+	require.False(t, db.Migrator().HasTable(&api_v0.OutboxMessage{}))
 	require.NoError(t, goose.RunContext(ctx, "up", sqlDb, "."))
 	assert.True(t, db.Migrator().HasTable(&api_v0.OutboxMessage{}),
 		"an upgrade adds the table to a database that predates it")

@@ -81,6 +81,13 @@ func GenCmd(generator *gen.Generator, sdkConfig *sdk.SdkConfig) error {
 		}
 	}
 
+	// generate module tptctl plugin uninstall command
+	if generator.Module {
+		if err := cli.GenPluginUninstallCmd(generator, sdkConfig); err != nil {
+			return fmt.Errorf("failed to generate module plugin uninstall command: %w", err)
+		}
+	}
+
 	// generate module tptctl plugin install contract test
 	if generator.Module {
 		if err := cli.GenPluginInstallContractTest(generator, sdkConfig); err != nil {
