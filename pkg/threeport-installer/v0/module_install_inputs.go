@@ -211,16 +211,24 @@ func (m *ModuleFlags) apply() error {
 // then from the file at path if there is one, then from the module's flags.
 // It returns nil when the module has no install config.
 //
+// A module with no install config rejects a file, except in the control plane's
+// install job.  The job passes the config the module last installed with, which
+// an earlier version of the module may have stored.  Rejecting it would fail the
+// install that removes it, so the file is ignored.
+//
 // It doesn't call the Validate hook.  The installer does that before it
 // changes anything in the cluster.
 func LoadModuleInstallInputs(hooks ModuleInstallHooks, path string, flags *ModuleFlags) (any, error) {
 	config := hooks.Config()
 	if config == nil {
-		if path != "" {
-			return nil, fmt.Errorf("--%s was given, but this module has no install config", ModuleInputsFlag)
-		}
 		if flags.Changed() {
 			return nil, fmt.Errorf("module install flags were given, but this module has no install config")
+		}
+		if path != "" {
+			if os.Getenv(ModuleInstallJobEnv) == "" {
+				return nil, fmt.Errorf("--%s was given, but this module has no install config", ModuleInputsFlag)
+			}
+			fmt.Printf("Ignoring --%s: this version of the module has no install config\n", ModuleInputsFlag)
 		}
 
 		return nil, nil
@@ -267,6 +275,18 @@ func StoreModuleInstallInputs(
 		map[string]interface{}{moduleInputsLabel: moduleKebab},
 		config,
 	)
+}
+
+// DeleteModuleInstallInputs removes a module's stored install config, which an
+// earlier version of the module left when this one has none.  The config can hold
+// secrets, and nothing reads it any more.  The namespace is the control plane's.
+// The module name is in kebab case.  A Secret already gone is not an error.
+func DeleteModuleInstallInputs(
+	kubeClient dynamic.Interface,
+	namespace string,
+	moduleKebab string,
+) error {
+	return deleteModuleInstallConfig(kubeClient, namespace, ModuleInputsSecretName(moduleKebab))
 }
 
 // StageModuleInstallInputs writes the install config one install attempt carries

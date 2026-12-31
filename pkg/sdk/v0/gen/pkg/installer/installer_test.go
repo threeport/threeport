@@ -402,3 +402,17 @@ func TestTheUninstallCoversTheWholeModule(t *testing.T) {
 	}, regexp.MustCompile(`ModuleObjects\(.*\)`).FindAllString(uninstall, -1))
 	assert.Contains(t, source, `client_v1 "example.com/big-widget-module/pkg/client/v1"`)
 }
+
+// TestTheInstallerRemovesAStoredInstallConfigTheModuleNoLongerHas checks the
+// other branch: with no install config, and hooks that declare none, the stored
+// one is removed, and only after the post-install hook.
+func TestTheInstallerRemovesAStoredInstallConfigTheModuleNoLongerHas(t *testing.T) {
+	source := generateInstaller(t)
+
+	assert.Regexp(t, `\} else if i\.Hooks\.Config\(\) == nil \{\s+if err := tp_installer\.DeleteModuleInstallInputs\(\s+i\.KubeClient,\s+i\.ThreeportNamespace,\s+"widget",`, source)
+	assert.Greater(t,
+		indexOf(t, source, "tp_installer.DeleteModuleInstallInputs("),
+		indexOf(t, source, "i.Hooks.PostInstall(hookCtx)"),
+		"a failed install must keep the stored config",
+	)
+}
